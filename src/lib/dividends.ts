@@ -161,6 +161,42 @@ export function computeDividendHistory(
 /* Identidade determinística e auditoria                               */
 /* ------------------------------------------------------------------ */
 
+/** Janela máxima entre a ex-date (Yahoo) e o pagamento (extrato) para os associar. */
+export const BROKER_MATCH_DAYS = 75;
+
+/**
+ * Ex-dates do Yahoo que um pagamento já confirmado (extrato, manual) cobre sem
+ * ter ex-date própria. Cada pagamento fica com a ex-date mais recente que lhe
+ * é anterior (até 75 dias), entre as que ainda não têm registo. A sincronização
+ * do Yahoo não cria estimativas para estas: seriam o mesmo dividendo em duplicado.
+ */
+export function brokerCoveredExDates(
+  exDates: readonly string[],
+  existing: ReadonlyArray<{
+    id: string;
+    source: string | null;
+    ex_date: string | null;
+    payment_date: string | null;
+  }>,
+): Set<string> {
+  const taken = new Set(existing.map((r) => r.ex_date).filter((d): d is string => !!d));
+  const free = [...new Set(exDates)]
+    .filter((d) => !taken.has(d))
+    .sort((a, b) => b.localeCompare(a));
+  const confirmed = existing
+    .filter((r) => r.source !== "yahoo" && !r.ex_date && r.payment_date)
+    .sort((a, b) => b.payment_date!.localeCompare(a.payment_date!));
+  const covered = new Set<string>();
+  for (const r of confirmed) {
+    const from = new Date(`${r.payment_date!.slice(0, 10)}T00:00:00Z`);
+    from.setUTCDate(from.getUTCDate() - BROKER_MATCH_DAYS);
+    const fromIso = from.toISOString().slice(0, 10);
+    const ex = free.find((d) => !covered.has(d) && d <= r.payment_date! && d >= fromIso);
+    if (ex) covered.add(ex);
+  }
+  return covered;
+}
+
 export type DividendIssue =
   | "future_marked_received"
   | "missing_payment_date"

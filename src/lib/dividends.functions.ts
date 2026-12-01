@@ -4,6 +4,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/external-types";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware-external";
 import {
+  brokerCoveredExDates,
   computeDividendHistory,
   type DividendTrade,
   type DividendEventInput,
@@ -175,6 +176,12 @@ async function syncAsset(
     if (row.ex_date) byExDate.set(row.ex_date, row);
   }
 
+  // Pagamentos do extrato sem ex-date: já são estes dividendos, não estimar outra vez.
+  const covered = brokerCoveredExDates(
+    computed.map((c) => c.exDate),
+    existing ?? [],
+  );
+
   let inserted = 0;
   let updated = 0;
   for (const c of computed) {
@@ -211,7 +218,7 @@ async function syncAsset(
       const { error } = await supabase.from("dividends").update(row).eq("id", match.id);
       if (error) throw dbError(error);
       updated += 1;
-    } else {
+    } else if (!covered.has(c.exDate)) {
       const { error } = await supabase.from("dividends").insert(row);
       if (error && error.code !== "23505") throw dbError(error);
       if (!error) inserted += 1;

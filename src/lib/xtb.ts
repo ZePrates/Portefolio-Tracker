@@ -692,7 +692,9 @@ export function planXtbImport(input: {
       .filter(
         (d) =>
           d.asset_id === assetId &&
-          d.payment_date_estimated &&
+          // Qualquer registo do Yahoo (mesmo com a data de pagamento já corrigida)
+          // é uma estimativa que o extrato substitui; senão ficava em duplicado.
+          (d.payment_date_estimated || d.source === "yahoo") &&
           !usedEstimated.has(d.id) &&
           d.ex_date != null &&
           d.ex_date <= dividend.date &&

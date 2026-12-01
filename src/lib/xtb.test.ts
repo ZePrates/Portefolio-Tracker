@@ -232,6 +232,26 @@ describe("planXtbImport", () => {
     expect(plan.unmatchedSymbols).toEqual(["VWCE.DE"]);
   });
 
+  it("substitui o registo do Yahoo mesmo quando a data de pagamento já não é estimada", () => {
+    const plan = planXtbImport({
+      parsed,
+      assets: [assets[0]!],
+      existingTransactions: [],
+      existingDividends: [
+        {
+          id: "y1",
+          asset_id: "o",
+          source: "yahoo",
+          source_event_id: "yahoo:O:2025-02-28",
+          ex_date: "2025-02-28",
+          payment_date_estimated: false,
+        },
+      ],
+      validateLedger: validate,
+    });
+    expect(plan.dividends[0]).toMatchObject({ action: "confirm", confirmDividendId: "y1" });
+  });
+
   it("um segundo lote no mesmo dia entra como novo e não gasta a estimativa anterior", () => {
     const div = (sourceId: string, date: string) => ({
       sourceId,

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   auditDividendRecord,
+  brokerCoveredExDates,
   findDuplicateGroups,
   classifyDividend,
   computeDividend,
@@ -349,5 +350,37 @@ describe("convenção bruto vs líquido (F7)", () => {
 
   it("taxOf devolve a retenção (bruto − líquido) quando não está guardada", () => {
     expect(taxOf(rows[0]!)).toBeCloseTo(1.5);
+  });
+});
+
+describe("brokerCoveredExDates", () => {
+  const xtb = (id: string, payment_date: string) => ({
+    id,
+    source: "xtb",
+    ex_date: null,
+    payment_date,
+  });
+
+  it("não volta a estimar um dividendo que o extrato já trouxe sem ex-date", () => {
+    // O ADC: ex-date 30/10 no Yahoo, pago a 13/11 no extrato da XTB.
+    const covered = brokerCoveredExDates(["2026-09-30", "2026-10-30"], [xtb("x1", "2026-11-13")]);
+    expect([...covered]).toEqual(["2026-10-30"]);
+  });
+
+  it("cada pagamento cobre uma só ex-date e ignora as que já têm registo", () => {
+    const covered = brokerCoveredExDates(
+      ["2026-08-29", "2026-09-30", "2026-10-30"],
+      [
+        xtb("x1", "2026-11-13"),
+        xtb("x2", "2026-10-15"),
+        { id: "y", source: "yahoo", ex_date: "2026-10-30", payment_date: "2026-11-14" },
+      ],
+    );
+    // 30/10 já tem registo próprio: x1 fica com 30/09 e x2 com 29/08.
+    expect([...covered].sort()).toEqual(["2026-08-29", "2026-09-30"]);
+  });
+
+  it("não associa pagamentos a mais de 75 dias da ex-date", () => {
+    expect(brokerCoveredExDates(["2026-01-15"], [xtb("x1", "2026-11-13")]).size).toBe(0);
   });
 });
