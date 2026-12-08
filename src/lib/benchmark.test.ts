@@ -134,6 +134,63 @@ describe("benchmarkComparison — linha da carteira", () => {
   });
 });
 
+describe("benchmarkComparison — cotações reais", () => {
+  const prices = [
+    { date: "2026-01-09", value: 100 },
+    { date: "2026-01-30", value: 90 },
+    { date: "2026-02-27", value: 120 },
+    { date: "2026-03-04", value: 110 },
+  ];
+
+  it("cada aporte compra unidades ao último fecho até essa data", () => {
+    const c = benchmarkComparison(
+      [asset({ id: "a", quantity: 1, current_price: 2000 })],
+      // 1000 € a 100 → 10 un.; 900 € a 90 (fecho de 30/jan) → 10 un.
+      [buy("a", "2026-01-10", 1000), buy("a", "2026-02-02", 900)],
+      [],
+      "2026-03-05",
+      [],
+      "total",
+      prices,
+    )!;
+    expect(c.source).toBe("market");
+    expect(c.series.map((p) => p.benchmark)).toEqual([900, 2400, 2200]);
+    expect(c.benchmark).toBe(2200);
+    expect(c.invested).toBe(1900);
+  });
+
+  it("vendas retiram unidades ao fecho do dia", () => {
+    const c = benchmarkComparison(
+      [asset({ id: "a", quantity: 0 })],
+      [
+        buy("a", "2026-01-10", 1000),
+        { asset_id: "a", type: "sell", traded_at: "2026-02-27", quantity: 1, price: 600 },
+      ],
+      [],
+      "2026-03-05",
+      [],
+      "total",
+      prices,
+    )!;
+    // 10 un. − 600/120 = 5 un. × 110
+    expect(c.benchmark).toBeCloseTo(550, 9);
+  });
+
+  it("sem fecho até ao primeiro movimento → retorno fixo", () => {
+    const c = benchmarkComparison(
+      [asset({ id: "a", quantity: 1, current_price: 1200 })],
+      [buy("a", "2026-01-05", 1000)],
+      [],
+      "2026-03-05",
+      [],
+      "total",
+      prices,
+    )!;
+    expect(c.source).toBe("fixed");
+    expect(c.benchmark).toBeCloseTo(1000 * Math.pow(1.1056, 59 / 365), 6);
+  });
+});
+
 describe("benchmarkComparison — só ETFs", () => {
   it("filtra ativos/movimentos a ETFs e usa o histórico importado de class:etf", () => {
     const c = benchmarkComparison(
