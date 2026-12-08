@@ -1,7 +1,9 @@
 /**
  * Carteira vs. benchmark hipotético: os mesmos aportes e levantamentos do
- * ledger, nas mesmas datas, aplicados a um índice com retorno anual fixo
- * (por omissão o S&P 500 a 10,56 %/ano, com dividendos reinvestidos).
+ * ledger, nas mesmas datas, aplicados ao S&P 500. Com fechos reais (ETF de
+ * acumulação em EUR, ver `SP500_SYMBOL`) cada aporte compra unidades ao fecho
+ * desse dia e cada venda retira-as; sem fechos que cubram o primeiro
+ * movimento, usa um retorno anual fixo (10,56 %/ano, dividendos reinvestidos).
  *
  * Lógica pura. Só entram os ativos com movimentos no ledger, para que o
  * valor da carteira e os fluxos comparados digam respeito aos mesmos ativos
@@ -14,6 +16,18 @@ import { assetCurrentValue, isOpenPosition, type Asset } from "@/lib/portfolio-t
 
 /** Retorno anual assumido para o S&P 500 (nominal, dividendos reinvestidos). */
 export const SP500_ANNUAL_RETURN_PCT = 10.56;
+
+/**
+ * iShares Core S&P 500 (acumulação) na Xetra, em EUR: inclui dividendos
+ * reinvestidos e o câmbio USD/EUR, como um investidor em Portugal o sentiria.
+ */
+export const SP500_SYMBOL = "SXR8.DE";
+
+/** Fecho diário em EUR. */
+export interface PricePoint {
+  date: string;
+  value: number;
+}
 
 const DAY_MS = 86_400_000;
 
@@ -39,6 +53,8 @@ export interface BenchmarkSnapshot {
 }
 
 export interface BenchmarkComparison {
+  /** "market": fechos reais; "fixed": retorno anual fixo (`annualReturnPct`). */
+  source: "market" | "fixed";
   annualReturnPct: number;
   /** Valor atual dos ativos com movimentos + dividendos líquidos recebidos. */
   portfolio: number;
@@ -79,6 +95,7 @@ export function benchmarkComparison(
   today: string,
   snapshots: BenchmarkSnapshot[] = [],
   scope: BenchmarkScope = "total",
+  prices: PricePoint[] | null = null,
   annualReturnPct = SP500_ANNUAL_RETURN_PCT,
 ): BenchmarkComparison | null {
   const assets = scope === "etf" ? allAssets.filter((a) => a.class === "etf") : allAssets;
@@ -106,8 +123,20 @@ export function benchmarkComparison(
       : snapshotValues(snapshots, new Set(assets.filter((a) => ids.has(a.id)).map((a) => a.class)));
 
   const annual = annualReturnPct / 100;
+  const closes = (prices ?? [])
+    .filter((p) => Number.isFinite(p.value) && p.value > 0)
+    .sort((a, b) => a.date.localeCompare(b.date));
+  // Só usa fechos reais se houver um fecho até ao primeiro movimento.
+  const market = closes.length > 0 && closes[0]!.date <= flows[0]!.date;
+  let c = 0;
+  const closeOn = (date: string): number => {
+    while (c + 1 < closes.length && closes[c + 1]!.date <= date) c++;
+    return closes[c]!.value;
+  };
+
   const series: BenchmarkPoint[] = [];
   let value = 0;
+  let units = 0;
   let invested = 0;
   let at = flows[0]!.date;
   let i = 0;
@@ -116,12 +145,13 @@ export function benchmarkComparison(
     const stop = end < today ? end : today;
     while (i < flows.length && flows[i]!.date <= stop) {
       const f = flows[i]!;
-      value = grow(value, at, f.date, annual) + f.amount;
+      if (market) units += f.amount / closeOn(f.date);
+      else value = grow(value, at, f.date, annual) + f.amount;
       invested += f.amount;
       at = f.date;
       i++;
     }
-    value = grow(value, at, stop, annual);
+    value = market ? units * closeOn(stop) : grow(value, at, stop, annual);
     at = stop;
     const portfolio = portfolioValue + divs;
     let point: number | null = stop === today ? portfolio : null;
@@ -136,6 +166,7 @@ export function benchmarkComparison(
   const portfolio = portfolioValue + divs;
   const difference = portfolio - value;
   return {
+    source: market ? "market" : "fixed",
     annualReturnPct,
     portfolio,
     portfolioValue,

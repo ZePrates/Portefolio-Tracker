@@ -18,6 +18,7 @@ import { listAssets, listDividends, listTransactions } from "@/lib/portfolio.fun
 import { listPortfolioSnapshots } from "@/lib/snapshots.functions";
 import { type PeriodKey, PERIOD_LABELS, periodRange, todayISO } from "@/lib/dashboard";
 import { benchmarkComparison, type BenchmarkScope } from "@/lib/benchmark";
+import { getSp500Prices } from "@/lib/benchmark.functions";
 import { BenchmarkCard } from "@/components/benchmark-card";
 import {
   METHODOLOGY_LABELS,
@@ -133,9 +134,32 @@ function PerformancePage() {
     [assets, transactions, dividends, snapshots, range],
   );
   const [benchScope, setBenchScope] = useState<BenchmarkScope>("total");
+  const firstTradeDate = useMemo(
+    () =>
+      transactions.reduce<string | null>((min, t) => {
+        const d = t.traded_at.slice(0, 10);
+        return min == null || d < min ? d : min;
+      }, null),
+    [transactions],
+  );
+  const sp500Q = useQuery({
+    queryKey: ["sp500-prices", firstTradeDate],
+    queryFn: () => getSp500Prices({ data: { from: firstTradeDate! } }),
+    enabled: firstTradeDate != null,
+    staleTime: 6 * 60 * 60 * 1000,
+  });
   const benchmark = useMemo(
-    () => benchmarkComparison(assets, transactions, dividends, todayISO(), snapshots, benchScope),
-    [assets, transactions, dividends, snapshots, benchScope],
+    () =>
+      benchmarkComparison(
+        assets,
+        transactions,
+        dividends,
+        todayISO(),
+        snapshots,
+        benchScope,
+        sp500Q.data ?? null,
+      ),
+    [assets, transactions, dividends, snapshots, benchScope, sp500Q.data],
   );
   // Drawdown só é calculável sobre séries reais de valor de mercado.
   const dd = useMemo(() => drawdown(valuations), [valuations]);

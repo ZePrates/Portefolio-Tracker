@@ -2,6 +2,7 @@ import { dateXAxis, formatChartTooltipDate } from "@/lib/chart-dates";
 import { CartesianGrid, Line, LineChart, Tooltip, XAxis, YAxis, Legend } from "recharts";
 import {
   SP500_ANNUAL_RETURN_PCT,
+  SP500_SYMBOL,
   type BenchmarkComparison,
   type BenchmarkScope,
 } from "@/lib/benchmark";
@@ -23,10 +24,16 @@ export function BenchmarkCard({
   hidden: boolean;
 }) {
   const rate = formatNumber(comparison?.annualReturnPct ?? SP500_ANNUAL_RETURN_PCT, 2);
+  const market = comparison?.source === "market";
+  const label = market ? "S&P 500" : `S&P 500 a ${rate} %`;
   return (
     <Card
-      title={`Carteira vs. S&P 500 (${rate} %/ano)`}
-      description={`Os mesmos aportes e vendas, nas mesmas datas, num S&P 500 que rendesse ${rate} % ao ano com dividendos reinvestidos. Desde o primeiro movimento, independentemente do período escolhido.`}
+      title={market ? "Carteira vs. S&P 500" : `Carteira vs. S&P 500 (${rate} %/ano)`}
+      description={
+        market
+          ? `Os mesmos aportes e vendas, nas mesmas datas, no S&P 500 real: cada aporte compra unidades do ${SP500_SYMBOL} (em EUR, dividendos reinvestidos) ao fecho desse dia. Desde o primeiro movimento, independentemente do período escolhido.`
+          : `Os mesmos aportes e vendas, nas mesmas datas, num S&P 500 que rendesse ${rate} % ao ano com dividendos reinvestidos. Desde o primeiro movimento, independentemente do período escolhido.`
+      }
       action={
         <div className="flex gap-1">
           <Button
@@ -45,7 +52,7 @@ export function BenchmarkCard({
       }
     >
       {comparison ? (
-        <BenchmarkBody c={comparison} rate={rate} hidden={hidden} />
+        <BenchmarkBody c={comparison} label={label} hidden={hidden} />
       ) : (
         <EmptyState
           title="Sem movimentos"
@@ -58,17 +65,17 @@ export function BenchmarkCard({
 
 function BenchmarkBody({
   c,
-  rate,
+  label,
   hidden,
 }: {
   c: BenchmarkComparison;
-  rate: string;
+  label: string;
   hidden: boolean;
 }) {
   const ahead = c.difference >= 0;
   const chart = c.series.map((p) => ({
     date: p.date,
-    [`S&P 500 a ${rate} %`]: Math.round(p.benchmark),
+    [label]: Math.round(p.benchmark),
     "Capital investido": Math.round(p.invested),
     Carteira: p.portfolio == null ? null : Math.round(p.portfolio),
   }));
@@ -83,7 +90,7 @@ function BenchmarkBody({
           sub={<>valor atual + {privateEUR(c.dividends, hidden)} de dividendos recebidos</>}
         />
         <MetricCard
-          label={`S&P 500 a ${rate} %`}
+          label={label}
           value={privateEUR(c.benchmark, hidden)}
           sub={<>com {privateEUR(c.invested, hidden)} investidos</>}
         />
@@ -134,7 +141,7 @@ function BenchmarkBody({
           <Legend />
           <Line
             type="monotone"
-            dataKey={`S&P 500 a ${rate} %`}
+            dataKey={label}
             stroke="var(--color-chart-3)"
             strokeWidth={2}
             dot={false}
@@ -158,10 +165,11 @@ function BenchmarkBody({
       </ChartFrame>
       <p className="mt-3 text-[12px] text-muted-foreground">
         A linha da carteira usa as fotografias guardadas pela app e o histórico importado de ETFs
-        (valor + dividendos recebidos); nos meses sem fotografia não há ponto. Retorno fixo, sem
-        volatilidade nem câmbio: serve para comparar com uma referência simples, não para dizer como
-        o S&P 500 se comportou de facto. Só entram ativos com movimentos registados (ex.: P2P sem
-        transações fica de fora).
+        (valor + dividendos recebidos); nos meses sem fotografia não há ponto.{" "}
+        {c.source === "market"
+          ? `O S&P 500 usa os fechos reais do ${SP500_SYMBOL} na Xetra, já com o câmbio USD/EUR e sem custos de corretagem.`
+          : "Sem cotações do S&P 500 neste momento: usa um retorno fixo, sem volatilidade nem câmbio, só como referência simples."}{" "}
+        Só entram ativos com movimentos registados (ex.: P2P sem transações fica de fora).
       </p>
     </>
   );
