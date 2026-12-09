@@ -80,76 +80,8 @@ export function toCsvPt<T>(
 }
 
 /* ------------------------------------------------------------------ */
-/* Exportadores                                                        */
+/* Resumo fiscal                                                       */
 /* ------------------------------------------------------------------ */
-
-export interface CsvTransaction {
-  traded_at: string;
-  type: string;
-  quantity: number;
-  price: number;
-  price_native?: number | null;
-  native_currency?: string | null;
-  fx_rate?: number | null;
-  fee?: number | null;
-  total?: number | null;
-  realized_pl?: number | null;
-  asset_id: string | null;
-}
-
-export function transactionsCsv(
-  rows: CsvTransaction[],
-  assetName: (id: string | null) => string,
-): string {
-  return toCsvPt(rows, [
-    { header: "Data", value: (r) => r.traded_at, type: "date" },
-    { header: "Ativo", value: (r) => assetName(r.asset_id) },
-    {
-      header: "Tipo",
-      value: (r) => (r.type === "buy" ? "Compra" : r.type === "sell" ? "Venda" : r.type),
-    },
-    { header: "Quantidade", value: (r) => r.quantity, type: "number" },
-    { header: "Preço (moeda)", value: (r) => r.price_native, type: "number" },
-    { header: "Moeda", value: (r) => r.native_currency ?? "EUR" },
-    { header: "Câmbio", value: (r) => r.fx_rate, type: "number" },
-    { header: "Preço (EUR)", value: (r) => r.price, type: "number" },
-    { header: "Comissão (EUR)", value: (r) => r.fee, type: "money" },
-    { header: "Total (EUR)", value: (r) => r.total, type: "money" },
-    { header: "Mais/menos-valia (EUR)", value: (r) => r.realized_pl, type: "money" },
-  ]);
-}
-
-export interface CsvDividend {
-  asset_name: string;
-  ex_date?: string | null;
-  payment_date?: string | null;
-  paid_at: string;
-  currency?: string | null;
-  gross_amount?: number | null;
-  amount: number;
-  tax_amount?: number | null;
-  net_amount?: number | null;
-  status?: string | null;
-  payment_date_estimated?: boolean | null;
-}
-
-export function dividendsCsv(rows: CsvDividend[]): string {
-  return toCsvPt(rows, [
-    { header: "Ativo", value: (r) => r.asset_name },
-    { header: "Data ex", value: (r) => r.ex_date, type: "date" },
-    { header: "Data pagamento", value: (r) => r.payment_date ?? r.paid_at, type: "date" },
-    { header: "Data estimada", value: (r) => (r.payment_date_estimated ? "Sim" : "Não") },
-    { header: "Moeda", value: (r) => r.currency ?? "EUR" },
-    { header: "Bruto (EUR)", value: (r) => r.gross_amount ?? r.amount, type: "money" },
-    { header: "Retenção (EUR)", value: (r) => r.tax_amount ?? 0, type: "money" },
-    {
-      header: "Líquido (EUR)",
-      value: (r) => r.net_amount ?? r.gross_amount ?? r.amount,
-      type: "money",
-    },
-    { header: "Estado", value: (r) => r.status ?? "" },
-  ]);
-}
 
 /** Resumo fiscal: secção de mais-valias seguida da de dividendos. */
 export function taxReportCsv(report: TaxReport, documents: CsvTaxDocument[] = []): string {

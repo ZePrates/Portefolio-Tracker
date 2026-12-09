@@ -17,7 +17,7 @@ const turnSchema = z.object({
  */
 export const askAssistant = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input) =>
+  .validator((input) =>
     z
       .object({
         question: z.string().trim().min(2, "Escreve uma pergunta.").max(600),

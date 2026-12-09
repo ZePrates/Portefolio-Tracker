@@ -424,58 +424,6 @@ export function drawdown(series: ValuationPoint[]): DrawdownResult {
 }
 
 /* ------------------------------------------------------------------ */
-/* Estatísticas de períodos                                            */
-/* ------------------------------------------------------------------ */
-
-export interface ReturnStats {
-  observations: number;
-  bestPct: number | null;
-  worstPct: number | null;
-  /** Desvio-padrão amostral dos retornos por período, em %. */
-  volatilityPct: number | null;
-  avgGainPct: number | null;
-  avgLossPct: number | null;
-  positiveRatePct: number | null;
-  unavailable: string | null;
-}
-
-const MIN_OBS = 3;
-const MIN_OBS_VOL = 6;
-
-/** Estatísticas só quando há observações suficientes (sem métricas frágeis). */
-export function returnStats(periods: PeriodReturn[], minObs = MIN_OBS): ReturnStats {
-  const rs = periods.map((p) => p.r).filter((r) => Number.isFinite(r));
-  if (rs.length < minObs) {
-    return {
-      observations: rs.length,
-      bestPct: null,
-      worstPct: null,
-      volatilityPct: null,
-      avgGainPct: null,
-      avgLossPct: null,
-      positiveRatePct: null,
-      unavailable: `Observações insuficientes (${rs.length} de ${minObs}).`,
-    };
-  }
-  const gains = rs.filter((r) => r > 0);
-  const losses = rs.filter((r) => r < 0);
-  const mean = rs.reduce((s, r) => s + r, 0) / rs.length;
-  const variance = rs.reduce((s, r) => s + (r - mean) ** 2, 0) / (rs.length - 1);
-
-  return {
-    observations: rs.length,
-    bestPct: Math.max(...rs) * 100,
-    worstPct: Math.min(...rs) * 100,
-    volatilityPct: rs.length >= MIN_OBS_VOL ? Math.sqrt(variance) * 100 : null,
-    avgGainPct: gains.length > 0 ? (gains.reduce((s, r) => s + r, 0) / gains.length) * 100 : null,
-    avgLossPct:
-      losses.length > 0 ? (losses.reduce((s, r) => s + r, 0) / losses.length) * 100 : null,
-    positiveRatePct: (gains.length / rs.length) * 100,
-    unavailable: null,
-  };
-}
-
-/* ------------------------------------------------------------------ */
 /* Contribuição por ativo e por classe                                 */
 /* ------------------------------------------------------------------ */
 

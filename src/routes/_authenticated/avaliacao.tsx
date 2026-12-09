@@ -9,11 +9,8 @@ import { PortfolioRadar } from "@/components/valuation/portfolio-radar";
 import { ValuationSearch } from "@/components/valuation/valuation-search";
 import { WatchlistCard } from "@/components/valuation/watchlist-card";
 import { cleanSymbol } from "@/lib/valuation/symbol";
-import {
-  VALUATION_TABS,
-  ValuationView,
-  type ValuationTab,
-} from "@/components/valuation/valuation-view";
+import { ValuationView } from "@/components/valuation/valuation-view";
+import { VALUATION_TABS, type ValuationTab } from "@/components/valuation/tabs";
 
 const DESCRIPTION =
   "Quanto vale realmente uma ação: valor justo por vários modelos, saúde financeira e qualidade da gestão, com cada cálculo explicado.";

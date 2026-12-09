@@ -73,15 +73,3 @@ export function tradeFingerprint(t: NormalizedTrade): string {
         t.priceNative == null ? "" : t.priceNative.toFixed(8),
       ].join("|");
 }
-export function dedupeTrades(rows: RawTrade[]): NormalizedTrade[] {
-  const seen = new Set<string>();
-  const out: NormalizedTrade[] = [];
-  for (const r of rows) {
-    const t = normalizeTrade(r),
-      k = tradeFingerprint(t);
-    if (seen.has(k)) continue;
-    seen.add(k);
-    out.push(t);
-  }
-  return out;
-}

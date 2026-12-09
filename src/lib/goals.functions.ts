@@ -23,7 +23,7 @@ const scopeSchema = z.enum(["class", "asset"]);
 /** Desvio face aos alvos e sugestão de aporte sem vender. */
 export const getAllocation = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input) =>
+  .validator((input) =>
     z
       .object({
         scope: scopeSchema.default("class"),
@@ -58,7 +58,7 @@ export const getAllocation = createServerFn({ method: "GET" })
 /** Substitui os alvos de um âmbito (os que não vierem na lista são removidos). */
 export const setAllocationTargets = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input) =>
+  .validator((input) =>
     z
       .object({
         scope: scopeSchema,
@@ -170,7 +170,7 @@ export const getFireProgress = createServerFn({ method: "GET" })
 
 export const saveFireSettings = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input) => fireSchema.parse(input))
+  .validator((input) => fireSchema.parse(input))
   .handler(async ({ data, context }) => {
     const { error } = await context.supabase.from("fire_settings").upsert(
       {

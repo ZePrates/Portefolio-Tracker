@@ -7,7 +7,7 @@ import type { PricesDb } from "@/lib/prices.server";
 /** Procura no Yahoo Finance toda a informação de um ticker (preço, moeda, dividendos, yield). */
 export const lookupTicker = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input) => z.object({ ticker: z.string().min(1) }).parse(input))
+  .validator((input) => z.object({ ticker: z.string().min(1) }).parse(input))
   .handler(async ({ data }) => {
     const { toYahooSymbol, fetchYahoo, normalize, getRateToEUR } =
       await import("@/lib/yahoo.server");
@@ -47,7 +47,7 @@ export const lookupTicker = createServerFn({ method: "POST" })
  */
 export const updateAllPrices = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input) =>
+  .validator((input) =>
     z
       .object({
         class: z.string().nullable().default(null),

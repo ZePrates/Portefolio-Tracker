@@ -103,10 +103,6 @@ export function projectPortfolio(input: ProjectionInput): ProjectionSummary {
   return { years, final: points[points.length - 1]!, points };
 }
 
-export function finalProjection(input: ProjectionInput): ProjectionPoint {
-  return projectPortfolio(input).final;
-}
-
 /** Encontra o primeiro mês em que a simulação atinge o objetivo. */
 export function goalProjection(
   input: Omit<ProjectionInput, "years"> & { maxYears?: number },

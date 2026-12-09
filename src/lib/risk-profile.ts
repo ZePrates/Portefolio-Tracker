@@ -155,7 +155,6 @@ export const RISK_QUESTIONS = [
 export type RiskQuestionId = (typeof RISK_QUESTIONS)[number]["id"];
 export type RiskAnswers = Partial<Record<RiskQuestionId, number>>;
 
-export const RISK_QUESTION_IDS: RiskQuestionId[] = RISK_QUESTIONS.map((q) => q.id);
 const POINTS_PER_QUESTION = 3;
 export const MAX_SCORE = RISK_QUESTIONS.length * POINTS_PER_QUESTION;
 
@@ -268,8 +267,6 @@ export const RISKY_CLASSES: readonly AssetClass[] = [
   "reit",
   "acao_dividendo",
 ];
-/** Classes mais defensivas (a liquidez fora da carteira soma-se a estas). */
-export const DEFENSIVE_CLASSES: readonly AssetClass[] = ["metal", "p2p"];
 
 const RISKY = new Set<AssetClass>(RISKY_CLASSES);
 

@@ -14,7 +14,7 @@ const P2P_INCOME_TYPES = ["interest", "interest_increased", "bonus_noncash", "bo
 /** Resumo fiscal anual (mais-valias FIFO, dividendos, Anexos G/J/E). Só leitura. */
 export const getTaxReport = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input) =>
+  .validator((input) =>
     z
       .object({
         year: z.number().int().min(2000).max(2100),
@@ -118,7 +118,7 @@ const settingsSchema = z.object({
 /** Grava as opções do ano fiscal (upsert por utilizador + ano). */
 export const saveTaxYearSettings = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input) => settingsSchema.parse(input))
+  .validator((input) => settingsSchema.parse(input))
   .handler(async ({ data, context }) => {
     const { error } = await context.supabase.from("tax_year_settings").upsert(
       {
@@ -138,7 +138,7 @@ export const saveTaxYearSettings = createServerFn({ method: "POST" })
 
 export const listTaxDocuments = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input) => z.object({ year: z.number().int().min(2000).max(2100) }).parse(input))
+  .validator((input) => z.object({ year: z.number().int().min(2000).max(2100) }).parse(input))
   .handler(async ({ data, context }) => {
     const { data: rows, error } = await context.supabase
       .from("tax_documents")
@@ -181,7 +181,7 @@ const docSchema = z.object({
 /** Cria ou atualiza um relatório oficial (metadados e totais). */
 export const saveTaxDocument = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input) => docSchema.parse(input))
+  .validator((input) => docSchema.parse(input))
   .handler(async ({ data, context }) => {
     const sb = context.supabase;
     if (data.file && !data.file.path.startsWith(`${context.userId}/${data.year}/`)) {
@@ -238,7 +238,7 @@ export const saveTaxDocument = createServerFn({ method: "POST" })
 /** Apaga o relatório e o ficheiro guardado. */
 export const deleteTaxDocument = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input) => z.object({ id: z.string().uuid() }).parse(input))
+  .validator((input) => z.object({ id: z.string().uuid() }).parse(input))
   .handler(async ({ data, context }) => {
     const sb = context.supabase;
     const prev = await sb.from("tax_documents").select("file_path").eq("id", data.id).maybeSingle();

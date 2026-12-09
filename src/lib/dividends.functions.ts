@@ -236,7 +236,7 @@ async function syncAsset(
 
 export const syncDividendsForAsset = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input) => z.object({ assetId: z.string().uuid() }).parse(input))
+  .validator((input) => z.object({ assetId: z.string().uuid() }).parse(input))
   .handler(async ({ data, context }) => {
     const { data: asset, error } = await context.supabase
       .from("assets")
@@ -260,7 +260,7 @@ export const syncDividendsForAsset = createServerFn({ method: "POST" })
 /** Sincroniza todos os ativos com ticker (opcionalmente de uma classe). */
 export const syncAllDividends = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input: unknown) =>
+  .validator((input: unknown) =>
     z
       .object({ class: z.string().max(32).nullable().default(null) })
       .default({ class: null })

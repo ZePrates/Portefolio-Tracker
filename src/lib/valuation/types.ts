@@ -217,13 +217,3 @@ export interface CompanyData {
   /** Avisos de recolha (dados em falta, conversões). */
   warnings: string[];
 }
-
-/** Um passo de cálculo explicado ao utilizador. */
-export interface CalcStep {
-  label: string;
-  /** Fórmula ou origem do número, em texto simples. */
-  formula?: string;
-  value: number | string | null;
-  format?: "pct" | "money" | "number" | "multiple" | "text" | "big";
-  note?: string;
-}

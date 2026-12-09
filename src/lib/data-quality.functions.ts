@@ -93,7 +93,7 @@ export const getDataQualityAlerts = createServerFn({ method: "GET" })
 /** Dispensa avisos (por chave); ficam guardados na conta, em todos os dispositivos. */
 export const dismissDataQualityAlerts = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input) =>
+  .validator((input) =>
     z.object({ keys: z.array(z.string().min(1).max(500)).min(1).max(200) }).parse(input),
   )
   .handler(async ({ data, context }) => {

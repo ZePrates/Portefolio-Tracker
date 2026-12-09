@@ -16,18 +16,7 @@ import { ValuationManagement } from "@/components/valuation/valuation-management
 import { ValuationReit } from "@/components/valuation/valuation-reit";
 import { ValuationMacro } from "@/components/valuation/valuation-macro";
 import { ValuationNews, ValuationStatements } from "@/components/valuation/valuation-statements";
-
-export const VALUATION_TABS = [
-  "resumo",
-  "valor",
-  "saude",
-  "gestao",
-  "reit",
-  "macro",
-  "contas",
-  "noticias",
-] as const;
-export type ValuationTab = (typeof VALUATION_TABS)[number];
+import type { ValuationTab } from "@/components/valuation/tabs";
 
 /** Análise completa de uma empresa. Montar com `key={symbol}` para repor os pressupostos. */
 export function ValuationView({

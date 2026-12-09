@@ -8,7 +8,6 @@ import {
   drawdown,
   performanceByClass,
   periodPerformance,
-  returnStats,
   returnsByClass,
   twr,
   xirr,
@@ -192,24 +191,6 @@ describe("drawdown", () => {
 
   it("série insuficiente não inventa valores", () => {
     expect(drawdown([{ date: "2026-01-01", value: 100 }]).maxPct).toBeNull();
-  });
-});
-
-describe("estatísticas de períodos", () => {
-  it("não apresenta métricas com poucas observações", () => {
-    const s = returnStats([{ from: "a", to: "b", r: 0.1 }]);
-    expect(s.bestPct).toBeNull();
-    expect(s.unavailable).toBeTruthy();
-  });
-
-  it("melhor/pior, média de ganhos e taxa de positivos", () => {
-    const s = returnStats(
-      [0.1, -0.05, 0.2, -0.1].map((r, i) => ({ from: `d${i}`, to: `d${i + 1}`, r })),
-    );
-    expect(s.bestPct).toBeCloseTo(20, 10);
-    expect(s.worstPct).toBeCloseTo(-10, 10);
-    expect(s.positiveRatePct).toBe(50);
-    expect(s.volatilityPct).toBeNull(); // < 6 observações
   });
 });
 

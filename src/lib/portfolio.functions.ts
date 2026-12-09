@@ -86,7 +86,7 @@ export const listAssets = createServerFn({ method: "GET" })
 
 export const createAsset = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input) => assetInputSchema.parse(input))
+  .validator((input) => assetInputSchema.parse(input))
   .handler(async ({ data, context }) => {
     const { data: row, error } = await context.supabase
       .from("assets")
@@ -99,7 +99,7 @@ export const createAsset = createServerFn({ method: "POST" })
 
 export const updateAsset = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input) =>
+  .validator((input) =>
     z.object({ id: z.string().uuid(), patch: assetInputSchema.partial() }).parse(input),
   )
   .handler(async ({ data, context }) => {
@@ -157,7 +157,7 @@ export const updateAsset = createServerFn({ method: "POST" })
 
 export const deleteAsset = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input) => z.object({ id: z.string().uuid() }).parse(input))
+  .validator((input) => z.object({ id: z.string().uuid() }).parse(input))
   .handler(async ({ data, context }) => {
     const { error } = await context.supabase.from("assets").delete().eq("id", data.id);
     if (error) throw dbError(error);
@@ -177,7 +177,7 @@ export const listDividends = createServerFn({ method: "GET" })
 
 export const createDividend = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input) =>
+  .validator((input) =>
     z
       .object({
         asset_id: z.string().uuid().nullable().default(null),
@@ -223,7 +223,7 @@ export const createDividend = createServerFn({ method: "POST" })
 
 export const deleteDividend = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input) => z.object({ id: z.string().uuid() }).parse(input))
+  .validator((input) => z.object({ id: z.string().uuid() }).parse(input))
   .handler(async ({ data, context }) => {
     const { error } = await context.supabase.from("dividends").delete().eq("id", data.id);
     if (error) throw dbError(error);
@@ -232,7 +232,7 @@ export const deleteDividend = createServerFn({ method: "POST" })
 
 export const listTransactions = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input: unknown) =>
+  .validator((input: unknown) =>
     z
       .object({ assetId: z.string().uuid().nullable().default(null) })
       .default({ assetId: null })
@@ -480,7 +480,7 @@ async function insertTrade(
 /** Regista uma compra; quantidade e custo médio vêm do recálculo FIFO. */
 export const buyAsset = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input) => tradeSchema.parse(input))
+  .validator((input) => tradeSchema.parse(input))
   .handler(async ({ data, context }) => {
     const { res, fx } = await insertTrade(context.supabase, context.userId, "buy", data);
     const lots = res.replay.lots;
@@ -495,7 +495,7 @@ export const buyAsset = createServerFn({ method: "POST" })
 /** Regista uma venda com custo FIFO (lotes detidos na data da venda) e lucro realizado. */
 export const sellAsset = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input) => tradeSchema.parse(input))
+  .validator((input) => tradeSchema.parse(input))
   .handler(async ({ data, context }) => {
     const { res, fx, txId } = await insertTrade(context.supabase, context.userId, "sell", data);
     const sale = res.replay.sales.find((s) => s.id === txId);
@@ -516,7 +516,7 @@ export const sellAsset = createServerFn({ method: "POST" })
  */
 export const getPosition = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input) => z.object({ assetId: z.string().uuid() }).parse(input))
+  .validator((input) => z.object({ assetId: z.string().uuid() }).parse(input))
   .handler(async ({ data, context }) => {
     const { asset, txs, entries, inKindFees } = await loadPosition(context.supabase, data.assetId);
     const lots = buildOpenLots(entries);
@@ -562,7 +562,7 @@ export const getPosition = createServerFn({ method: "GET" })
 /** Edita um movimento existente (data, quantidade, preço, comissão) e recalcula a posição. */
 export const updateTransaction = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input) =>
+  .validator((input) =>
     z
       .object({
         id: z.string().uuid(),
@@ -648,7 +648,7 @@ export const updateTransaction = createServerFn({ method: "POST" })
 /** Apaga um movimento (se o livro restante for válido) e recalcula a posição. */
 export const deleteTransaction = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input) => z.object({ id: z.string().uuid() }).parse(input))
+  .validator((input) => z.object({ id: z.string().uuid() }).parse(input))
   .handler(async ({ data, context }) => {
     const { data: tx, error: findError } = await context.supabase
       .from("transactions")
@@ -672,7 +672,7 @@ export const deleteTransaction = createServerFn({ method: "POST" })
 /** Simula uma venda (sem gravar) para pré-visualização antes da confirmação. */
 export const previewSale = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input) =>
+  .validator((input) =>
     z
       .object({
         assetId: z.string().uuid(),
@@ -708,111 +708,5 @@ export const previewSale = createServerFn({ method: "POST" })
       breakdown: result.breakdown,
       remainingQuantity: result.remainingQuantity,
       remainingCost: result.remainingCost,
-    };
-  });
-
-/**
- * Corrige o câmbio de movimentos antigos gravados com a taxa de "hoje" (F1):
- * usa o fecho USD/…→EUR da data de cada movimento (Yahoo) e recalcula as
- * posições. Só toca em movimentos sem câmbio confirmado (fx_source vazio ou
- * fallback); os importados do broker ou com taxa manual ficam intactos.
- * `dryRun: true` devolve apenas a pré-visualização (antes/depois).
- */
-export const refreshHistoricalFx = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
-  .inputValidator((input) => z.object({ dryRun: z.boolean().default(true) }).parse(input ?? {}))
-  .handler(async ({ data, context }) => {
-    const sb = context.supabase;
-    const { data: txs, error } = await sb
-      .from("transactions")
-      .select(
-        "id, asset_id, type, quantity, price, price_native, fee, fee_native, fx_rate, fx_source, native_currency, traded_at",
-      )
-      .neq("native_currency", "EUR")
-      .or("fx_source.is.null,fx_source.eq.current_fallback");
-    if (error) throw dbError(error);
-
-    const { getRateOnDate } = await import("@/lib/yahoo.server");
-    const cache = new Map<string, number | null>();
-    const changes: Array<{
-      id: string;
-      assetId: string | null;
-      tradedAt: string;
-      fxBefore: number;
-      fxAfter: number;
-      costBefore: number;
-      costAfter: number;
-    }> = [];
-    const missing: string[] = [];
-    for (const t of txs ?? []) {
-      if (t.price_native == null) continue;
-      const rate = await getRateOnDate(t.native_currency, t.traded_at, cache);
-      if (rate == null) {
-        missing.push(`${t.traded_at} (${t.native_currency})`);
-        continue;
-      }
-      const qty = Number(t.quantity);
-      const feeNative = Number(t.fee_native ?? 0);
-      changes.push({
-        id: t.id,
-        assetId: t.asset_id,
-        tradedAt: t.traded_at,
-        fxBefore: Number(t.fx_rate),
-        fxAfter: rate,
-        costBefore: qty * Number(t.price) + Number(t.fee ?? 0),
-        costAfter: qty * Number(t.price_native) * rate + feeNative * rate,
-      });
-    }
-
-    if (!data.dryRun) {
-      // Valida cada livro resultante antes de gravar.
-      const byAsset = new Map<string, typeof changes>();
-      for (const c of changes)
-        if (c.assetId) byAsset.set(c.assetId, [...(byAsset.get(c.assetId) ?? []), c]);
-      for (const [assetId, list] of byAsset) {
-        const { entries } = await loadPosition(sb, assetId);
-        const fix = new Map(list.map((c) => [c.id, c]));
-        replayLedger(
-          entries.map((e) => {
-            const c = e.id ? fix.get(e.id) : undefined;
-            return c
-              ? {
-                  ...e,
-                  price: (e.price / c.fxBefore) * c.fxAfter,
-                  fee: ((e.fee ?? 0) / c.fxBefore) * c.fxAfter,
-                }
-              : e;
-          }),
-        );
-      }
-      for (const t of txs ?? []) {
-        const c = changes.find((x) => x.id === t.id);
-        if (!c) continue;
-        const price = Number(t.price_native) * c.fxAfter;
-        const fee = Number(t.fee_native ?? 0) * c.fxAfter;
-        const qty = Number(t.quantity);
-        const { error: upErr } = await sb
-          .from("transactions")
-          .update({
-            price,
-            fee,
-            fx_rate: c.fxAfter,
-            fx_source: "historical",
-            total: t.type === "buy" ? qty * price + fee : qty * price - fee,
-          })
-          .eq("id", t.id);
-        if (upErr) throw dbError(upErr);
-      }
-      for (const assetId of byAsset.keys()) await recomputeAsset(sb, assetId);
-    }
-
-    const round2 = (n: number) => Math.round(n * 100) / 100;
-    return {
-      dryRun: data.dryRun,
-      count: changes.length,
-      costBefore: round2(changes.reduce((s, c) => s + c.costBefore, 0)),
-      costAfter: round2(changes.reduce((s, c) => s + c.costAfter, 0)),
-      changes,
-      missing,
     };
   });

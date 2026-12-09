@@ -6,7 +6,6 @@ import {
   assetPerformance,
   bestPerformers,
   worstPerformers,
-  buildTimeline,
   dividendSummary,
   periodRange,
   realizedInRange,
@@ -230,26 +229,6 @@ describe("filtros temporais", () => {
       { type: "buy", traded_at: "2026-02-10", realized_pl: null },
     ];
     expect(realizedInRange(txs, periodRange("ytd", TODAY))).toBeCloseTo(100, 6);
-  });
-});
-
-describe("evolução temporal", () => {
-  const txs = [
-    { type: "buy", traded_at: "2026-01-10", quantity: 10, price: 100, fee: 5 },
-    { type: "sell", traded_at: "2026-03-10", quantity: 5, price: 120, fee: 0, realized_pl: 100 },
-  ];
-
-  it("acumula fluxos reais sem inventar valores de mercado", () => {
-    const pts = buildTimeline(txs, DIVS, periodRange("ytd", TODAY), "month", TODAY);
-    expect(pts.map((p) => p.key)).toEqual(["2026-01", "2026-03", "2026-09"]);
-    expect(pts[0]!.invested).toBeCloseTo(1005, 6);
-    expect(pts[1]!.invested).toBeCloseTo(1005 - 500, 6);
-    expect(pts[1]!.realized).toBeCloseTo(100, 6);
-    expect(pts[2]!.dividends).toBeCloseTo(160, 6);
-  });
-
-  it("sem movimentos devolve série vazia", () => {
-    expect(buildTimeline([], [], periodRange("all", TODAY), "month", TODAY)).toEqual([]);
   });
 });
 
