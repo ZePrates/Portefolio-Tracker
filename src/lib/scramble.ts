@@ -32,19 +32,6 @@ export type ScrambleCashType =
   | "fee"
   | "other";
 
-export const SCRAMBLE_CASH_TYPES: readonly ScrambleCashType[] = [
-  "deposit",
-  "withdrawal",
-  "purchase",
-  "principal",
-  "interest",
-  "interest_increased",
-  "bonus_noncash",
-  "bonus_cash",
-  "fee",
-  "other",
-];
-
 export const SCRAMBLE_CASH_LABELS: Record<ScrambleCashType, string> = {
   deposit: "Depósito",
   withdrawal: "Levantamento",
@@ -574,9 +561,6 @@ function addDaysISOLocal(iso: string, days: number): string {
 const INTEREST_TYPES = new Set<ScrambleCashType>(["interest", "interest_increased"]);
 const BONUS_TYPES = new Set<ScrambleCashType>(["bonus_noncash", "bonus_cash"]);
 
-export function isScrambleInterest(t: ScrambleCashType): boolean {
-  return INTEREST_TYPES.has(t);
-}
 export function isScrambleBonus(t: ScrambleCashType): boolean {
   return BONUS_TYPES.has(t);
 }

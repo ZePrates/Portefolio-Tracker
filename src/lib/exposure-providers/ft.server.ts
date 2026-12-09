@@ -53,30 +53,6 @@ export function pickFtCode(codes: string[]): string | null {
   );
 }
 
-interface Row {
-  cells: string[];
-}
-
-function parseTables(html: string): Array<{ header: string[]; rows: Row[] }> {
-  const out: Array<{ header: string[]; rows: Row[] }> = [];
-  for (const tm of html.matchAll(/<table[^>]*>([\s\S]*?)<\/table>/gi)) {
-    const body = tm[1] ?? "";
-    let header: string[] = [];
-    const rows: Row[] = [];
-    for (const rm of body.matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/gi)) {
-      const tr = rm[1] ?? "";
-      const cells = [...tr.matchAll(/<t[dh][^>]*>([\s\S]*?)<\/t[dh]>/gi)].map((c) =>
-        decode(c[1] ?? ""),
-      );
-      if (cells.length === 0) continue;
-      if (/<th[\s>]/i.test(tr) && header.length === 0) header = cells;
-      else rows.push({ cells });
-    }
-    out.push({ header, rows });
-  }
-  return out;
-}
-
 /** Primeira percentagem sem sinal (as com + ou - são variações, não pesos). */
 function firstWeight(cells: string[]): number | null {
   for (const c of cells.slice(1)) {

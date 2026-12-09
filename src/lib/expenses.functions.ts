@@ -13,7 +13,7 @@ import { dbError } from "@/lib/errors";
  */
 export const listExpenses = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input: unknown) =>
+  .validator((input: unknown) =>
     z
       .object({ assetId: z.string().uuid().nullable().default(null) })
       .default({ assetId: null })
@@ -32,7 +32,7 @@ export const listExpenses = createServerFn({ method: "GET" })
 
 export const createExpense = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input) =>
+  .validator((input) =>
     z
       .object({
         assetId: z.string().uuid(),
@@ -97,7 +97,7 @@ export const createExpense = createServerFn({ method: "POST" })
 
 export const deleteExpense = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input) => z.object({ id: z.string().uuid() }).parse(input))
+  .validator((input) => z.object({ id: z.string().uuid() }).parse(input))
   .handler(async ({ data, context }) => {
     const { data: exp, error: findError } = await context.supabase
       .from("asset_expenses")

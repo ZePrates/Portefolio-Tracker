@@ -427,12 +427,6 @@ export function yieldOnCost(receivedLast12m: number, investedCost: number): numb
   return (receivedLast12m / investedCost) * 100;
 }
 
-/** Yield atual: dividendos por ação (TTM) / preço atual. */
-export function currentYield(perShareTTM: number, currentPrice: number): number | null {
-  if (!(currentPrice > 0) || !(perShareTTM > 0)) return null;
-  return (perShareTTM / currentPrice) * 100;
-}
-
 export function receivedLast12Months(
   rows: DividendRecord[],
   today = todayISO(),

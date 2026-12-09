@@ -54,7 +54,7 @@ export const listWatchlist = createServerFn({ method: "GET" })
 /** Adiciona à watchlist; se o símbolo já lá estiver, fica como está. */
 export const addToWatchlist = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input: unknown) =>
+  .validator((input: unknown) =>
     z
       .object({
         symbol: symbolSchema,
@@ -82,7 +82,7 @@ export const addToWatchlist = createServerFn({ method: "POST" })
 /** Retira um símbolo da watchlist. */
 export const removeFromWatchlist = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input: unknown) => z.object({ symbol: symbolSchema }).parse(input))
+  .validator((input: unknown) => z.object({ symbol: symbolSchema }).parse(input))
   .handler(async ({ data, context }) => {
     const { error } = await context.supabase
       .from("watchlist")
@@ -96,7 +96,7 @@ export const removeFromWatchlist = createServerFn({ method: "POST" })
 /** Define (ou limpa, com null) o preço-alvo, na moeda da cotação. */
 export const setWatchlistTarget = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input: unknown) =>
+  .validator((input: unknown) =>
     z.object({ symbol: symbolSchema, targetPrice: targetSchema }).parse(input),
   )
   .handler(async ({ data, context }) => {

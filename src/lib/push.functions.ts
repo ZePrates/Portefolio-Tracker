@@ -26,7 +26,7 @@ export const getPushStatus = createServerFn({ method: "GET" })
 
 export const savePushSubscription = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input) => subscriptionSchema.parse(input))
+  .validator((input) => subscriptionSchema.parse(input))
   .handler(async ({ data, context }) => {
     const { error } = await context.supabase.from("push_subscriptions").upsert(
       [
@@ -46,7 +46,7 @@ export const savePushSubscription = createServerFn({ method: "POST" })
 
 export const deletePushSubscription = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input) => z.object({ endpoint: z.string().max(1000) }).parse(input))
+  .validator((input) => z.object({ endpoint: z.string().max(1000) }).parse(input))
   .handler(async ({ data, context }) => {
     const { error } = await context.supabase
       .from("push_subscriptions")
@@ -62,7 +62,7 @@ export const deletePushSubscription = createServerFn({ method: "POST" })
  */
 export const sendPushNow = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input) => z.object({ kind: z.enum(["test", "digest"]) }).parse(input))
+  .validator((input) => z.object({ kind: z.enum(["test", "digest"]) }).parse(input))
   .handler(async ({ data, context }) => {
     const { vapidConfig, sendPushToUser } = await import("@/lib/push.server");
     const vapid = vapidConfig();

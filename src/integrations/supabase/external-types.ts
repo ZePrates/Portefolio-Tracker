@@ -147,5 +147,4 @@ export type Database = Omit<GeneratedDatabase, "public"> & {
 
 export type TaxDocument = TaxDocumentRow;
 export type TaxYearSettings = TaxYearSettingsRow;
-export type WatchlistItem = WatchlistRow;
 export type { Json } from "./types";

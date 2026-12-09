@@ -286,7 +286,7 @@ async function syncOne(supabase: SB, userId: string, asset: Asset): Promise<Sync
 
 export const syncAssetExposure = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input) => z.object({ assetId: z.string().uuid() }).parse(input))
+  .validator((input) => z.object({ assetId: z.string().uuid() }).parse(input))
   .handler(async ({ data, context }) => {
     const { data: asset, error } = await context.supabase
       .from("assets")
@@ -520,7 +520,7 @@ export interface AssetExposureDetail {
 /** Exposição subjacente de um único ativo — lê da mesma fonte persistida. */
 export const getAssetExposure = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input) => z.object({ assetId: z.string().uuid() }).parse(input))
+  .validator((input) => z.object({ assetId: z.string().uuid() }).parse(input))
   .handler(async ({ data, context }): Promise<AssetExposureDetail> => {
     const [assetRes, exRes, hsRes, prRes] = await Promise.all([
       context.supabase.from("assets").select("*").eq("id", data.assetId).maybeSingle(),

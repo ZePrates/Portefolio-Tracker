@@ -71,26 +71,6 @@ export interface Dividend {
   updated_at?: string | null;
 }
 
-export interface Transaction {
-  id: string;
-  user_id: string;
-  asset_id: string | null;
-  type: "buy" | "sell";
-  quantity: number;
-  price: number;
-  total: number;
-  traded_at: string;
-  created_at: string;
-  fee: number;
-  fee_native: number | null;
-  native_currency: string;
-  price_native: number | null;
-  fx_rate: number;
-  realized_pl: number | null;
-  source: string;
-  notes: string | null;
-}
-
 export const CLASS_LABELS: Record<AssetClass, string> = {
   etf: "ETFs",
   reit: "REITs",

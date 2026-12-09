@@ -130,7 +130,7 @@ async function buildPlan(
 /** Pré-visualização do import (não grava nada). */
 export const previewXtbImport = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input) => filesInput.parse(input))
+  .validator((input) => filesInput.parse(input))
   .handler(async ({ data, context }) => {
     const { parsed, plan, transfers } = await buildPlan(context.supabase, data.files);
     return { plan, ignored: parsed.ignored, errors: parsed.errors, transfers };
@@ -144,7 +144,7 @@ export const previewXtbImport = createServerFn({ method: "POST" })
  */
 export const commitXtbImport = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input) => filesInput.parse(input))
+  .validator((input) => filesInput.parse(input))
   .handler(async ({ data, context }) => {
     const sb = context.supabase;
     const userId = context.userId;

@@ -42,7 +42,7 @@ export async function loadDividendCalendar(sb: SupabaseClient<Database>, months:
 /** Calendário/projeção de dividendos dos próximos meses (estimativa). */
 export const getDividendCalendar = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input) =>
+  .validator((input) =>
     z.object({ months: z.number().int().min(1).max(36).default(12) }).parse(input ?? {}),
   )
   .handler(({ data, context }) => loadDividendCalendar(context.supabase, data.months));

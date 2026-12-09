@@ -184,7 +184,7 @@ const historySchema = z.object({
  */
 export const importSnapshotHistory = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input) => historySchema.parse(input))
+  .validator((input) => historySchema.parse(input))
   .handler(async ({ data, context }) => {
     const today = todayLisbon();
     const rows = data.rows.filter((r) => r.date <= today);

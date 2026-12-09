@@ -19,6 +19,9 @@ export const getRouter = () => {
     routeTree,
     context: { queryClient },
     scrollRestoration: true,
+    // Carrega o código da página ao passar o rato/tocar no link (as rotas não têm
+    // loaders: os dados continuam a vir do React Query, com o seu staleTime).
+    defaultPreload: "intent",
     defaultPreloadStaleTime: 0,
   });
 

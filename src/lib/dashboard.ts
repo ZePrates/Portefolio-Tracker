@@ -281,19 +281,8 @@ export function worstPerformers(rows: AssetPerformance[], limit = 5): AssetPerfo
 }
 
 /* ------------------------------------------------------------------ */
-/* Evolução temporal (reconstruída do ledger — sem valores inventados)  */
+/* Movimentos do ledger                                                */
 /* ------------------------------------------------------------------ */
-
-export interface TimelinePoint {
-  /** Chave do período: YYYY-MM-DD (diário) ou YYYY-MM (mensal). */
-  key: string;
-  /** Capital investido acumulado (compras − custo das vendas). */
-  invested: number;
-  /** Mais/menos-valias realizadas acumuladas. */
-  realized: number;
-  /** Dividendos líquidos acumulados. */
-  dividends: number;
-}
 
 export interface TimelineTransaction {
   type: string;
@@ -302,81 +291,6 @@ export interface TimelineTransaction {
   price: number;
   fee?: number | null;
   realized_pl?: number | null;
-}
-
-export type Granularity = "day" | "month" | "year";
-
-export function granularityFor(period: PeriodKey): Granularity {
-  if (period === "today" || period === "month") return "day";
-  if (period === "ytd" || period === "1y") return "month";
-  return "month";
-}
-
-function bucket(date: string, g: Granularity): string {
-  if (g === "day") return date.slice(0, 10);
-  if (g === "month") return date.slice(0, 7);
-  return date.slice(0, 4);
-}
-
-/**
- * Série acumulada a partir do ledger real. Não estima valor de mercado
- * histórico (não existem snapshots), apenas fluxos efetivamente registados.
- */
-export function buildTimeline(
-  transactions: TimelineTransaction[],
-  dividends: DividendRecord[],
-  range: DateRange,
-  g: Granularity,
-  today = todayISO(),
-): TimelinePoint[] {
-  const events: Array<{ date: string; invested: number; realized: number; dividends: number }> = [];
-
-  for (const t of transactions) {
-    const fee = Number(t.fee ?? 0) || 0;
-    const gross = (Number(t.quantity) || 0) * (Number(t.price) || 0);
-    if (t.type === "buy") {
-      events.push({ date: t.traded_at, invested: gross + fee, realized: 0, dividends: 0 });
-    } else if (t.type === "sell") {
-      const realized = Number(t.realized_pl ?? 0) || 0;
-      events.push({
-        date: t.traded_at,
-        invested: -(gross - realized - fee),
-        realized,
-        dividends: 0,
-      });
-    }
-  }
-  for (const d of dividends) {
-    if (!isReceived(d, today)) continue;
-    events.push({
-      date: (d.payment_date ?? d.paid_at).slice(0, 10),
-      invested: 0,
-      realized: 0,
-      dividends: netOf(d),
-    });
-  }
-
-  events.sort((a, b) => a.date.localeCompare(b.date));
-
-  let invested = 0;
-  let realized = 0;
-  let divs = 0;
-  const points = new Map<string, TimelinePoint>();
-
-  for (const e of events) {
-    invested += e.invested;
-    realized += e.realized;
-    divs += e.dividends;
-    if (e.date < range.from || e.date > range.to) continue;
-    points.set(bucket(e.date, g), {
-      key: bucket(e.date, g),
-      invested,
-      realized,
-      dividends: divs,
-    });
-  }
-
-  return [...points.values()].sort((a, b) => a.key.localeCompare(b.key));
 }
 
 /* ------------------------------------------------------------------ */

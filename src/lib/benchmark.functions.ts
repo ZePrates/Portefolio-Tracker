@@ -11,7 +11,7 @@ import { SP500_SYMBOL, type PricePoint } from "@/lib/benchmark";
  */
 export const getSp500Prices = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input) =>
+  .validator((input) =>
     z.object({ from: z.string().refine(isValidISODate, "Data inválida.") }).parse(input),
   )
   .handler(async ({ data }): Promise<PricePoint[] | null> => {

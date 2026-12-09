@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { finalProjection, goalProjection, projectPortfolio } from "./projections";
+import { goalProjection, projectPortfolio } from "./projections";
+
+const finalProjection = (input: Parameters<typeof projectPortfolio>[0]) =>
+  projectPortfolio(input).final;
 
 describe("projections", () => {
   it("mantém o capital quando retorno e aporte são zero", () => {

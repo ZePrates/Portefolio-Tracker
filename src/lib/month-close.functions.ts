@@ -11,13 +11,13 @@ const monthSchema = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/);
 /** Estado dos passos do fecho de um mês ("YYYY-MM"). */
 export const getMonthClose = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input) => z.object({ month: monthSchema }).parse(input))
+  .validator((input) => z.object({ month: monthSchema }).parse(input))
   .handler(({ data, context }) => loadMonthClose(context.supabase, data.month, todayLisbon()));
 
 /** Confirma (ou reabre) um passo sem extrato: Elementum e Scramble. */
 export const setMonthCloseConfirmed = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input) =>
+  .validator((input) =>
     z
       .object({
         month: monthSchema,

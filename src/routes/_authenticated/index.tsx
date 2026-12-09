@@ -50,7 +50,6 @@ import {
   countryNamePt,
   formatDatePt,
   formatDayLongPt,
-  formatEUR,
   formatTimePt,
   sectorNamePt,
 } from "@/lib/format";

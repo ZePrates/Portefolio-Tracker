@@ -22,7 +22,7 @@ const symbolSchema = z
  */
 export const getCompanyData = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input: unknown) =>
+  .validator((input: unknown) =>
     z
       .object({
         symbol: symbolSchema,
@@ -38,9 +38,7 @@ export const getCompanyData = createServerFn({ method: "GET" })
 /** Pesquisa de ações por nome ou símbolo. */
 export const searchCompanies = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input: unknown) =>
-    z.object({ q: z.string().trim().min(1).max(60) }).parse(input),
-  )
+  .validator((input: unknown) => z.object({ q: z.string().trim().min(1).max(60) }).parse(input))
   .handler(async ({ data }): Promise<SymbolHit[]> => {
     try {
       return await searchSymbols(data.q);

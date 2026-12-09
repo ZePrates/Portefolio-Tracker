@@ -45,7 +45,7 @@ const profileSchema = z.object({
 
 export const saveInvestorProfile = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input) => profileSchema.parse(input))
+  .validator((input) => profileSchema.parse(input))
   .handler(async ({ data, context }) => {
     const { error } = await context.supabase.from("investor_profiles").upsert(
       {

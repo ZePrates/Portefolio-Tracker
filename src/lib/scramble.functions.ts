@@ -148,7 +148,7 @@ async function countInPeriod(
 /** Pré-visualização (não grava nada). */
 export const previewScrambleImport = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input) => csvInput.parse(input))
+  .validator((input) => csvInput.parse(input))
   .handler(async ({ data, context }) => {
     const parsed = parseScrambleCsv(data.csv);
     if (parsed.errors.length > 0 || !parsed.period) {
@@ -166,7 +166,7 @@ export const previewScrambleImport = createServerFn({ method: "POST" })
  */
 export const commitScrambleImport = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input) => csvInput.parse(input))
+  .validator((input) => csvInput.parse(input))
   .handler(async ({ data, context }) => {
     const sb = context.supabase;
     const userId = context.userId;
