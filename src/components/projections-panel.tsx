@@ -39,16 +39,17 @@ interface ProjectionForm {
 }
 
 interface FireData {
-  settings: { monthlyContribution: number; expectedReturnPct: number } | null;
-  progress: { fireNumber: number } | null;
+  settings: { monthlyContribution: number } | null;
+  progress: { fireNumber: number; realReturnPct: number } | null;
 }
 
 const pt = (n: number, decimals = 0) => formatNumber(n, decimals).replace(/\s/g, "");
 
 /** Valores iniciais: os do objetivo FIRE, quando existe; senão os de referência. */
 function initialForm(fire: FireData | undefined): ProjectionForm {
+  // O número FIRE está em euros de hoje, por isso o retorno tem de ser o real.
   const base =
-    fire?.settings?.expectedReturnPct ??
+    fire?.progress?.realReturnPct ??
     DEFAULT_SCENARIOS.find((s) => s.key === "base")!.annualReturnPct;
   const returnOf = (key: string) =>
     key === "conservative"
@@ -134,7 +135,7 @@ export function ProjectionsPanel() {
             valor atual é real; os valores futuros dependem dos pressupostos abaixo e não alteram a
             carteira.{" "}
             {fromFire
-              ? "Os valores iniciais vêm do teu objetivo FIRE (aporte, retorno esperado e número FIRE)."
+              ? "Os valores iniciais vêm do teu objetivo FIRE (aporte, retorno real já descontado da inflação e número FIRE), por isso os valores futuros estão em euros de hoje."
               : "Define o objetivo FIRE no separador FIRE para partires dos teus valores."}
           </p>
         </div>
@@ -333,7 +334,10 @@ export function ProjectionsPanel() {
       >
         <div className="grid gap-4 md:grid-cols-3">
           {DEFAULT_SCENARIOS.map((scenario) => (
-            <Field key={scenario.key} label={`${scenario.label} — retorno anual (%)`}>
+            <Field
+              key={scenario.key}
+              label={`${scenario.label} — retorno anual${fromFire ? " real" : ""} (%)`}
+            >
               <TextInput
                 inputMode="decimal"
                 autoComplete="off"
