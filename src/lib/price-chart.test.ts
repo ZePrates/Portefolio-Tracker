@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { buildPriceChart, firstBuyDate, rangeStart } from "@/lib/price-chart";
+import {
+  buildPriceChart,
+  convertSeries,
+  firstBuyDate,
+  rangeStart,
+  tradePriceIn,
+} from "@/lib/price-chart";
 
 const pts = [
   { date: "2026-01-02", value: 100 },
@@ -130,5 +136,57 @@ describe("intervalo Posição", () => {
     })!;
     expect(c.tradesBefore).toBe(1);
     expect(c.buys).toBe(0);
+  });
+});
+
+describe("conversão para EUR", () => {
+  it("usa o preço em EUR da corretora quando o gráfico está em EUR", () => {
+    const t = {
+      type: "buy",
+      traded_at: "2025-06-04",
+      quantity: 20,
+      price_native: 18.691,
+      native_currency: "USD",
+      price: 16.4875,
+    };
+    expect(tradePriceIn(t, "EUR")).toBe(16.4875);
+    expect(tradePriceIn(t, "USD")).toBe(18.691);
+    expect(tradePriceIn({ ...t, native_currency: "EUR" }, "GBP")).toBeNull();
+  });
+
+  it("converte os fechos com o câmbio do dia ou o último até 7 dias antes", () => {
+    const out = convertSeries(
+      [
+        { date: "2026-01-02", value: 10 },
+        { date: "2026-01-05", value: 20 },
+        { date: "2026-01-20", value: 30 },
+      ],
+      [
+        { date: "2026-01-02", value: 0.9 },
+        { date: "2026-01-03", value: 0.8 },
+      ],
+    );
+    expect(out).toEqual([
+      { date: "2026-01-02", value: 9 },
+      { date: "2026-01-05", value: 16 },
+    ]);
+  });
+
+  it("marca as compras em EUR num gráfico convertido", () => {
+    const c = buildPriceChart({
+      points: pts,
+      currency: "EUR",
+      trades: [
+        {
+          type: "buy",
+          traded_at: "2026-01-05",
+          quantity: 1,
+          price_native: 120,
+          native_currency: "USD",
+          price: 101,
+        },
+      ],
+    })!;
+    expect(c.rows[1]?.buy).toBe(101);
   });
 });

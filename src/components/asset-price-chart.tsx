@@ -78,12 +78,16 @@ export function AssetPriceChart({
   transactions,
   averagePrice,
   averageCurrency,
+  averagePriceEur,
   hidden,
 }: {
   assetId: string;
   transactions: readonly TradeIn[];
+  /** Preço médio de compra na moeda nativa do ativo. */
   averagePrice: number | null;
   averageCurrency: string | null;
+  /** Preço médio de compra em EUR (com o câmbio da corretora). */
+  averagePriceEur: number | null;
   hidden: boolean;
 }) {
   const firstBuy = useMemo(() => firstBuyDate(transactions), [transactions]);
@@ -92,9 +96,10 @@ export function AssetPriceChart({
   const historyFn = useServerFn(getAssetPriceHistory);
   const today = todayLisbon();
   const from = rangeStart(range, today, firstBuy);
+  const [currencyMode, setCurrencyMode] = useState<"auto" | "native" | "EUR">("auto");
   const { data, isLoading, isError } = useQuery({
-    queryKey: ["asset-price-history", assetId, from],
-    queryFn: () => historyFn({ data: { assetId, from } }),
+    queryKey: ["asset-price-history", assetId, from, currencyMode],
+    queryFn: () => historyFn({ data: { assetId, from, currency: currencyMode } }),
     staleTime: 30 * 60 * 1000,
     retry: 1,
   });
@@ -107,11 +112,14 @@ export function AssetPriceChart({
             currency: data.currency,
             trades: data.spot ? [] : transactions,
             exDates: data.spot ? [] : data.exDates,
-            averagePrice: data.spot ? null : averagePrice,
-            averageCurrency,
+            ...(data.spot
+              ? { averagePrice: null, averageCurrency: null }
+              : data.currency === "EUR" && (averageCurrency ?? "").toUpperCase() !== "EUR"
+                ? { averagePrice: averagePriceEur, averageCurrency: "EUR" }
+                : { averagePrice, averageCurrency }),
           })
         : null,
-    [data, transactions, averagePrice, averageCurrency],
+    [data, transactions, averagePrice, averageCurrency, averagePriceEur],
   );
 
   // Sem símbolo (P2P, preço manual): não há gráfico a mostrar.
@@ -139,6 +147,12 @@ export function AssetPriceChart({
               </span>
             )}
           </h3>
+          {data?.converted && (
+            <p className="text-xs text-muted-foreground">
+              Convertido de {data.quoteCurrency} para EUR pelo câmbio de cada dia; compras e preço
+              médio em euros, com o câmbio da corretora.
+            </p>
+          )}
           {chart && (
             <p className="num text-xs text-muted-foreground">
               {formatMoney(chart.last, currency)}{" "}
@@ -151,23 +165,48 @@ export function AssetPriceChart({
             </p>
           )}
         </div>
-        <div className="flex gap-1" role="group" aria-label="Intervalo do gráfico">
-          {PRICE_RANGES.filter((r) => r !== "Posição" || firstBuy).map((r) => (
-            <button
-              key={r}
-              type="button"
-              onClick={() => setRange(r)}
-              aria-pressed={range === r}
-              className={cn(
-                "rounded-md px-2 py-1 text-xs font-medium transition-colors",
-                range === r
-                  ? "bg-primary text-primary-foreground"
-                  : "text-muted-foreground hover:bg-muted",
-              )}
-            >
-              {r}
-            </button>
-          ))}
+        <div className="flex flex-wrap items-center gap-2">
+          {data && data.quoteCurrency !== "EUR" && (
+            <div className="flex gap-1" role="group" aria-label="Moeda do gráfico">
+              {(["EUR", data.quoteCurrency] as const).map((c) => {
+                const active = data.currency === c;
+                return (
+                  <button
+                    key={c}
+                    type="button"
+                    onClick={() => setCurrencyMode(c === "EUR" ? "EUR" : "native")}
+                    aria-pressed={active}
+                    className={cn(
+                      "rounded-md border px-2 py-1 text-xs font-medium transition-colors",
+                      active
+                        ? "border-primary text-primary"
+                        : "border-border text-muted-foreground hover:bg-muted",
+                    )}
+                  >
+                    {c}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+          <div className="flex gap-1" role="group" aria-label="Intervalo do gráfico">
+            {PRICE_RANGES.filter((r) => r !== "Posição" || firstBuy).map((r) => (
+              <button
+                key={r}
+                type="button"
+                onClick={() => setRange(r)}
+                aria-pressed={range === r}
+                className={cn(
+                  "rounded-md px-2 py-1 text-xs font-medium transition-colors",
+                  range === r
+                    ? "bg-primary text-primary-foreground"
+                    : "text-muted-foreground hover:bg-muted",
+                )}
+              >
+                {r}
+              </button>
+            ))}
+          </div>
         </div>
       </div>
 

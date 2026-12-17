@@ -159,6 +159,7 @@ export function AssetPositionModal({ asset, onClose }: Props) {
                 transactions={pos.transactions}
                 averagePrice={pos.quantity > 0 ? asset.purchase_price_native : null}
                 averageCurrency={asset.native_currency ?? null}
+                averagePriceEur={pos.quantity > 0 ? asset.average_price : null}
                 hidden={hidden}
               />
             )}

@@ -76,6 +76,52 @@ export interface TradeIn {
   quantity: number;
   price_native: number | null;
   native_currency: string;
+  /** Preço por unidade em EUR, com o câmbio que a corretora usou. */
+  price?: number | null;
+}
+
+/**
+ * Preço de um movimento na moeda do gráfico: o nativo quando a moeda bate;
+ * num gráfico em EUR, o preço em euros guardado (o que a XTB cobrou). Noutra
+ * combinação devolve null, para nunca misturar moedas no mesmo eixo.
+ */
+export function tradePriceIn(t: TradeIn, currency: string): number | null {
+  const cur = currency.toUpperCase();
+  const native = Number(t.price_native);
+  if ((t.native_currency ?? "").toUpperCase() === cur && Number.isFinite(native) && native > 0) {
+    return native;
+  }
+  const eur = Number(t.price);
+  if (cur === "EUR" && Number.isFinite(eur) && eur > 0) return eur;
+  return null;
+}
+
+/** Dias para trás em que se aceita o último câmbio conhecido (fins de semana, feriados). */
+const FX_LOOKBACK_DAYS = 7;
+
+function daysBetween(a: string, b: string): number {
+  return (Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86_400_000;
+}
+
+/**
+ * Converte fechos para EUR com o câmbio (moeda→EUR) do próprio dia ou o último
+ * disponível até 7 dias antes, como em `getRateOnDate`. Fechos sem câmbio
+ * nesse prazo ficam de fora — nunca se estima.
+ */
+export function convertSeries(
+  points: readonly PricePointIn[],
+  fx: readonly PricePointIn[],
+): PricePointIn[] {
+  const rates = [...fx].filter((r) => r.value > 0).sort((a, b) => a.date.localeCompare(b.date));
+  const out: PricePointIn[] = [];
+  let j = -1;
+  for (const p of [...points].sort((a, b) => a.date.localeCompare(b.date))) {
+    while (j + 1 < rates.length && rates[j + 1]!.date <= p.date) j++;
+    const r = j >= 0 ? rates[j]! : null;
+    if (!r || daysBetween(r.date, p.date) > FX_LOOKBACK_DAYS) continue;
+    out.push({ date: p.date, value: p.value * r.value });
+  }
+  return out;
 }
 
 export interface TradeMarker {
@@ -146,9 +192,8 @@ export function buildPriceChart(input: {
   let tradesBefore = 0;
   for (const t of input.trades ?? []) {
     if (t.type !== "buy" && t.type !== "sell") continue;
-    const price = Number(t.price_native);
-    if (!Number.isFinite(price) || price <= 0) continue;
-    if ((t.native_currency ?? "").toUpperCase() !== currency) continue;
+    const price = tradePriceIn(t, currency);
+    if (price == null) continue;
     const day = t.traded_at.slice(0, 10);
     if (day < first) {
       tradesBefore++;
