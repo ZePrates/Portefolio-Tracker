@@ -33,6 +33,7 @@ export const Route = createFileRoute("/api/public/cron/daily-snapshot")({
         const db = admin as unknown as import("@/lib/prices.server").PricesDb;
         const { refreshPrices } = await import("@/lib/prices.server");
         const { takeSnapshot } = await import("@/lib/snapshots.functions");
+        const { syncPriceHistory } = await import("@/lib/price-history.server");
 
         const result = await runDailySnapshots({
           listUserIds: async () => {
@@ -48,6 +49,7 @@ export const Route = createFileRoute("/api/public/cron/daily-snapshot")({
             return { updated: r.updated, failed: r.failed };
           },
           takeSnapshot: (userId) => takeSnapshot(db, userId, snapshotDate),
+          syncPriceHistory: (userId) => syncPriceHistory(db, userId),
         });
         return Response.json({ ...result, snapshotDate }, { status: dailySnapshotStatus(result) });
       },

@@ -9,6 +9,7 @@ import { ConfirmProvider } from "@/components/ui-bits";
 import { AppShellProvider } from "@/components/app-shell";
 import { AssistantPanel } from "@/components/assistant-panel";
 import { ensureDailySnapshot } from "@/lib/snapshots.functions";
+import { syncPriceHistoryFn } from "@/lib/price-history.functions";
 import { invalidatePortfolio } from "@/lib/portfolio-queries";
 
 /** Uma tentativa de fotografia diária por sessão do browser. */
@@ -29,6 +30,7 @@ export const Route = createFileRoute("/_authenticated")({
 
 function AuthenticatedLayout() {
   const snapshotFn = useServerFn(ensureDailySnapshot);
+  const priceHistoryFn = useServerFn(syncPriceHistoryFn);
   const queryClient = useQueryClient();
   useEffect(() => {
     if (dailySnapshotRequested) return;
@@ -42,8 +44,16 @@ function AuthenticatedLayout() {
       })
       .catch(() => {
         // Best-effort: a fotografia diária nunca bloqueia a app.
+      })
+      // Depois da fotografia: completa os fechos diários (tendências e mapa de calor).
+      .then(() => priceHistoryFn())
+      .then((r) => {
+        if (r && r.rows > 0) void queryClient.invalidateQueries({ queryKey: ["price-trends"] });
+      })
+      .catch(() => {
+        // Best-effort: sem fechos novos, as tendências usam os já guardados.
       });
-  }, [snapshotFn, queryClient]);
+  }, [snapshotFn, priceHistoryFn, queryClient]);
 
   return (
     <PrivateModeProvider>

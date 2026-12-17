@@ -25,6 +25,8 @@ import {
   paysDividendsClass as paysDividends,
 } from "@/lib/asset-class";
 import { privateEUR, privateMoney } from "@/components/private-value";
+import { ChangePct, Sparkline } from "@/components/sparkline";
+import type { PriceTrend } from "@/lib/price-history";
 
 export interface AssetRowActions {
   /** Abre a ficha (movimentos, comprar/vender, composição). */
@@ -34,6 +36,8 @@ export interface AssetRowActions {
   onImportDividends: (a: Asset) => void;
   /** Ativo cujos dividendos estão a ser atualizados. */
   importingId: string | null;
+  /** Tendência por ativo (fechos guardados), por id. */
+  trends?: Record<string, PriceTrend> | undefined;
 }
 
 interface TableProps extends AssetRowActions {
@@ -157,6 +161,55 @@ export function OpenAssetsTable(props: TableProps) {
   const { assetClass, title, rows, hidden } = props;
   const { showYield, quantityLabel, quantityText, withNative, rateOf, assetName, rowActions } =
     rowParts(props);
+  const trends = props.trends;
+  const showTrends = assetClass !== "p2p" && !!trends;
+  const trendOf = (a: Asset) => trends?.[a.id];
+  const changeColumn = (
+    id: string,
+    header: string,
+    pick: (t: PriceTrend) => number | null,
+    defaultHidden = false,
+  ): Column<Asset> => ({
+    id,
+    header: <span title="Variação do preço na moeda da cotação">{header}</span>,
+    label: `Variação ${header}`,
+    align: "right",
+    defaultHidden,
+    sortValue: (a) => {
+      const t = trendOf(a);
+      return t ? pick(t) : null;
+    },
+    cell: (a) => {
+      const t = trendOf(a);
+      return <ChangePct value={t ? pick(t) : null} />;
+    },
+  });
+  const trendColumns: Column<Asset>[] = showTrends
+    ? [
+        {
+          id: "trend",
+          header: "Último mês",
+          label: "Tendência (último mês)",
+          cell: (a) => {
+            const t = trendOf(a);
+            return (
+              <Sparkline
+                values={t?.spark ?? []}
+                label={
+                  t
+                    ? `Preço de ${a.name} nas últimas ${t.spark.length} sessões`
+                    : `Sem histórico de preços de ${a.name}`
+                }
+              />
+            );
+          },
+        },
+        changeColumn("change1d", "1D", (t) => t.change1d),
+        changeColumn("change1w", "1S", (t) => t.change1w, true),
+        changeColumn("change1m", "1M", (t) => t.change1m),
+        changeColumn("change1y", "1A", (t) => t.change1y),
+      ]
+    : [];
   const openColumns: Column<Asset>[] = [
     {
       id: "name",
@@ -193,6 +246,7 @@ export function OpenAssetsTable(props: TableProps) {
           },
         ] satisfies Column<Asset>[])
       : []),
+    ...trendColumns,
     {
       id: "invested",
       header: "Investido",
@@ -297,6 +351,23 @@ export function OpenAssetsTable(props: TableProps) {
                 value={withNative(a.current_price ?? 0, a.current_price_native, cur)}
               />
             </>
+          )}
+          {showTrends && trendOf(a) && (
+            <Pair
+              label="1D · 1A"
+              value={
+                <span className="flex items-center gap-2">
+                  <Sparkline
+                    values={trendOf(a)!.spark}
+                    width={56}
+                    height={18}
+                    label={`Preço de ${a.name} no último mês`}
+                  />
+                  <ChangePct value={trendOf(a)!.change1d} />
+                  <ChangePct value={trendOf(a)!.change1y} />
+                </span>
+              }
+            />
           )}
           {showYield && (
             <Pair

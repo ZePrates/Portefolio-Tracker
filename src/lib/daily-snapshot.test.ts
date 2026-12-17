@@ -38,7 +38,36 @@ describe("runDailySnapshots", () => {
       },
     });
     expect(calls).toEqual(["prices:a", "snap:a", "prices:b", "snap:b"]);
-    expect(r).toEqual({ users: 2, ok: 2, failed: [], pricesUpdated: 4, priceFailures: 1 });
+    expect(r).toEqual({
+      users: 2,
+      ok: 2,
+      failed: [],
+      pricesUpdated: 4,
+      priceFailures: 1,
+      historyRows: 0,
+      historyFailures: 0,
+    });
+  });
+
+  it("sincroniza os fechos depois da fotografia; uma falha não conta como erro", async () => {
+    const calls: string[] = [];
+    const r = await runDailySnapshots({
+      listUserIds: async () => ["a", "b"],
+      refreshPrices: async () => ({ updated: 0, failed: [] }),
+      takeSnapshot: async (u) => {
+        calls.push(`snap:${u}`);
+      },
+      syncPriceHistory: async (u) => {
+        calls.push(`hist:${u}`);
+        if (u === "b") throw new Error("yahoo");
+        return { rows: 10, failed: ["X"] };
+      },
+    });
+    expect(calls).toEqual(["snap:a", "hist:a", "snap:b", "hist:b"]);
+    expect(r.ok).toBe(2);
+    expect(r.failed).toEqual([]);
+    expect(r.historyRows).toBe(10);
+    expect(r.historyFailures).toBe(2);
   });
 
   it("se os preços falham, a fotografia é tirada na mesma; se a fotografia falha, segue para o próximo", async () => {
@@ -69,7 +98,14 @@ describe("serviceKeyProblem", () => {
 });
 
 describe("dailySnapshotStatus", () => {
-  const base = { ok: 0, failed: [], pricesUpdated: 0, priceFailures: 0 };
+  const base = {
+    ok: 0,
+    failed: [],
+    pricesUpdated: 0,
+    priceFailures: 0,
+    historyRows: 0,
+    historyFailures: 0,
+  };
 
   it("0 utilizadores é erro (a tarefa não fez nada)", () => {
     expect(dailySnapshotStatus({ ...base, users: 0 })).toBe(500);
