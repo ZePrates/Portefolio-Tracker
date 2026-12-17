@@ -23,6 +23,7 @@ import {
   type PositionLot,
 } from "@/components/asset-position-dividends";
 import { UnderlyingExposure } from "@/components/asset-underlying-exposure";
+import { AssetPriceChart } from "@/components/asset-price-chart";
 
 interface Props {
   asset: Asset | null;
@@ -150,6 +151,17 @@ export function AssetPositionModal({ asset, onClose }: Props) {
               <p className="text-xs text-muted-foreground">
                 P/L realizado em vendas: {privateEUR(pos.realizedPL, hidden)}
               </p>
+            )}
+
+            {asset.class !== "p2p" && (
+              <AssetPriceChart
+                assetId={asset.id}
+                transactions={pos.transactions}
+                averagePrice={pos.quantity > 0 ? asset.purchase_price_native : null}
+                averageCurrency={asset.native_currency ?? null}
+                averagePriceEur={pos.quantity > 0 ? asset.average_price : null}
+                hidden={hidden}
+              />
             )}
 
             {(asset.price_source || asset.price_updated_at) && (

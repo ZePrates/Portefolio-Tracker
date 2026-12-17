@@ -27,6 +27,8 @@ export const PORTFOLIO_QUERY_KEYS = [
   "month-close",
   // Ações e REITs em carteira para o radar de valor da página Avaliação.
   "valuation-candidates",
+  // Gráfico de preço da posição: as ex-dates mudam ao importar dividendos.
+  "asset-price-history",
 ] as const;
 
 export async function invalidatePortfolio(queryClient: QueryClient): Promise<void> {

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   buildLedgerSeries,
   buildSnapshotSeries,
+  classStackSeries,
   capitalEvolution,
   cashFlowsFromLedger,
   contributionByAsset,
@@ -416,5 +417,43 @@ describe("TWR / XIRR por classe", () => {
   it("só devolve classes que existem na carteira", () => {
     const classes = returnsByClass(assets, tx, [], snaps, ALL, TODAY).map((r) => r.class);
     expect(classes).not.toContain("metal");
+  });
+});
+
+describe("classStackSeries", () => {
+  const s = (snapshotDate: string, scope: string, marketValue: number | null) => ({
+    snapshotDate,
+    scope,
+    marketValue,
+  });
+
+  it("empilha as classes por dia e põe 0 antes da primeira fotografia", () => {
+    const r = classStackSeries([
+      s("2026-01-01", "class:etf", 100),
+      s("2026-01-01", "total", 100),
+      s("2026-01-02", "class:etf", 110),
+      s("2026-01-02", "class:reit", 50),
+    ]);
+    expect(r.classes).toEqual(["etf", "reit"]);
+    expect(r.points).toEqual([
+      { date: "2026-01-01", etf: 100, reit: 0 },
+      { date: "2026-01-02", etf: 110, reit: 50 },
+    ]);
+  });
+
+  it("omite dias em que falta uma classe que já existia e respeita o período", () => {
+    const r = classStackSeries(
+      [
+        s("2026-01-01", "class:etf", 100),
+        s("2026-01-01", "class:reit", 40),
+        s("2026-01-02", "class:etf", 105),
+        s("2026-01-03", "class:etf", 108),
+        s("2026-01-03", "class:reit", 41),
+        s("2026-01-04", "class:etf", 109),
+        s("2026-01-04", "class:reit", 42),
+      ],
+      { from: "2026-01-02", to: "2026-01-03" },
+    );
+    expect(r.points.map((p) => p.date)).toEqual(["2026-01-03"]);
   });
 });
