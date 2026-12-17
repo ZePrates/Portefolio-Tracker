@@ -5,7 +5,7 @@
  * nunca misturar EUR com USD no mesmo eixo.
  */
 
-export const PRICE_RANGES = ["1M", "6M", "1A", "5A", "Máx"] as const;
+export const PRICE_RANGES = ["1M", "6M", "1A", "5A", "Máx", "Posição"] as const;
 export type PriceRange = (typeof PRICE_RANGES)[number];
 
 /** Anos mostrados em "Máx" (o Yahoo devolve até onde houver histórico). */
@@ -20,9 +20,19 @@ function shiftDate(iso: string, months: number): string {
   return date.toISOString().slice(0, 10);
 }
 
-/** Primeiro dia (YYYY-MM-DD) do intervalo que acaba em `today`. */
-export function rangeStart(range: PriceRange, today: string): string {
+/**
+ * Primeiro dia (YYYY-MM-DD) do intervalo que acaba em `today`. "Posição"
+ * começa um mês antes da primeira compra, para se verem todas as compras;
+ * sem compras conhecidas, equivale a 1A.
+ */
+export function rangeStart(range: PriceRange, today: string, firstTrade?: string | null): string {
   switch (range) {
+    case "Posição": {
+      const day = firstTrade?.slice(0, 10);
+      return day && /^\d{4}-\d{2}-\d{2}$/.test(day) && day <= today
+        ? shiftDate(day, -1)
+        : shiftDate(today, -12);
+    }
     case "1M":
       return shiftDate(today, -1);
     case "6M":
@@ -37,8 +47,22 @@ export function rangeStart(range: PriceRange, today: string): string {
 }
 
 /** Intervalos curtos mostram dia e mês no eixo; os longos, mês e ano. */
-export function isShortRange(range: PriceRange): boolean {
+export function isShortRange(range: PriceRange, from?: string, today?: string): boolean {
+  if (range === "Posição" && from && today) return from >= shiftDate(today, -6);
   return range === "1M" || range === "6M";
+}
+
+/** Data (YYYY-MM-DD) da primeira compra, ou null. */
+export function firstBuyDate(
+  trades: readonly { type: string; traded_at: string }[],
+): string | null {
+  let first: string | null = null;
+  for (const t of trades) {
+    if (t.type !== "buy") continue;
+    const day = t.traded_at.slice(0, 10);
+    if (!first || day < first) first = day;
+  }
+  return first;
 }
 
 export interface PricePointIn {
@@ -83,6 +107,8 @@ export interface PriceChartData {
   buys: number;
   sells: number;
   exDates: number;
+  /** Compras e vendas anteriores ao início do gráfico (não aparecem). */
+  tradesBefore: number;
 }
 
 /**
@@ -117,13 +143,17 @@ export function buildPriceChart(input: {
 
   let buys = 0;
   let sells = 0;
+  let tradesBefore = 0;
   for (const t of input.trades ?? []) {
     if (t.type !== "buy" && t.type !== "sell") continue;
     const price = Number(t.price_native);
     if (!Number.isFinite(price) || price <= 0) continue;
     if ((t.native_currency ?? "").toUpperCase() !== currency) continue;
     const day = t.traded_at.slice(0, 10);
-    if (day < first) continue;
+    if (day < first) {
+      tradesBefore++;
+      continue;
+    }
     const i = snapIndex(dates, day);
     if (i < 0) continue;
     const row = rows[i]!;
@@ -169,5 +199,6 @@ export function buildPriceChart(input: {
     buys,
     sells,
     exDates: exCount,
+    tradesBefore,
   };
 }

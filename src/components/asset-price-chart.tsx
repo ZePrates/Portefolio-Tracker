@@ -25,6 +25,7 @@ import {
 import { getAssetPriceHistory } from "@/lib/price-chart.functions";
 import {
   buildPriceChart,
+  firstBuyDate,
   isShortRange,
   PRICE_RANGES,
   rangeStart,
@@ -85,9 +86,12 @@ export function AssetPriceChart({
   averageCurrency: string | null;
   hidden: boolean;
 }) {
-  const [range, setRange] = useState<PriceRange>("1A");
+  const firstBuy = useMemo(() => firstBuyDate(transactions), [transactions]);
+  // Por omissão mostra a posição toda: todas as compras e o preço médio.
+  const [range, setRange] = useState<PriceRange>(firstBuy ? "Posição" : "1A");
   const historyFn = useServerFn(getAssetPriceHistory);
-  const from = rangeStart(range, todayLisbon());
+  const today = todayLisbon();
+  const from = rangeStart(range, today, firstBuy);
   const { data, isLoading, isError } = useQuery({
     queryKey: ["asset-price-history", assetId, from],
     queryFn: () => historyFn({ data: { assetId, from } }),
@@ -117,7 +121,7 @@ export function AssetPriceChart({
   const up = (chart?.changePct ?? 0) >= 0;
   const color = up ? UP : DOWN;
   const dates = chart?.rows.map((r) => r.date) ?? [];
-  const axis = isShortRange(range)
+  const axis = isShortRange(range, from, today)
     ? { tickFormatter: formatDayMonthPt, minTickGap: 32 }
     : dateXAxis(dates);
   const gradientId = `price-fill-${assetId}`;
@@ -148,7 +152,7 @@ export function AssetPriceChart({
           )}
         </div>
         <div className="flex gap-1" role="group" aria-label="Intervalo do gráfico">
-          {PRICE_RANGES.map((r) => (
+          {PRICE_RANGES.filter((r) => r !== "Posição" || firstBuy).map((r) => (
             <button
               key={r}
               type="button"
@@ -206,6 +210,7 @@ export function AssetPriceChart({
           {chart?.averagePrice != null && (
             <ReferenceLine
               y={chart.averagePrice}
+              ifOverflow="extendDomain"
               stroke="var(--color-muted-foreground)"
               strokeDasharray="4 4"
               label={{
@@ -284,6 +289,14 @@ export function AssetPriceChart({
             </li>
           )}
         </ul>
+      )}
+      {chart && chart.tradesBefore > 0 && (
+        <p className="text-xs text-muted-foreground">
+          {chart.tradesBefore === 1
+            ? "1 movimento é anterior a este intervalo"
+            : `${chart.tradesBefore} movimentos são anteriores a este intervalo`}
+          {firstBuy ? " — escolhe «Posição» para ver todas as compras." : "."}
+        </p>
       )}
       {data?.spot && (
         <p className="text-xs text-muted-foreground">

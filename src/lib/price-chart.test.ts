@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildPriceChart, rangeStart } from "@/lib/price-chart";
+import { buildPriceChart, firstBuyDate, rangeStart } from "@/lib/price-chart";
 
 const pts = [
   { date: "2026-01-02", value: 100 },
@@ -95,5 +95,40 @@ describe("buildPriceChart", () => {
       averageCurrency: "USD",
     })!;
     expect(same.averagePrice).toBe(95);
+  });
+});
+
+describe("intervalo Posição", () => {
+  it("começa um mês antes da primeira compra", () => {
+    expect(rangeStart("Posição", "2026-12-17", "2024-02-19")).toBe("2024-01-19");
+  });
+  it("sem compras equivale a 1A", () => {
+    expect(rangeStart("Posição", "2026-12-17", null)).toBe("2025-12-17");
+  });
+  it("firstBuyDate ignora vendas", () => {
+    expect(
+      firstBuyDate([
+        { type: "sell", traded_at: "2024-01-01" },
+        { type: "buy", traded_at: "2025-05-08T10:00:00Z" },
+        { type: "buy", traded_at: "2024-06-21" },
+      ]),
+    ).toBe("2024-06-21");
+  });
+  it("conta os movimentos anteriores ao gráfico", () => {
+    const c = buildPriceChart({
+      points: pts,
+      currency: "EUR",
+      trades: [
+        {
+          type: "buy",
+          traded_at: "2025-06-01",
+          quantity: 1,
+          price_native: 90,
+          native_currency: "EUR",
+        },
+      ],
+    })!;
+    expect(c.tradesBefore).toBe(1);
+    expect(c.buys).toBe(0);
   });
 });
