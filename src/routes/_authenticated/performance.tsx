@@ -5,6 +5,7 @@ import { useMemo, useState } from "react";
 import { Activity } from "lucide-react";
 import {
   Area,
+  AreaChart,
   ComposedChart,
   LineChart,
   Line,
@@ -30,15 +31,30 @@ import {
   periodPerformance,
   buildSnapshotSeries,
   capitalEvolution,
+  classStackSeries,
   valuationsFromSnapshots,
   type PerfTransaction,
 } from "@/lib/performance";
-import { assetCurrentValue, isOpenPosition, type Asset } from "@/lib/portfolio-types";
+import {
+  assetCurrentValue,
+  CLASS_LABELS,
+  CLASS_ORDER,
+  isOpenPosition,
+  type Asset,
+  type AssetClass,
+} from "@/lib/portfolio-types";
 import type { DividendRecord } from "@/lib/dividends";
 import { formatEURCompact, formatPct } from "@/lib/format";
 import { usePrivateMode } from "@/components/private-mode";
 import { Button, Card as UiCard, EmptyState, MetricCard, PageHeader } from "@/components/ui-bits";
-import { AXIS_LINE, AXIS_TICK, ChartFrame, ChartTooltip, GRID_PROPS } from "@/components/chart-kit";
+import {
+  AXIS_LINE,
+  AXIS_TICK,
+  CLASS_COLOR,
+  ChartFrame,
+  ChartTooltip,
+  GRID_PROPS,
+} from "@/components/chart-kit";
 import { cn } from "@/lib/utils";
 import { privateEUR } from "@/components/private-value";
 
@@ -163,11 +179,24 @@ function PerformancePage() {
   );
   // Drawdown só é calculável sobre séries reais de valor de mercado.
   const dd = useMemo(() => drawdown(valuations), [valuations]);
-  const [snapScope, setSnapScope] = useState<"class:etf" | "total">("class:etf");
+  const [snapScope, setSnapScope] = useState<string>("class:etf");
   const snapSeries = useMemo(
     () => buildSnapshotSeries(snapshots, snapScope),
     [snapshots, snapScope],
   );
+  // Âmbitos com fotografias: carteira toda e cada classe, na ordem canónica.
+  const snapScopes = useMemo(() => {
+    const present = new Set(snapshots.map((s) => s.scope));
+    return [
+      { key: "total", label: "Carteira toda" },
+      ...CLASS_ORDER.filter((c) => present.has(`class:${c}`)).map((c) => ({
+        key: `class:${c}`,
+        label: CLASS_LABELS[c],
+      })),
+    ];
+  }, [snapshots]);
+  const [stackMode, setStackMode] = useState<"value" | "weight">("value");
+  const classStack = useMemo(() => classStackSeries(snapshots, range), [snapshots, range]);
 
   const currentValue = useMemo(
     () => assets.filter(isOpenPosition).reduce((s, a) => s + assetCurrentValue(a), 0),
@@ -254,6 +283,84 @@ function PerformancePage() {
           tone={tone(perf.dividends)}
         />
       </div>
+
+      <Card
+        title="Evolução por classe"
+        note={
+          stackMode === "value"
+            ? "Valor de mercado de cada classe, empilhado, nas fotografias diárias do período."
+            : "Peso de cada classe na carteira ao longo do período (soma 100%)."
+        }
+        actions={
+          <div className="flex gap-1">
+            <Button
+              variant={stackMode === "value" ? "primary" : "outline"}
+              onClick={() => setStackMode("value")}
+            >
+              Valor
+            </Button>
+            <Button
+              variant={stackMode === "weight" ? "primary" : "outline"}
+              onClick={() => setStackMode("weight")}
+            >
+              Peso %
+            </Button>
+          </div>
+        }
+      >
+        <ChartFrame
+          label="Valor de mercado de cada classe de ativo ao longo do tempo"
+          height={288}
+          empty={classStack.points.length < 2}
+          emptyLabel="Ainda não há fotografias por classe suficientes neste período."
+        >
+          <AreaChart
+            data={classStack.points}
+            stackOffset={stackMode === "weight" ? "expand" : "none"}
+          >
+            <CartesianGrid {...GRID_PROPS} />
+            <XAxis
+              dataKey="date"
+              tick={AXIS_TICK}
+              axisLine={AXIS_LINE}
+              tickLine={false}
+              {...dateXAxis(classStack.points.map((p) => p.date))}
+            />
+            <YAxis
+              tick={AXIS_TICK}
+              axisLine={false}
+              tickLine={false}
+              width={52}
+              tickFormatter={(v: number) =>
+                stackMode === "weight" ? formatPct(v * 100, 0) : hidden ? "•" : formatEURCompact(v)
+              }
+            />
+            <Tooltip
+              content={
+                <ChartTooltip
+                  labelFormatter={formatChartTooltipDate}
+                  valueFormatter={(v) => privateEUR(v, hidden)}
+                />
+              }
+            />
+            <Legend wrapperStyle={{ fontSize: 12 }} />
+            {classStack.classes.map((c: AssetClass) => (
+              <Area
+                key={c}
+                type="monotone"
+                dataKey={c}
+                name={CLASS_LABELS[c]}
+                stackId="classes"
+                stroke={CLASS_COLOR[c]}
+                fill={CLASS_COLOR[c]}
+                fillOpacity={0.55}
+                isAnimationActive={false}
+                dot={false}
+              />
+            ))}
+          </AreaChart>
+        </ChartFrame>
+      </Card>
 
       <div className="grid gap-4 lg:grid-cols-2">
         <Card
@@ -356,19 +463,16 @@ function PerformancePage() {
         title="Valor de mercado vs. capital investido"
         note="Lucro não realizado = valor de mercado − investido, em cada fotografia guardada."
         actions={
-          <div className="flex gap-1">
-            <Button
-              variant={snapScope === "class:etf" ? "primary" : "outline"}
-              onClick={() => setSnapScope("class:etf")}
-            >
-              ETFs
-            </Button>
-            <Button
-              variant={snapScope === "total" ? "primary" : "outline"}
-              onClick={() => setSnapScope("total")}
-            >
-              Carteira toda
-            </Button>
+          <div className="flex flex-wrap gap-1">
+            {snapScopes.map((o) => (
+              <Button
+                key={o.key}
+                variant={snapScope === o.key ? "primary" : "outline"}
+                onClick={() => setSnapScope(o.key)}
+              >
+                {o.label}
+              </Button>
+            ))}
           </div>
         }
       >
@@ -378,7 +482,7 @@ function PerformancePage() {
             description={
               snapScope === "total"
                 ? "A carteira toda ganha histórico a partir de hoje: a app guarda uma fotografia por dia, automaticamente."
-                : "Sem histórico importado para ETFs."
+                : "Ainda não há fotografias guardadas desta classe."
             }
           />
         ) : (

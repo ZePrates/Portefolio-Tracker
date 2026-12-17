@@ -782,3 +782,48 @@ export function capitalEvolution(
   }
   return out;
 }
+
+export type ClassStackPoint = { date: string } & Partial<Record<AssetClass, number>>;
+
+/**
+ * Valor de mercado de cada classe por dia, a partir das fotografias
+ * "class:<classe>", para um gráfico de área empilhada. Antes da primeira
+ * fotografia de uma classe ela vale 0 (ainda não existia). Um dia em que
+ * falte a fotografia de uma classe já existente é omitido — nunca se estima.
+ */
+export function classStackSeries(
+  snapshots: Array<{ snapshotDate: string; scope: string; marketValue: number | null }>,
+  range?: { from: string; to: string },
+): { points: ClassStackPoint[]; classes: AssetClass[] } {
+  const byDate = new Map<string, Map<AssetClass, number>>();
+  const firstDate = new Map<AssetClass, string>();
+  for (const s of snapshots) {
+    if (!s.scope.startsWith("class:")) continue;
+    const cls = s.scope.slice(6) as AssetClass;
+    if (!CLASS_ORDER.includes(cls)) continue;
+    if (s.marketValue == null || !Number.isFinite(s.marketValue)) continue;
+    const day = byDate.get(s.snapshotDate) ?? new Map<AssetClass, number>();
+    day.set(cls, Number(s.marketValue));
+    byDate.set(s.snapshotDate, day);
+    const f = firstDate.get(cls);
+    if (!f || s.snapshotDate < f) firstDate.set(cls, s.snapshotDate);
+  }
+  const classes = CLASS_ORDER.filter((c) => firstDate.has(c));
+  const points: ClassStackPoint[] = [];
+  for (const date of [...byDate.keys()].sort()) {
+    if (range && (date < range.from || date > range.to)) continue;
+    const day = byDate.get(date)!;
+    const point: ClassStackPoint = { date };
+    let complete = true;
+    for (const c of classes) {
+      const v = day.get(c);
+      if (v !== undefined) point[c] = v;
+      else if (date < firstDate.get(c)!) point[c] = 0;
+      else complete = false;
+    }
+    if (complete) points.push(point);
+  }
+  // Classes que valem 0 em todo o período não aparecem na legenda.
+  const shown = classes.filter((c) => points.some((p) => (p[c] ?? 0) > 0));
+  return { points, classes: shown };
+}
