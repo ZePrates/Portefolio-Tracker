@@ -47,6 +47,7 @@ import type { DividendRecord } from "@/lib/dividends";
 import { formatEURCompact, formatPct } from "@/lib/format";
 import { usePrivateMode } from "@/components/private-mode";
 import { Button, Card as UiCard, EmptyState, MetricCard, PageHeader } from "@/components/ui-bits";
+import { CompareAssets } from "@/components/compare-assets";
 import {
   AXIS_LINE,
   AXIS_TICK,
@@ -457,6 +458,13 @@ function PerformancePage() {
             />
           </ComposedChart>
         </ChartFrame>
+      </Card>
+
+      <Card
+        title="Comparar ativos (base 100)"
+        note="Todos começam em 100 no início do período; cada linha mostra a variação na moeda da sua cotação. O S&P 500 é o SXR8 em EUR."
+      >
+        <CompareAssets assets={assets} />
       </Card>
 
       <Card
