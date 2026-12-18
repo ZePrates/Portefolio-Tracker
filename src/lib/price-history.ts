@@ -180,3 +180,33 @@ export function heatmapTiles(
     .sort((a, b) => b.value - a.value);
   return { tiles, missing: positions.filter((p) => p.value > 0).length - shown.length };
 }
+
+/** Folga no início do intervalo (fins de semana e feriados sem fecho). */
+const COVER_START_DAYS = 7;
+/** Idade máxima do último fecho guardado para o considerar atualizado. */
+const COVER_END_DAYS = 5;
+
+/**
+ * Fechos guardados de um ativo desde `from`, se cobrirem o intervalo pedido:
+ * o primeiro até 7 dias depois de `from` e o último com no máximo 5 dias.
+ * Caso contrário devolve null e o gráfico pede o histórico ao Yahoo
+ * (intervalos mais longos do que o guardado, ou fechos desatualizados).
+ */
+export function storedSeries(
+  rows: readonly { price_date: string; close: number | string; currency: string }[],
+  from: string,
+  today: string,
+): { currency: string; points: { date: string; value: number }[] } | null {
+  const sorted = rows
+    .map((r) => ({ date: r.price_date, value: Number(r.close), currency: r.currency }))
+    .filter((r) => r.date >= from && Number.isFinite(r.value) && r.value > 0)
+    .sort((a, b) => a.date.localeCompare(b.date));
+  const last = sorted.at(-1);
+  const first = sorted[0];
+  if (!first || !last || sorted.length < 2) return null;
+  if (first.date > addDays(from, COVER_START_DAYS)) return null;
+  if (last.date < addDays(today, -COVER_END_DAYS)) return null;
+  // Uma mudança de moeda (símbolo trocado de bolsa) obriga a pedir tudo de novo.
+  if (sorted.some((r) => r.currency !== last.currency)) return null;
+  return { currency: last.currency, points: sorted.map(({ date, value }) => ({ date, value })) };
+}

@@ -3,6 +3,7 @@ import {
   heatmapTiles,
   priceTrend,
   priceTrends,
+  storedSeries,
   syncFrom,
   type PriceTrend,
 } from "@/lib/price-history";
@@ -101,5 +102,43 @@ describe("heatmapTiles", () => {
       "1M",
     );
     expect(tiles[0]).toMatchObject({ change: null, intensity: 0 });
+  });
+});
+
+describe("storedSeries", () => {
+  const row = (price_date: string, close: number, currency = "EUR") => ({
+    price_date,
+    close,
+    currency,
+  });
+
+  it("usa os fechos guardados quando cobrem o intervalo e estão atualizados", () => {
+    const r = storedSeries(
+      [row("2025-12-19", 10), row("2026-06-01", 12), row("2026-12-17", 15), row("2025-11-20", 9)],
+      "2025-12-17",
+      "2026-12-18",
+    );
+    expect(r?.currency).toBe("EUR");
+    expect(r?.points.map((p) => p.date)).toEqual(["2025-12-19", "2026-06-01", "2026-12-17"]);
+  });
+
+  it("devolve null se o intervalo começa antes do guardado ou se o último fecho é antigo", () => {
+    expect(
+      storedSeries([row("2025-11-13", 9), row("2026-12-17", 15)], "2021-12-18", "2026-12-18"),
+    ).toBeNull();
+    expect(
+      storedSeries([row("2026-11-20", 9), row("2026-12-01", 15)], "2026-11-18", "2026-12-18"),
+    ).toBeNull();
+  });
+
+  it("devolve null com moedas misturadas ou menos de dois fechos", () => {
+    expect(
+      storedSeries(
+        [row("2026-11-18", 9, "GBP"), row("2026-12-17", 15)],
+        "2026-11-18",
+        "2026-12-18",
+      ),
+    ).toBeNull();
+    expect(storedSeries([row("2026-12-17", 15)], "2026-12-17", "2026-12-18")).toBeNull();
   });
 });

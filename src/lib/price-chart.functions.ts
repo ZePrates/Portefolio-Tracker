@@ -3,6 +3,7 @@ import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware-external";
 import { isValidISODate, todayLisbon } from "@/lib/dates";
 import { dbError } from "@/lib/errors";
+import { addDays, HISTORY_DAYS, storedSeries } from "@/lib/price-history";
 
 export interface AssetPriceHistory {
   symbol: string;
@@ -17,6 +18,8 @@ export interface AssetPriceHistory {
   quoteCurrency: string;
   /** true quando os fechos foram convertidos para EUR pelo câmbio diário. */
   converted: boolean;
+  /** De onde vieram os fechos: guardados na base de dados ou pedidos ao Yahoo. */
+  source: "stored" | "yahoo";
 }
 
 type AssetRow = {
@@ -71,12 +74,35 @@ export const getAssetPriceHistory = createServerFn({ method: "GET" })
     if (!symbol) return null;
 
     const today = todayLisbon();
-    const history = await fetchYahooHistory(symbol, data.from, today);
-    if (!history) return null;
-    const quoteCurrency = history.currency;
-    let points = history.points
-      .filter((p) => p.date >= data.from)
-      .map((p) => ({ date: p.date, value: p.value * history.factor }));
+    // Primeiro os fechos guardados (abre logo e não depende do Yahoo); só os
+    // intervalos mais longos do que o guardado, ou fechos desatualizados, vão ao Yahoo.
+    let quoteCurrency: string;
+    let points: Array<{ date: string; value: number }>;
+    let source: "stored" | "yahoo" = "yahoo";
+    const stored =
+      data.from >= addDays(today, -HISTORY_DAYS)
+        ? await context.supabase
+            .from("asset_price_history")
+            .select("price_date, close, currency")
+            .eq("asset_id", data.assetId)
+            .eq("user_id", context.userId)
+            .gte("price_date", data.from)
+            .order("price_date", { ascending: true })
+        : null;
+    if (stored?.error) throw dbError(stored.error);
+    const fromStore = stored?.data ? storedSeries(stored.data, data.from, today) : null;
+    if (fromStore) {
+      quoteCurrency = fromStore.currency;
+      points = fromStore.points;
+      source = "stored";
+    } else {
+      const history = await fetchYahooHistory(symbol, data.from, today);
+      if (!history) return null;
+      quoteCurrency = history.currency;
+      points = history.points
+        .filter((p) => p.date >= data.from)
+        .map((p) => ({ date: p.date, value: p.value * history.factor }));
+    }
 
     let toEur = data.currency === "EUR" && quoteCurrency !== "EUR";
     if (data.currency === "auto" && quoteCurrency !== "EUR" && !spot) {
@@ -122,6 +148,7 @@ export const getAssetPriceHistory = createServerFn({ method: "GET" })
       currency: converted ? "EUR" : quoteCurrency,
       quoteCurrency,
       converted,
+      source,
       points,
       exDates: ((divs ?? []) as Array<{ ex_date: string | null }>)
         .map((d) => d.ex_date)
