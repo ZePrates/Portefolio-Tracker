@@ -20,7 +20,7 @@ Aplicação pessoal para acompanhar, analisar e projetar uma carteira de investi
 
 Uma tarefa diária (21:30 UTC, agendada no GitHub Actions: `.github/workflows/daily-snapshot.yml`) atualiza as cotações, guarda a fotografia da carteira e completa os fechos diários de cada posição em `/api/public/cron/daily-snapshot`.
 
-**Fechos diários (`asset_price_history`).** Um fecho por ativo e dia, na moeda da cotação (GBp já em GBP), vindo do Yahoo. A primeira sincronização guarda 400 dias; as seguintes só os dias em falta (revendo os últimos 5). Corre ao abrir a app, na tarefa diária e antes do resumo das 9h; nunca apaga fechos. Alimenta os minigráficos e as variações 1D/1S/1M/1A das tabelas, o mapa de calor do dashboard, o resumo das 9h e o gráfico de preço da ficha de cada posição (que só pede ao Yahoo os intervalos mais longos do que o guardado).
+**Fechos diários (`asset_price_history`).** Um fecho por ativo e dia, na moeda da cotação (GBp já em GBP), vindo do Yahoo. A primeira sincronização guarda 400 dias; as seguintes só os dias em falta (revendo os últimos 5). Corre ao abrir a app, na tarefa diária e antes do resumo das 9h; nunca apaga fechos. Alimenta os minigráficos e as variações 1D/1S/1M/1A das tabelas, o mapa de calor do dashboard, o resumo das 9h, a comparação em base 100 (Desempenho) e o gráfico de preço da ficha de cada posição (que só pede ao Yahoo os intervalos mais longos do que o guardado).
 
 > ⚠️ Os cálculos fiscais são uma ajuda ao preenchimento, não aconselhamento fiscal. Confirma sempre no Portal das Finanças.
 

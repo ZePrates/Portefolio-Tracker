@@ -31,6 +31,8 @@ export const PORTFOLIO_QUERY_KEYS = [
   "asset-price-history",
   // Tendências (minigráficos, 1D/1M/1A, mapa de calor): ativos novos ou fechados mudam a lista.
   "price-trends",
+  // Comparação em base 100 (Desempenho): a lista de ativos muda com compras e vendas.
+  "compare-series",
 ] as const;
 
 export async function invalidatePortfolio(queryClient: QueryClient): Promise<void> {
