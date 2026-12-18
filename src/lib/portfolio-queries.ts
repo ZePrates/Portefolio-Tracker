@@ -29,6 +29,8 @@ export const PORTFOLIO_QUERY_KEYS = [
   "valuation-candidates",
   // Gráfico de preço da posição: as ex-dates mudam ao importar dividendos.
   "asset-price-history",
+  // Tendências (minigráficos, 1D/1M/1A, mapa de calor): ativos novos ou fechados mudam a lista.
+  "price-trends",
 ] as const;
 
 export async function invalidatePortfolio(queryClient: QueryClient): Promise<void> {

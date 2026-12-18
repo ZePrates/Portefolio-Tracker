@@ -11,6 +11,8 @@ export interface DailySnapshotDeps {
   listUserIds: () => Promise<string[]>;
   refreshPrices: (userId: string) => Promise<{ updated: number; failed: string[] }>;
   takeSnapshot: (userId: string) => Promise<void>;
+  /** Fechos diários por ativo (opcional; uma falha não conta como erro do utilizador). */
+  syncPriceHistory?: (userId: string) => Promise<{ rows: number; failed: string[] }>;
 }
 
 export interface DailySnapshotResult {
@@ -19,6 +21,8 @@ export interface DailySnapshotResult {
   failed: Array<{ userId: string; error: string }>;
   pricesUpdated: number;
   priceFailures: number;
+  historyRows: number;
+  historyFailures: number;
 }
 
 export async function runDailySnapshots(deps: DailySnapshotDeps): Promise<DailySnapshotResult> {
@@ -29,6 +33,8 @@ export async function runDailySnapshots(deps: DailySnapshotDeps): Promise<DailyS
     failed: [],
     pricesUpdated: 0,
     priceFailures: 0,
+    historyRows: 0,
+    historyFailures: 0,
   };
   for (const userId of ids) {
     try {
@@ -42,6 +48,15 @@ export async function runDailySnapshots(deps: DailySnapshotDeps): Promise<DailyS
       }
       await deps.takeSnapshot(userId);
       result.ok += 1;
+      if (deps.syncPriceHistory) {
+        try {
+          const h = await deps.syncPriceHistory(userId);
+          result.historyRows += h.rows;
+          result.historyFailures += h.failed.length;
+        } catch {
+          result.historyFailures += 1;
+        }
+      }
     } catch (e) {
       result.failed.push({ userId, error: e instanceof Error ? e.message : String(e) });
     }

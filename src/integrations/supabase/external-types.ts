@@ -90,12 +90,29 @@ type WatchlistRow = {
   created_at: string;
 };
 
+/** Fecho diário de um ativo (tabela `asset_price_history`). */
+export type AssetPriceHistoryRow = {
+  user_id: string;
+  asset_id: string;
+  price_date: string;
+  close: number;
+  currency: string;
+  created_at: string;
+};
+
 /** Tables that exist only in the external database. */
 type ExtraTables = {
   investor_profiles: {
     Row: InvestorProfileRow;
     Insert: Partial<InvestorProfileRow>;
     Update: Partial<InvestorProfileRow>;
+    Relationships: [];
+  };
+  asset_price_history: {
+    Row: AssetPriceHistoryRow;
+    Insert: Partial<AssetPriceHistoryRow> &
+      Pick<AssetPriceHistoryRow, "user_id" | "asset_id" | "price_date" | "close" | "currency">;
+    Update: Partial<AssetPriceHistoryRow>;
     Relationships: [];
   };
   watchlist: {

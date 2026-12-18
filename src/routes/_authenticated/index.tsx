@@ -18,6 +18,7 @@ import { PassiveIncomeCard } from "@/components/passive-income-card";
 import { AllocationCard } from "@/components/allocation-card";
 import { FireCard } from "@/components/fire-card";
 import { EarningsCard } from "@/components/earnings-card";
+import { HeatmapCard } from "@/components/heatmap-card";
 import { ExposureCard, PerformanceCard } from "@/components/performance-exposure-cards";
 import { getAllocation, getFireProgress } from "@/lib/goals.functions";
 import { DashboardHero, DashboardHeroSkeleton } from "@/components/dashboard-hero";
@@ -538,6 +539,8 @@ function DashboardPage() {
         upcoming={upcomingIncome}
         hidden={hidden}
       />
+
+      <HeatmapCard assets={assets} hidden={hidden} />
 
       <div className="grid gap-4 md:gap-5 lg:grid-cols-[7fr_5fr]">
         <AllocationCard allocation={allocation} drifts={drifts} hidden={hidden} />

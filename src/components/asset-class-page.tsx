@@ -18,6 +18,7 @@ import { ClosedAssetsTable, OpenAssetsTable } from "@/components/asset-class-tab
 import { invalidatePortfolio } from "@/lib/portfolio-queries";
 import { listAssets, deleteAsset } from "@/lib/portfolio.functions";
 import { updateAllPrices } from "@/lib/prices.functions";
+import { getPriceTrends } from "@/lib/price-history.functions";
 import { syncDividendsForAsset } from "@/lib/dividends.functions";
 import { formatPercent } from "@/lib/format";
 import { usePrivateMode } from "@/components/private-mode";
@@ -52,6 +53,14 @@ export function AssetClassPage({ assetClass, title, subtitle, emptyLabel }: Prop
   const deleteFn = useServerFn(deleteAsset);
   const refreshFn = useServerFn(updateAllPrices);
   const syncDivFn = useServerFn(syncDividendsForAsset);
+  const trendsFn = useServerFn(getPriceTrends);
+  // Minigráficos e variações 1D/1M/1A (fechos guardados; P2P não tem cotação).
+  const { data: trends } = useQuery({
+    queryKey: ["price-trends"],
+    queryFn: () => trendsFn(),
+    enabled: assetClass !== "p2p",
+    staleTime: 10 * 60 * 1000,
+  });
 
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<Asset | null>(null);
@@ -201,6 +210,7 @@ export function AssetClassPage({ assetClass, title, subtitle, emptyLabel }: Prop
     title,
     hidden,
     importingId,
+    trends,
     onOpen: setPositionAsset,
     onEdit: openDialog,
     onRemove: (a: Asset) => void remove(a),
