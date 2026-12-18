@@ -70,16 +70,43 @@ export async function loadMorningDigest(
   );
   const from = addDaysISO(today, -12);
 
+  // Fechos das posições: os guardados em asset_price_history, completados
+  // primeiro (a tarefa das 21:30 pode ter atrasado). Best-effort: sem rede,
+  // usa o que já está guardado; um ativo sem fechos guardados vai ao Yahoo.
+  try {
+    const { syncPriceHistory } = await import("@/lib/price-history.server");
+    await syncPriceHistory(db as unknown as import("@/lib/prices.server").PricesDb, userId);
+  } catch {
+    // Segue com os fechos já guardados.
+  }
+  const storedRes = await db
+    .from("asset_price_history")
+    .select("asset_id, price_date, close")
+    .eq("user_id", userId)
+    .gte("price_date", from)
+    .lt("price_date", today);
+  if (storedRes.error) throw dbError(storedRes.error);
+  const storedByAsset = new Map<string, { date: string; value: number }[]>();
+  for (const r of storedRes.data ?? []) {
+    const list = storedByAsset.get(r.asset_id) ?? [];
+    list.push({ date: r.price_date, value: Number(r.close) });
+    storedByAsset.set(r.asset_id, list);
+  }
+
   const positions = await mapLimited(assets, 5, async (a): Promise<DigestPosition> => {
-    const symbol = a.class === "metal" ? metalSymbol(a.metal_type, a.ticker) : yahooSymbolFor(a);
-    const history = symbol ? await fetchYahooHistory(symbol, from, today) : null;
+    let session = lastSessionChange(storedByAsset.get(a.id) ?? [], today);
+    if (!session) {
+      const symbol = a.class === "metal" ? metalSymbol(a.metal_type, a.ticker) : yahooSymbolFor(a);
+      const history = symbol ? await fetchYahooHistory(symbol, from, today) : null;
+      session = history ? lastSessionChange(history.points, today) : null;
+    }
     return {
       name: a.name,
       ticker: a.class === "metal" ? (a.metal_type ?? a.name) : a.ticker,
       valueEUR: assetCurrentValue(a),
       priceEUR: Number(a.current_price) || 0,
       averagePriceEUR: Number(a.average_price) || 0,
-      session: history ? lastSessionChange(history.points, today) : null,
+      session,
       priceUpdatedAt: a.price_updated_at ?? null,
     };
   });
