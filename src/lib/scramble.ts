@@ -426,6 +426,19 @@ function buildRoundAccs(rows: ScrambleRoundRow[]): RoundAcc[] {
   return [...map.values()].sort((a, b) => a.key.localeCompare(b.key));
 }
 
+/**
+ * O extrato traz cada linha arredondada ao cêntimo, por isso uma ronda paga por
+ * inteiro pode somar alguns cêntimos a menos do que o investido (até meio
+ * cêntimo por linha: 6 prestações + investimento ≈ 0,04 €).
+ */
+const ROUNDING_TOLERANCE = 0.05;
+
+/** Capital ainda por reembolsar; 0 quando só sobra o arredondamento do extrato. */
+function outstandingOf(acc: RoundAcc): number {
+  const left = round2(acc.invested - acc.repayments.reduce((s, p) => s + p.amount, 0));
+  return left <= ROUNDING_TOLERANCE ? 0 : left;
+}
+
 /** Capital em dívida no início de cada mês de pagamento já ocorrido. */
 function outstandingBeforePayments(acc: RoundAcc): number[] {
   const out: number[] = [];
@@ -446,8 +459,7 @@ export function calibrateMonthlyRate(rows: ScrambleRoundRow[]): number | null {
   let interest = 0;
   let base = 0;
   for (const acc of buildRoundAccs(rows)) {
-    const repaid = acc.repayments.reduce((s, p) => s + p.amount, 0);
-    if (acc.invested <= 0 || acc.interest <= 0 || acc.invested - repaid > 0.01) continue;
+    if (acc.invested <= 0 || acc.interest <= 0 || outstandingOf(acc) > 0) continue;
     interest += acc.interest;
     base += outstandingBeforePayments(acc).reduce((s, v) => s + v, 0);
   }
@@ -465,10 +477,10 @@ function buildRound(
 ): ScrambleRound {
   const maturityDate = maturityDateFor(acc.key);
   const repaid = acc.repayments.reduce((s, p) => s + p.amount, 0);
-  const outstanding = Math.max(0, round2(acc.invested - repaid));
+  const outstanding = outstandingOf(acc);
   const before = outstandingBeforePayments(acc);
   const paymentsMade = acc.repayments.length;
-  const matured = outstanding <= 0.01;
+  const matured = outstanding === 0;
 
   // Calendário: meses pagos com os valores reais; os restantes projetados.
   const schedule: SchedulePayment[] = acc.repayments.map((p, i) => ({
