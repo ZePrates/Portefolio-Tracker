@@ -1,5 +1,8 @@
 # Roadmap
 
+- [x] FIRE realista: aporte médio real, retorno histórico quando o escolhido é otimista e intervalo de datas.
+- [x] Cópia de segurança semanal cifrada, fora do Supabase. Requer `BACKUP_PASSPHRASE` na Vercel.
+
 - [x] Assistente de perguntas (botão flutuante, Ctrl/⌘+J): ferramentas só de leitura sobre a carteira, dividendos, exposição, metais e histórico; modelo pequeno, histórico só na sessão, desativado em modo privado, sem schema/RLS. Requer `ANTHROPIC_API_KEY` na Vercel.
 - [ ] Assistente: confirmação na carteira real (pendente do utilizador no preview) e, se fizer sentido, guardar o histórico numa tabela com RLS.
 

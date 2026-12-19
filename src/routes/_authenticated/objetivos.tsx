@@ -212,9 +212,9 @@ function FireSection() {
               />
             </Field>
             <Field
-              label="Aporte mensal (€)"
+              label="Aporte mensal previsto (€)"
               error={showError("monthlyContribution")}
-              hint="Quanto pensas investir por mês."
+              hint="Só conta enquanto não houver 6 meses de compras; depois usa-se a tua média real."
             >
               <TextInput
                 inputMode="decimal"
@@ -294,21 +294,41 @@ function FireSection() {
                 sub="dividendos e juros P2P líquidos (12 m) ÷ despesas"
               />
             </div>
-            {data?.details?.optimistic && data.settings && (
+            {data?.basis && data.settings && (
               <div
                 role="note"
-                className="rounded-lg border border-warning/40 bg-warning/10 p-3 text-sm"
+                className="space-y-1 rounded-lg border border-border bg-secondary/40 p-3 text-sm text-muted-foreground"
               >
-                <p className="flex items-center gap-2 font-medium">
-                  <TriangleAlert aria-hidden className="h-4 w-4 text-warning" />
-                  Previsão otimista
+                <p>
+                  {data.basis.contributionSource === "real" ? (
+                    <>
+                      Aporte usado:{" "}
+                      <span className="num font-medium text-foreground">
+                        {privateEUR(data.basis.settings.monthlyContribution, hidden)}
+                      </span>{" "}
+                      por mês, a média do que investiste nos últimos {data.basis.contributionMonths}{" "}
+                      meses completos (compras menos vendas e dividendos, mais P2P). Tinhas previsto{" "}
+                      {privateEUR(data.settings.monthlyContribution, hidden)}.
+                    </>
+                  ) : (
+                    <>
+                      Aporte usado: o que previste,{" "}
+                      {privateEUR(data.settings.monthlyContribution, hidden)} por mês. Com 6 meses
+                      de compras passa a ser a tua média real.
+                    </>
+                  )}
                 </p>
-                <p className="mt-1 text-muted-foreground">
-                  O retorno de {formatPct(data.settings.expectedReturnPct, 1)} ao ano (
-                  {formatPct(progress.realReturnPct, 1)} real) está acima do que as ações globais
-                  deram a longo prazo, cerca de 5 % real. Compara com os cenários abaixo antes de
-                  contares com esta data.
-                </p>
+                {data.basis.returnAdjusted && (
+                  <p className="flex items-start gap-2">
+                    <TriangleAlert aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-warning" />
+                    <span>
+                      O retorno que escolheste ({formatPct(data.settings.expectedReturnPct, 1)} ao
+                      ano) está acima do que as ações globais deram a longo prazo. As contas usam{" "}
+                      {formatPct(progress.realReturnPct, 1)} real; o teu valor fica na tabela de
+                      cenários, para comparar.
+                    </span>
+                  </p>
+                )}
               </div>
             )}
             {data?.details && <FireLevels details={data.details} hidden={hidden} />}

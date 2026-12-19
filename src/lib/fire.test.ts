@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { fireDetails, fireProgress, type FireSettings } from "./fire";
+import {
+  averageMonthlyContribution,
+  fireDetails,
+  fireProgress,
+  realisticFire,
+  realReturnPct,
+  type FireSettings,
+} from "./fire";
 
 const settings: FireSettings = {
   annualExpenses: 24000,
@@ -173,5 +180,57 @@ describe("Flamingo FIRE", () => {
     expect(f.coastYears).toBeNull();
     expect(f.fireYears).toBeNull();
     expect(f.fireMonth).toBeNull();
+  });
+});
+
+describe("FIRE realista", () => {
+  const monthly = (months: string[], amount: number) =>
+    months.map((m) => ({ date: `${m}-10`, amount }));
+  const year = Array.from({ length: 12 }, (_, i) =>
+    new Date(Date.UTC(2025, 11 + i, 1)).toISOString().slice(0, 7),
+  );
+
+  it("média dos 12 meses completos, sem o mês em curso nem o que é mais antigo", () => {
+    const flows = [
+      ...monthly(year, 800),
+      { date: "2026-11-30", amount: -240 }, // venda
+      { date: "2026-12-01", amount: 5000 },
+      { date: "2025-11-30", amount: 5000 },
+    ];
+    expect(averageMonthlyContribution(flows, "2026-12-19")).toEqual({ monthly: 780, months: 12 });
+  });
+
+  it("meses sem compras contam como zero; histórico curto devolve null", () => {
+    expect(
+      averageMonthlyContribution(
+        [
+          { date: "2026-06-05", amount: 600 },
+          { date: "2026-11-05", amount: 600 },
+        ],
+        "2026-12-19",
+      ),
+    ).toEqual({ monthly: 200, months: 6 });
+    expect(
+      averageMonthlyContribution(monthly(["2026-10", "2026-11"], 500), "2026-12-19"),
+    ).toBeNull();
+    expect(averageMonthlyContribution([], "2026-12-19")).toBeNull();
+  });
+
+  it("troca um retorno otimista pelo histórico, mas mantém o escolhido nos cenários", () => {
+    const saved = { ...settings, monthlyContribution: 250, expectedReturnPct: 15 };
+    const b = realisticFire(saved, { monthly: 770, months: 12 });
+    expect(b).toMatchObject({ returnAdjusted: true, contributionSource: "real" });
+    expect(b.settings.monthlyContribution).toBe(770);
+    expect(realReturnPct(b.settings)).toBeCloseTo(5, 9);
+    const d = fireDetails(b.settings, 23000, 20000, "2026-12-19", 0.28, saved.expectedReturnPct);
+    const by = (k: string) => d.scenarios.find((s) => s.key === k)!;
+    expect(d.levels.find((l) => l.key === "fire")!.month).toBe(by("historical").month);
+    expect(by("yours").nominalReturnPct).toBeCloseTo(15, 9);
+    expect(d.optimistic).toBe(true);
+  });
+
+  it("um retorno plausível e o aporte previsto ficam como estão sem histórico", () => {
+    const b = realisticFire(settings, null);
+    expect(b).toMatchObject({ settings, returnAdjusted: false, contributionSource: "planned" });
   });
 });

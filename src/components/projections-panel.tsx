@@ -40,6 +40,7 @@ interface ProjectionForm {
 
 interface FireData {
   settings: { monthlyContribution: number } | null;
+  basis: { settings: { monthlyContribution: number } } | null;
   progress: { fireNumber: number; realReturnPct: number } | null;
 }
 
@@ -58,7 +59,7 @@ function initialForm(fire: FireData | undefined): ProjectionForm {
         ? base + SPREAD
         : base;
   return {
-    monthly: pt(fire?.settings?.monthlyContribution ?? 500),
+    monthly: pt(fire?.basis?.settings.monthlyContribution ?? 500),
     horizon: 10,
     target: pt(Math.round(fire?.progress?.fireNumber ?? 50_000)),
     returns: Object.fromEntries(DEFAULT_SCENARIOS.map((s) => [s.key, pt(returnOf(s.key), 1)])),

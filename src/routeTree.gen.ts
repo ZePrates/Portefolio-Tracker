@@ -31,6 +31,7 @@ import { Route as AuthenticatedPerformanceRouteImport } from './routes/_authenti
 import { Route as AuthenticatedProjecoesRouteImport } from './routes/_authenticated/projecoes'
 import { Route as AuthenticatedReitsRouteImport } from './routes/_authenticated/reits'
 import { Route as AuthenticatedSimuladorRouteImport } from './routes/_authenticated/simulador'
+import { Route as ApiPublicCronBackupRouteImport } from './routes/api/public/cron/backup'
 import { Route as ApiPublicCronDailySnapshotRouteImport } from './routes/api/public/cron/daily-snapshot'
 import { Route as ApiPublicCronMorningDigestRouteImport } from './routes/api/public/cron/morning-digest'
 
@@ -147,6 +148,11 @@ const AuthenticatedSimuladorRoute = AuthenticatedSimuladorRouteImport.update({
   path: '/simulador',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const ApiPublicCronBackupRoute = ApiPublicCronBackupRouteImport.update({
+  id: '/api/public/cron/backup',
+  path: '/api/public/cron/backup',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiPublicCronDailySnapshotRoute =
   ApiPublicCronDailySnapshotRouteImport.update({
     id: '/api/public/cron/daily-snapshot',
@@ -182,6 +188,7 @@ export interface FileRoutesByFullPath {
   '/projecoes': typeof AuthenticatedProjecoesRoute
   '/reits': typeof AuthenticatedReitsRoute
   '/simulador': typeof AuthenticatedSimuladorRoute
+  '/api/public/cron/backup': typeof ApiPublicCronBackupRoute
   '/api/public/cron/daily-snapshot': typeof ApiPublicCronDailySnapshotRoute
   '/api/public/cron/morning-digest': typeof ApiPublicCronMorningDigestRoute
 }
@@ -207,6 +214,7 @@ export interface FileRoutesByTo {
   '/reits': typeof AuthenticatedReitsRoute
   '/simulador': typeof AuthenticatedSimuladorRoute
   '/': typeof AuthenticatedIndexRoute
+  '/api/public/cron/backup': typeof ApiPublicCronBackupRoute
   '/api/public/cron/daily-snapshot': typeof ApiPublicCronDailySnapshotRoute
   '/api/public/cron/morning-digest': typeof ApiPublicCronMorningDigestRoute
 }
@@ -234,6 +242,7 @@ export interface FileRoutesById {
   '/_authenticated/reits': typeof AuthenticatedReitsRoute
   '/_authenticated/simulador': typeof AuthenticatedSimuladorRoute
   '/_authenticated/': typeof AuthenticatedIndexRoute
+  '/api/public/cron/backup': typeof ApiPublicCronBackupRoute
   '/api/public/cron/daily-snapshot': typeof ApiPublicCronDailySnapshotRoute
   '/api/public/cron/morning-digest': typeof ApiPublicCronMorningDigestRoute
 }
@@ -261,6 +270,7 @@ export interface FileRouteTypes {
     | '/projecoes'
     | '/reits'
     | '/simulador'
+    | '/api/public/cron/backup'
     | '/api/public/cron/daily-snapshot'
     | '/api/public/cron/morning-digest'
   fileRoutesByTo: FileRoutesByTo
@@ -286,6 +296,7 @@ export interface FileRouteTypes {
     | '/reits'
     | '/simulador'
     | '/'
+    | '/api/public/cron/backup'
     | '/api/public/cron/daily-snapshot'
     | '/api/public/cron/morning-digest'
   id:
@@ -312,6 +323,7 @@ export interface FileRouteTypes {
     | '/_authenticated/reits'
     | '/_authenticated/simulador'
     | '/_authenticated/'
+    | '/api/public/cron/backup'
     | '/api/public/cron/daily-snapshot'
     | '/api/public/cron/morning-digest'
   fileRoutesById: FileRoutesById
@@ -319,6 +331,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   AuthenticatedRouteRoute: typeof AuthenticatedRouteRouteWithChildren
   AuthRoute: typeof AuthRoute
+  ApiPublicCronBackupRoute: typeof ApiPublicCronBackupRoute
   ApiPublicCronDailySnapshotRoute: typeof ApiPublicCronDailySnapshotRoute
   ApiPublicCronMorningDigestRoute: typeof ApiPublicCronMorningDigestRoute
 }
@@ -479,6 +492,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedSimuladorRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/api/public/cron/backup': {
+      id: '/api/public/cron/backup'
+      path: '/api/public/cron/backup'
+      fullPath: '/api/public/cron/backup'
+      preLoaderRoute: typeof ApiPublicCronBackupRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/cron/daily-snapshot': {
       id: '/api/public/cron/daily-snapshot'
       path: '/api/public/cron/daily-snapshot'
@@ -548,6 +568,7 @@ const AuthenticatedRouteRouteWithChildren =
 const rootRouteChildren: RootRouteChildren = {
   AuthenticatedRouteRoute: AuthenticatedRouteRouteWithChildren,
   AuthRoute: AuthRoute,
+  ApiPublicCronBackupRoute: ApiPublicCronBackupRoute,
   ApiPublicCronDailySnapshotRoute: ApiPublicCronDailySnapshotRoute,
   ApiPublicCronMorningDigestRoute: ApiPublicCronMorningDigestRoute,
 }

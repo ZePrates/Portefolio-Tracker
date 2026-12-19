@@ -1,0 +1,57 @@
+name: Cópia de segurança
+
+# Todas as semanas, pede à app publicada uma cópia cifrada da base de dados
+# (/api/public/cron/backup). O ficheiro fica num armazenamento privado da Vercel,
+# fora do Supabase e deste repositório. Guarda as 12 cópias mais recentes.
+#
+# Usa a variável SITE_URL e o segredo CRON_SECRET, como o snapshot diário, e precisa
+# da BACKUP_PASSPHRASE na Vercel. Se falhar, o GitHub envia email.
+# Para fazer uma cópia já: Actions > Cópia de segurança > Run workflow.
+
+on:
+  schedule:
+    - cron: "17 20 * * 0"
+  workflow_dispatch:
+
+concurrency:
+  group: backup
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  backup:
+    name: Chamar o endpoint
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Verificar configuração
+        env:
+          SITE_URL: ${{ vars.SITE_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          if [ -z "$SITE_URL" ]; then echo "::error::Falta a variável SITE_URL do repositório."; exit 1; fi
+          if [ -z "$CRON_SECRET" ]; then echo "::error::Falta o segredo CRON_SECRET do repositório."; exit 1; fi
+
+      - name: Fazer a cópia
+        env:
+          SITE_URL: ${{ vars.SITE_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          # O segredo vai por ficheiro de configuração do curl, para não aparecer
+          # na linha de comandos nem nos registos.
+          printf 'header = "Authorization: Bearer %s"\n' "$CRON_SECRET" > "$RUNNER_TEMP/curl.cfg"
+          status=$(curl --silent --show-error --max-time 300 \
+            --config "$RUNNER_TEMP/curl.cfg" \
+            --request POST \
+            --output "$RUNNER_TEMP/resposta.json" \
+            --write-out '%{http_code}' \
+            "${SITE_URL%/}/api/public/cron/backup")
+          rm -f "$RUNNER_TEMP/curl.cfg"
+          echo "HTTP $status"
+          cat "$RUNNER_TEMP/resposta.json"; echo
+          # Só o 200 conta: a cópia foi guardada, relida e confirmada.
+          if [ "$status" != "200" ]; then
+            echo "::error::A cópia não terminou bem (HTTP $status)."
+            exit 1
+          fi
