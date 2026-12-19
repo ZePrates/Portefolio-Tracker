@@ -22,6 +22,10 @@ Uma tarefa diária (21:30 UTC, agendada no GitHub Actions: `.github/workflows/da
 
 **Fechos diários (`asset_price_history`).** Um fecho por ativo e dia, na moeda da cotação (GBp já em GBP), vindo do Yahoo. A primeira sincronização guarda 400 dias; as seguintes só os dias em falta (revendo os últimos 5). Corre ao abrir a app, na tarefa diária e antes do resumo das 9h; nunca apaga fechos. Alimenta os minigráficos e as variações 1D/1S/1M/1A das tabelas, o mapa de calor do dashboard, o resumo das 9h, a comparação em base 100 (Desempenho) e o gráfico de preço da ficha de cada posição (que só pede ao Yahoo os intervalos mais longos do que o guardado).
 
+**FIRE realista.** O aporte usado é a média dos últimos 12 meses completos (compras menos vendas e dividendos, mais o capital P2P); o valor previsto só conta com menos de 6 meses de histórico. Se o retorno escolhido passar de 7 % real, as contas usam o histórico (5 % real) e o escolhido fica na tabela de cenários. O que está guardado não muda.
+
+**Cópia de segurança.** Aos domingos (20:17 UTC, `.github/workflows/backup.yml`) a app lê as tabelas, cifra-as com a `BACKUP_PASSPHRASE` (AES-256-GCM) e guarda o ficheiro no Vercel Blob privado `portefolio-backups`, fora do Supabase. Relê e confirma cada cópia e guarda as 12 mais recentes. Para recuperar: descarregar o `.ptbk` em _Vercel > Storage_ e correr `node scripts/abrir-copia.mjs <copia.ptbk> <saida.json>`; o JSON traz as linhas de cada tabela. Uma tabela nova tem de entrar em `src/lib/backup.ts` (há um teste que o exige). **Sem a frase-chave a cópia não abre:** guardá-la também num gestor de palavras-passe.
+
 > ⚠️ Os cálculos fiscais são uma ajuda ao preenchimento, não aconselhamento fiscal. Confirma sempre no Portal das Finanças.
 
 ## Stack
@@ -83,18 +87,19 @@ Cada `push` ao `main` volta a publicar sozinho. Configuração única:
 
 **1. Vercel** — _Add New > Project_, importar este repositório. O Nitro deteta a Vercel e gera o formato certo (Node 22); o _Build Command_ é `bun run build` e o _Install Command_ `bun install --frozen-lockfile` (se a Vercel não detetar o Bun sozinha). Em _Settings > Environment Variables_ (Production e Preview):
 
-| Variável                                 | Para quê                                                                                                                                                      |
-| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `EXTERNAL_SUPABASE_SERVICE_KEY`          | Chave de serviço do Supabase (`sb_secret_…`), usada pelas duas tarefas agendadas: snapshot diário e resumo das 9h. **Segredo: nunca no repositório.**         |
-| `CRON_SECRET`                            | Segredo que autentica os pedidos dos agendamentos (gera um valor longo e aleatório).                                                                          |
-| `CRON_SECRET_PREVIOUS`                   | Opcional. O valor antigo do `CRON_SECRET` enquanto se roda o segredo; são aceites os dois.                                                                    |
-| `FINNHUB_API_KEY`                        | Opcional. Chave gratuita do [Finnhub](https://finnhub.io) para o cartão "Próximos resultados".                                                                |
-| `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` | Opcional. Par de chaves das notificações push (resumo das 9h): `npx web-push generate-vapid-keys`. **A privada é segredo** (marcar como _Sensitive_).         |
-| `VAPID_SUBJECT`                          | Opcional. Contacto VAPID; por omissão o endereço de produção.                                                                                                 |
-| `ANTHROPIC_API_KEY`                      | Opcional. Liga o assistente de perguntas (botão flutuante, Ctrl/⌘+J) à API paga da Anthropic; sem ela usa o AI Gateway da Vercel, sem chave, pelo token OIDC. |
-| `ANTHROPIC_WORKSPACE_ID`                 | Opcional. Só se a chave da API não estiver associada a um workspace da consola.                                                                               |
-| `AI_GATEWAY_API_KEY`                     | Opcional. Só para usar o AI Gateway fora da Vercel.                                                                                                           |
-| `ASSISTANT_MODEL`                        | Opcional. Modelo do assistente; por omissão `anthropic/claude-haiku-5.5` no Gateway e `claude-haiku-5-5` na API da Anthropic.                                 |
+| Variável                                 | Para quê                                                                                                                                                       |
+| ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `EXTERNAL_SUPABASE_SERVICE_KEY`          | Chave de serviço do Supabase (`sb_secret_…`), usada pelas duas tarefas agendadas: snapshot diário e resumo das 9h. **Segredo: nunca no repositório.**          |
+| `CRON_SECRET`                            | Segredo que autentica os pedidos dos agendamentos (gera um valor longo e aleatório).                                                                           |
+| `CRON_SECRET_PREVIOUS`                   | Opcional. O valor antigo do `CRON_SECRET` enquanto se roda o segredo; são aceites os dois.                                                                     |
+| `BACKUP_PASSPHRASE`                      | Frase-chave (mínimo 16 caracteres) que cifra a cópia de segurança semanal. **Segredo**; guardar também fora da Vercel. Sem ela a cópia falha e o GitHub avisa. |
+| `FINNHUB_API_KEY`                        | Opcional. Chave gratuita do [Finnhub](https://finnhub.io) para o cartão "Próximos resultados".                                                                 |
+| `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` | Opcional. Par de chaves das notificações push (resumo das 9h): `npx web-push generate-vapid-keys`. **A privada é segredo** (marcar como _Sensitive_).          |
+| `VAPID_SUBJECT`                          | Opcional. Contacto VAPID; por omissão o endereço de produção.                                                                                                  |
+| `ANTHROPIC_API_KEY`                      | Opcional. Liga o assistente de perguntas (botão flutuante, Ctrl/⌘+J) à API paga da Anthropic; sem ela usa o AI Gateway da Vercel, sem chave, pelo token OIDC.  |
+| `ANTHROPIC_WORKSPACE_ID`                 | Opcional. Só se a chave da API não estiver associada a um workspace da consola.                                                                                |
+| `AI_GATEWAY_API_KEY`                     | Opcional. Só para usar o AI Gateway fora da Vercel.                                                                                                            |
+| `ASSISTANT_MODEL`                        | Opcional. Modelo do assistente; por omissão `anthropic/claude-haiku-5.5` no Gateway e `claude-haiku-5-5` na API da Anthropic.                                  |
 
 O URL e a chave pública (`publishable`) do Supabase estão em `vite.config.ts` e não precisam de configuração.
 

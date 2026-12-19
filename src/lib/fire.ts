@@ -18,6 +18,45 @@ export interface FireSettings {
   inflationPct: number;
 }
 
+/** Meses completos usados na média do aporte real. */
+export const CONTRIBUTION_WINDOW_MONTHS = 12;
+/** Com menos meses de histórico do que isto, usa-se o aporte indicado no formulário. */
+export const CONTRIBUTION_MIN_MONTHS = 6;
+
+/** "YYYY-MM" deslocado de `delta` meses. */
+function shiftMonth(month: string, delta: number): string {
+  const d = new Date(`${month}-01T00:00:00Z`);
+  d.setUTCMonth(d.getUTCMonth() + delta);
+  return d.toISOString().slice(0, 7);
+}
+
+/** Primeiro dia da janela usada na média do aporte real. */
+export function contributionWindowStart(today: string): string {
+  return `${shiftMonth(today.slice(0, 7), -CONTRIBUTION_WINDOW_MONTHS)}-01`;
+}
+
+/**
+ * Aporte médio real: dinheiro novo por mês nos últimos 12 meses completos (o mês
+ * em curso fica de fora por estar incompleto). Os fluxos já trazem o sinal:
+ * positivo = entra, negativo = sai (vendas, dividendos, levantamentos).
+ * Meses sem compras contam como zero. Null com menos de 6 meses de histórico.
+ */
+export function averageMonthlyContribution(
+  flows: readonly { date: string; amount: number }[],
+  today: string,
+): { monthly: number; months: number } | null {
+  const end = `${today.slice(0, 7)}-01`;
+  const start = contributionWindowStart(today);
+  const inWindow = flows.filter((f) => f.date >= start && f.date < end);
+  if (inWindow.length === 0) return null;
+  const first = inWindow.reduce((m, f) => (f.date < m ? f.date : m), end).slice(0, 7);
+  let months = 0;
+  for (let m = first; m < end.slice(0, 7); m = shiftMonth(m, 1)) months++;
+  if (months < CONTRIBUTION_MIN_MONTHS) return null;
+  const total = inWindow.reduce((s, f) => s + f.amount, 0);
+  return { monthly: Math.max(0, Math.round(total / months)), months };
+}
+
 export interface FireProgress {
   /** Capital necessário: despesas ÷ taxa de levantamento. */
   fireNumber: number;
@@ -217,18 +256,60 @@ export interface FireScenario {
   month: string | null;
 }
 
+/** Retorno real de longo prazo usado quando o escolhido é otimista, em %. */
+export const FIRE_HISTORICAL_REAL_PCT = 5;
+
 /**
  * Cenários de retorno real para comparar com o escolhido. As ações globais
  * renderam cerca de 5 % real ao ano a longo prazo; 3 % e 7 % dão a margem.
  */
 export const FIRE_SCENARIOS: readonly { key: FireScenario["key"]; name: string; real: number }[] = [
   { key: "prudent", name: "Prudente", real: 3 },
-  { key: "historical", name: "Histórico", real: 5 },
+  { key: "historical", name: "Histórico", real: FIRE_HISTORICAL_REAL_PCT },
   { key: "optimistic", name: "Otimista", real: 7 },
 ];
 
 /** Retorno real acima do qual a previsão é tratada como otimista, em %. */
 export const FIRE_OPTIMISTIC_REAL_PCT = 7;
+
+export interface RealisticFire {
+  /** Parâmetros com que as contas são feitas. */
+  settings: FireSettings;
+  /** "real" = média das compras; "planned" = o valor do formulário. */
+  contributionSource: "real" | "planned";
+  /** Meses que entraram na média (0 quando se usa o valor do formulário). */
+  contributionMonths: number;
+  /** O retorno escolhido era otimista e foi trocado pelo histórico. */
+  returnAdjusted: boolean;
+}
+
+/** Retorno real anual dos parâmetros, em %. */
+export function realReturnPct(s: Pick<FireSettings, "expectedReturnPct" | "inflationPct">): number {
+  return ((1 + s.expectedReturnPct / 100) / (1 + s.inflationPct / 100) - 1) * 100;
+}
+
+/**
+ * Parâmetros realistas: o aporte é o que foi mesmo investido e um retorno real
+ * acima de 7 % dá lugar ao histórico (5 % real). Não altera o que está guardado.
+ */
+export function realisticFire(
+  saved: FireSettings,
+  contribution: { monthly: number; months: number } | null,
+): RealisticFire {
+  const returnAdjusted = realReturnPct(saved) > FIRE_OPTIMISTIC_REAL_PCT + 1e-9;
+  return {
+    settings: {
+      ...saved,
+      monthlyContribution: contribution?.monthly ?? saved.monthlyContribution,
+      expectedReturnPct: returnAdjusted
+        ? ((1 + FIRE_HISTORICAL_REAL_PCT / 100) * (1 + saved.inflationPct / 100) - 1) * 100
+        : saved.expectedReturnPct,
+    },
+    contributionSource: contribution ? "real" : "planned",
+    contributionMonths: contribution?.months ?? 0,
+    returnAdjusted,
+  };
+}
 
 export interface FireDetails {
   /** Valor atual da carteira usado nas contas (EUR). */
@@ -258,6 +339,8 @@ export function fireDetails(
   costBasis: number,
   today: string,
   taxRate: number = PT_CAPITAL_GAINS_TAX,
+  /** Retorno nominal escolhido pelo utilizador (linha "O teu"), se for diferente do usado. */
+  chosenReturnPct: number = settings.expectedReturnPct,
 ): FireDetails {
   const swr = settings.safeWithdrawalRate / 100;
   const fireNumber = swr > 0 ? settings.annualExpenses / swr : Number.POSITIVE_INFINITY;
@@ -288,8 +371,10 @@ export function fireDetails(
     month: addMonths(today, coastMonths),
   };
 
-  const yoursReal =
-    ((1 + settings.expectedReturnPct / 100) / (1 + settings.inflationPct / 100) - 1) * 100;
+  const yoursReal = realReturnPct({
+    expectedReturnPct: chosenReturnPct,
+    inflationPct: settings.inflationPct,
+  });
   const scenario = (key: FireScenario["key"], name: string, real: number): FireScenario => {
     const r = Math.pow(1 + real / 100, 1 / 12) - 1;
     const months = monthsToTarget(value, fireNumber, r, contribution);

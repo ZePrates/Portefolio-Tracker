@@ -61,6 +61,10 @@ export function FireCountdown({
     );
   }
 
+  const month = (key: string) => details.scenarios.find((s) => s.key === key)?.month ?? null;
+  const earliest = month("optimistic");
+  const latest = month("prudent");
+
   return (
     <section
       aria-label="Tempo até ao FIRE"
@@ -74,10 +78,16 @@ export function FireCountdown({
         <span className="num text-2xl font-bold">{headline}</span>
         <span className="text-sm text-muted-foreground">{sub}</span>
       </div>
-      <p className="flex items-center gap-2 text-xs text-muted-foreground">
-        retorno real {formatPct(realReturnPct, 1)}
-        {details.optimistic && <Badge tone="warn">otimista</Badge>}
-      </p>
+      <div className="text-xs text-muted-foreground">
+        <p>retorno real {formatPct(realReturnPct, 1)}</p>
+        {!fire.reached && earliest && (
+          <p>
+            {latest
+              ? `intervalo: ${earliest.slice(0, 4)} a ${latest.slice(0, 4)} (7 % a 3 % real)`
+              : `${earliest.slice(0, 4)} no melhor caso (7 % real)`}
+          </p>
+        )}
+      </div>
     </section>
   );
 }
