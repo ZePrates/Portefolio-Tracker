@@ -256,6 +256,53 @@ describe("resumo da conta", () => {
   });
 });
 
+/* Ronda com os valores reais de maio de 2026: as prestações vêm arredondadas ao cêntimo. */
+describe("arredondamentos do extrato", () => {
+  const mayRound = (finalPrincipal: number) => {
+    const dates = [
+      "2026-06-05",
+      "2026-07-06",
+      "2026-08-05",
+      "2026-09-07",
+      "2026-10-05",
+      "2026-11-05",
+    ];
+    const row = (date: string, seq: number, invested: number, repaid: number, interest = 0) => ({
+      date,
+      seq,
+      roundKey: "2026-05",
+      openingPrincipal: 0,
+      invested,
+      principalRepaid: repaid,
+      interestReceived: interest,
+      closingPrincipal: 0,
+    });
+    return [
+      row("2026-05-05", 0, 110, 0),
+      ...dates.map((d, i) =>
+        i === 5 ? row(d, i + 1, 0, finalPrincipal, 5.93) : row(d, i + 1, 0, 5.21),
+      ),
+    ];
+  };
+
+  it("2 cêntimos por reembolsar não deixam a ronda em atraso", () => {
+    const rows = mayRound(83.93);
+    const s = scrambleSummary({ cash: [], rounds: rows, today: "2026-12-19" });
+    expect(s.rounds[0]!.status).toBe("matured");
+    expect(s.rounds[0]!.outstanding).toBe(0);
+    expect(s.rounds[0]!.interestAccrued).toBe(0);
+    expect(s.activeRounds).toBe(0);
+    expect(s.upcoming).toEqual([]);
+    expect(calibrateMonthlyRate(rows)).not.toBeNull();
+  });
+
+  it("uma falta de capital a sério continua em atraso", () => {
+    const s = scrambleSummary({ cash: [], rounds: mayRound(83.85), today: "2026-12-19" });
+    expect(s.rounds[0]!.status).toBe("late");
+    expect(s.rounds[0]!.outstanding).toBeCloseTo(0.1, 2);
+  });
+});
+
 describe("plano de importação", () => {
   it("resume o ficheiro e o que substitui", () => {
     const plan = planScrambleImport(parseScrambleCsv(CASH_CSV), 3)!;
