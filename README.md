@@ -51,7 +51,7 @@ A app usa o projeto Supabase **externo** `azekwmamjovoguauncrg` (definido em `vi
 - **`supabase/migrations/` é a fonte de verdade** dessa base. Cada ficheiro tem de ter **exatamente** a versão registada no Supabase (`supabase_migrations.schema_migrations`; ver `list_migrations`). O `apply_migration` regista a hora a que a migração é aplicada, por isso o nome do ficheiro faz-se depois, com essa versão. Se faltar um ficheiro, o check do Supabase no GitHub falha com "Remote migration versions not found".
 - A antiga pasta `drizzle/` (migrações da base da Lovable Cloud, que não guarda os dados da carteira) foi removida, com as dependências `drizzle-kit`, `drizzle-orm` e `postgres`.
 - **`supabase/functions/sync-etf-holdings/`** é a Edge Function do botão "Sincronizar com gestoras". Corre com a sessão do utilizador e publica-se à parte no projeto externo (`deploy_edge_function`, `verify_jwt = true`); o ficheiro no repositório tem de ficar igual ao publicado. Gestoras com lista completa: **iShares**, **Vanguard**, **Xtrackers**, **Global X** e **VanEck**. A VanEck só mostra a composição depois de um aviso de investidor: a função envia os cookies de "investidor particular em Portugal", que o utilizador autorizou a 15/10/2026. No Excel da Xtrackers (DWS) as ações vêm com o tipo "Equities"; a leitura está em `dws.ts`, com testes. A BNP Paribas tem a ficha do fundo avariada no próprio site (certificado TLS errado e 403) e a WisdomTree bloqueia pedidos automáticos (Cloudflare). Por isso a composição destes dois ETFs foi carregada à mão a 15/10/2026: a da WisdomTree a partir do CSV do site (`manager_slug = 'wisdomtree'`) e a da BNP a partir do relatório anual, com as posições a 31/12/2025 (`manager_slug = 'bnpparibas'`). O sync não lhes toca; para os atualizar, volta a carregar-se um ficheiro novo.
-- Todas as tabelas têm RLS: cada utilizador só lê e escreve as suas linhas (`auth.uid() = user_id`). A `security_profiles` é só de leitura para utilizadores autenticados.
+- Todas as tabelas têm RLS: cada utilizador só lê e escreve as suas linhas (`auth.uid() = user_id`).
 
 ## Desenvolvimento local
 
@@ -83,15 +83,18 @@ Cada `push` ao `main` volta a publicar sozinho. Configuração única:
 
 **1. Vercel** — _Add New > Project_, importar este repositório. O Nitro deteta a Vercel e gera o formato certo (Node 22); o _Build Command_ é `bun run build` e o _Install Command_ `bun install --frozen-lockfile` (se a Vercel não detetar o Bun sozinha). Em _Settings > Environment Variables_ (Production e Preview):
 
-| Variável                                 | Para quê                                                                                                                    |
-| ---------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| `EXTERNAL_SUPABASE_SERVICE_KEY`          | Chave de serviço do Supabase, usada só pelo snapshot diário. **Segredo: nunca no repositório.**                             |
-| `CRON_SECRET`                            | Segredo que autentica o pedido do agendamento (gera um valor longo e aleatório).                                            |
-| `FINNHUB_API_KEY`                        | Opcional. Chave gratuita do [Finnhub](https://finnhub.io) para o cartão "Próximos resultados".                              |
-| `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` | Opcional. Par de chaves das notificações push (resumo das 9h): `npx web-push generate-vapid-keys`. **A privada é segredo.** |
-| `ANTHROPIC_API_KEY`                      | Opcional. Chave da API da Anthropic para o assistente de perguntas (botão flutuante, Ctrl/⌘+J).                             |
-| `ANTHROPIC_WORKSPACE_ID`                 | Opcional. Só se a chave da API não estiver associada a um workspace da consola.                                             |
-| `ASSISTANT_MODEL`                        | Opcional. Modelo do assistente; por omissão `claude-haiku-5-5`.                                                             |
+| Variável                                 | Para quê                                                                                                                                                      |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `EXTERNAL_SUPABASE_SERVICE_KEY`          | Chave de serviço do Supabase (`sb_secret_…`), usada pelas duas tarefas agendadas: snapshot diário e resumo das 9h. **Segredo: nunca no repositório.**         |
+| `CRON_SECRET`                            | Segredo que autentica os pedidos dos agendamentos (gera um valor longo e aleatório).                                                                          |
+| `CRON_SECRET_PREVIOUS`                   | Opcional. O valor antigo do `CRON_SECRET` enquanto se roda o segredo; são aceites os dois.                                                                    |
+| `FINNHUB_API_KEY`                        | Opcional. Chave gratuita do [Finnhub](https://finnhub.io) para o cartão "Próximos resultados".                                                                |
+| `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` | Opcional. Par de chaves das notificações push (resumo das 9h): `npx web-push generate-vapid-keys`. **A privada é segredo** (marcar como _Sensitive_).         |
+| `VAPID_SUBJECT`                          | Opcional. Contacto VAPID; por omissão o endereço de produção.                                                                                                 |
+| `ANTHROPIC_API_KEY`                      | Opcional. Liga o assistente de perguntas (botão flutuante, Ctrl/⌘+J) à API paga da Anthropic; sem ela usa o AI Gateway da Vercel, sem chave, pelo token OIDC. |
+| `ANTHROPIC_WORKSPACE_ID`                 | Opcional. Só se a chave da API não estiver associada a um workspace da consola.                                                                               |
+| `AI_GATEWAY_API_KEY`                     | Opcional. Só para usar o AI Gateway fora da Vercel.                                                                                                           |
+| `ASSISTANT_MODEL`                        | Opcional. Modelo do assistente; por omissão `anthropic/claude-haiku-5.5` no Gateway e `claude-haiku-5-5` na API da Anthropic.                                 |
 
 O URL e a chave pública (`publishable`) do Supabase estão em `vite.config.ts` e não precisam de configuração.
 
