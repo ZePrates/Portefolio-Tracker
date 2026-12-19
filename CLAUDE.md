@@ -16,14 +16,17 @@ O Lovable deixou de fazer parte do fluxo: o código edita-se aqui, o GitHub guar
    bun run test
    ```
    Se mexer em `vite.config.ts`, dependências ou `bun.lock`, correr também `NITRO_PRESET=vercel bun run build`.
-3. Push da branch → a Vercel cria uma _preview_ (`portefolio-tracker-git-<branch>-zeduarte10-5394.vercel.app`) e a CI do GitHub corre os mesmos checks.
-4. Merge no `main` (só quando o utilizador pedir) → a Vercel publica em produção: `https://portefolio-tracker.vercel.app`.
+3. Push da branch → a Vercel cria uma _preview_ (`portefolio-tracker-git-<branch>-zeduarte10-5394.vercel.app`).
+4. Abrir um PR para o `main` → só então a CI do GitHub corre os mesmos checks (o push da branch, sozinho, não a arranca).
+5. Merge no `main` (só quando o utilizador pedir) → a Vercel publica em produção: `https://portefolio-tracker.vercel.app`.
 
 Instalar dependências com `bun install --frozen-lockfile`; o `bun.lock` aponta para o registo público do npm.
 
 ## Base de dados (Supabase externo `azekwmamjovoguauncrg`)
 
 - Os dados reais estão neste projeto, não na Lovable Cloud. `supabase/migrations/` é a fonte de verdade.
+- **Não há base de testes:** o desenvolvimento local e as _previews_ usam esta mesma base (URL fixo em `vite.config.ts`). Comprar, vender, importar, editar ou apagar numa _preview_ altera a carteira real; não o fazer para testar sem pedido explícito.
+- **`apply_migration` atua logo na produção, antes do merge.** Mostrar o SQL e pedir confirmação antes de aplicar qualquer migração. Tem de ser compatível com a versão publicada: primeiro acrescentar, e só remover ou mudar o nome depois de o código novo estar em produção.
 - Alterações de schema só por migração: aplicar com `apply_migration` do Supabase e depois criar o ficheiro em `supabase/migrations/` com o nome **igual à versão registada** (`list_migrations`). Sem isso, o check do Supabase no GitHub falha.
 - Antes de mudar o schema, ver as tabelas existentes. Todas as tabelas têm RLS (`auth.uid() = user_id`); tabelas novas também.
 - Não há outra pasta de migrações: o `drizzle/` da Lovable Cloud foi removido e não deve voltar.
@@ -33,19 +36,9 @@ Instalar dependências com `bun install --frozen-lockfile`; o `bun.lock` aponta 
 
 Nunca pedir segredos no chat nem os escrever em ficheiros do repositório. Só dizer onde se definem:
 
-| Onde                          | Nome                                              | Para quê                                                                                                           |
-| ----------------------------- | ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| Vercel (Production e Preview) | `EXTERNAL_SUPABASE_SERVICE_KEY`                   | chave `sb_secret_…`, usada só pelo snapshot diário                                                                 |
-| Vercel (Production e Preview) | `CRON_SECRET` (e `CRON_SECRET_PREVIOUS` ao rodar) | autentica o pedido do agendamento                                                                                  |
-| Vercel (Production e Preview) | `FINNHUB_API_KEY`                                 | calendário de resultados (opcional; sem ela o cartão fica desativado)                                              |
-| Vercel (Production e Preview) | `VAPID_PUBLIC_KEY` e `VAPID_PRIVATE_KEY`          | notificações push do resumo das 9h (par gerado com `npx web-push generate-vapid-keys`; a privada como _Sensitive_) |
-| Vercel (Production e Preview) | `VAPID_SUBJECT`                                   | opcional; contacto VAPID (por omissão o endereço de produção)                                                      |
-| Vercel (Production e Preview) | `ANTHROPIC_API_KEY`                               | assistente pela API paga da Anthropic (opcional; sem ela usa o AI Gateway da Vercel, sem chave, pelo token OIDC)   |
-| Vercel (Production e Preview) | `ANTHROPIC_WORKSPACE_ID`                          | só se a chave da API não estiver associada a um workspace da consola                                               |
-| Vercel (Production e Preview) | `AI_GATEWAY_API_KEY`                              | opcional; só fora da Vercel (nos deploys o assistente usa o token OIDC e o crédito grátis mensal do Gateway)       |
-| Vercel (Production e Preview) | `ASSISTANT_MODEL`                                 | modelo (opcional; por omissão `anthropic/claude-haiku-5.5` no Gateway e `claude-haiku-5-5` na API da Anthropic)    |
-| GitHub Actions (variável)     | `SITE_URL`                                        | endereço de produção, sem barra final                                                                              |
-| GitHub Actions (segredo)      | `CRON_SECRET`                                     | o mesmo valor da Vercel                                                                                            |
+- **Vercel** (Production e Preview): lista completa das variáveis na secção «Publicação» do `README.md`; ao criar ou mudar uma, atualizar essa tabela.
+- **GitHub Actions:** variável `SITE_URL` e segredo `CRON_SECRET` (o mesmo valor da Vercel).
+- `EXTERNAL_SUPABASE_SERVICE_KEY` e `CRON_SECRET` servem as duas tarefas agendadas (snapshot diário e resumo das 9h): ao rodá-los, confirmar ambas.
 
 O URL e a chave pública do Supabase estão em `vite.config.ts` (são públicos).
 
