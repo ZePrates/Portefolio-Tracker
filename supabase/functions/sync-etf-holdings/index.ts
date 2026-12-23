@@ -1,9 +1,10 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2";
 import { parseDwsGrid } from "./dws.ts";
+import { isharesHoldingsUrl, parseIsharesHoldings } from "./ishares.ts";
 
 // Sincroniza holdings completas dos ETFs a partir das fontes oficiais das gestoras.
-// iShares (CSV), Vanguard (GraphQL oficial), Xtrackers/DWS (Excel), Global X (CSV), VanEck (Excel).
+// iShares (API de produto, JSON), Vanguard (GraphQL oficial), Xtrackers/DWS (Excel), Global X (CSV), VanEck (Excel).
 // Corre sempre com a sessão do utilizador (RLS ativo). Evita downloads quando os dados não mudaram.
 // Publicada no projeto Supabase externo (azekwmamjovoguauncrg) com verify_jwt = true.
 
@@ -84,10 +85,10 @@ async function isharesSync(sb: SupabaseClient, assetId: string, isin: string | n
     if (r.ok) pid = (await r.json())?.results?.[0]?.portfolioId ?? null;
   }
   if (!pid) throw new Error("Produto iShares não encontrado pelo ISIN");
-  const r = await fetch(`${ISH}/uk/individual/en/products/${pid}/fund/latest-holdings.csv`, { headers: { "User-Agent": UA, Accept: "text/csv,*/*" } });
-  const csv = await r.text();
-  if (!r.ok || !csv.startsWith("Fund Holdings as of")) throw new Error(`CSV iShares indisponível (HTTP ${r.status})`);
-  const { data, error } = await sb.rpc("import_ishares_holdings", { p_asset_id: assetId, p_csv: csv, p_portfolio_id: pid });
+  const r = await fetch(isharesHoldingsUrl(pid), { headers: { "User-Agent": UA, Accept: "application/json" } });
+  if (!r.ok || !(r.headers.get("content-type") ?? "").includes("json")) throw new Error(`Composição iShares indisponível (HTTP ${r.status})`);
+  const { asOf, rows } = parseIsharesHoldings(await r.json());
+  const { data, error } = await sb.rpc("import_etf_holdings", { p_asset_id: assetId, p_source: "ishares", p_as_of: asOf, p_rows: rows, p_provider_ref: { ishares_portfolio_id: pid } });
   if (error) throw new Error(error.message);
   return data as Result;
 }
@@ -296,7 +297,10 @@ Deno.serve(async (req) => {
       results.push({ ticker: a.ticker, manager: mgr, ...r });
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
-      await sb.from("asset_profiles").update({ holdings_error: msg, holdings_synced_at: new Date().toISOString() }).eq("asset_id", a.id);
+      const failure = { holdings_error: msg, holdings_synced_at: new Date().toISOString() };
+      // Um ETF acabado de criar ainda não tem perfil: sem o criar, o erro perdia-se em silêncio.
+      if (p) await sb.from("asset_profiles").update(failure).eq("asset_id", a.id);
+      else await sb.from("asset_profiles").insert({ ...failure, user_id: u.user.id, asset_id: a.id, holdings_status: "error" });
       results.push({ ticker: a.ticker, manager: mgr, ok: false, error: msg });
     }
   }
