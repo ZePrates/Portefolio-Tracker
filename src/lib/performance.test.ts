@@ -706,3 +706,30 @@ describe("propriedades com carteiras aleatórias", () => {
     }
   });
 });
+
+describe("XIRR com taxa conhecida", () => {
+  it("recupera a taxa que gerou o valor final, com vários aportes e levantamentos", () => {
+    const start = Date.parse("2024-01-01T00:00:00Z");
+    const date = (d: number) => new Date(start + d * 86_400_000).toISOString().slice(0, 10);
+    for (const rate of [-0.4, -0.05, 0.03, 0.12, 0.8, 3]) {
+      const flows = [
+        { day: 0, amount: -1000 },
+        { day: 120, amount: -500 },
+        { day: 120, amount: -250 },
+        { day: 400, amount: 300 },
+        { day: 610, amount: -800 },
+      ];
+      const end = 900;
+      const value = -flows.reduce(
+        (s, f) => s + f.amount * Math.pow(1 + rate, (end - f.day) / 365),
+        0,
+      );
+      if (value <= 0) continue;
+      const r = xirr([
+        ...flows.map((f) => ({ date: date(f.day), amount: f.amount })),
+        { date: date(end), amount: value },
+      ]);
+      expect(r.annualizedPct).toBeCloseTo(rate * 100, 5);
+    }
+  });
+});
