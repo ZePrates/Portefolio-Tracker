@@ -1,6 +1,13 @@
-import { Bar, BarChart, CartesianGrid, Legend, Tooltip, XAxis, YAxis } from "recharts";
+import { Bar, BarChart, CartesianGrid, Tooltip, XAxis, YAxis } from "recharts";
 import { Badge, Card } from "@/components/ui-bits";
-import { AXIS_LINE, AXIS_TICK, ChartFrame, ChartTooltip, GRID_PROPS } from "@/components/chart-kit";
+import {
+  AXIS_LINE,
+  AXIS_TICK,
+  ChartFrame,
+  ChartLegend,
+  ChartTooltip,
+  GRID_PROPS,
+} from "@/components/chart-kit";
 import { formatDatePt, formatNumber, formatPct } from "@/lib/format";
 import type { CompanyAnalysis } from "@/lib/valuation/analyze";
 import { isNum } from "@/lib/valuation/stats";
@@ -51,6 +58,13 @@ export function ValuationManagement({
           title="Cria valor? ROIC face ao WACC"
           description="Se o retorno do capital fica abaixo do custo do capital, a empresa destrói valor mesmo com lucro contabilístico."
         >
+          <ChartLegend
+            className="mb-3"
+            items={[
+              { label: "ROIC", color: "var(--color-chart-2)", mark: "area" },
+              { label: "WACC", color: "var(--color-chart-5)", mark: "area" },
+            ]}
+          />
           <ChartFrame label="ROIC e WACC por ano" height={220} empty={chart.length === 0}>
             <BarChart data={chart}>
               <CartesianGrid {...GRID_PROPS} />
@@ -63,9 +77,20 @@ export function ValuationManagement({
                 tickFormatter={(v: number) => `${formatNumber(v, 0)}%`}
               />
               <Tooltip content={<ChartTooltip valueFormatter={(v) => formatPct(v)} />} />
-              <Legend />
-              <Bar dataKey="ROIC" fill="var(--color-chart-2)" radius={[3, 3, 0, 0]} />
-              <Bar dataKey="WACC" fill="var(--color-chart-5)" radius={[3, 3, 0, 0]} />
+              <Bar
+                dataKey="ROIC"
+                fill="var(--color-chart-2)"
+                radius={[4, 4, 0, 0]}
+                maxBarSize={24}
+                isAnimationActive={false}
+              />
+              <Bar
+                dataKey="WACC"
+                fill="var(--color-chart-5)"
+                radius={[4, 4, 0, 0]}
+                maxBarSize={24}
+                isAnimationActive={false}
+              />
             </BarChart>
           </ChartFrame>
         </Card>
@@ -117,7 +142,7 @@ export function ValuationManagement({
         }
       >
         {m.execution.quarters ? (
-          <p className="text-[13px]">
+          <p className="text-sm">
             Surpresa média de{" "}
             <strong className="num">{signedPct(m.execution.averageSurprise)}</strong> nos últimos{" "}
             {m.execution.quarters} trimestres (detalhe no Resumo).
@@ -158,10 +183,10 @@ export function ValuationManagement({
               <span key="w">
                 {t.name}
                 {t.relation && (
-                  <span className="block text-[11px] text-muted-foreground">{t.relation}</span>
+                  <span className="block text-xs text-muted-foreground">{t.relation}</span>
                 )}
               </span>,
-              <span key="o" className="text-[12px]">
+              <span key="o" className="text-xs">
                 {t.text ?? "—"}
               </span>,
               isNum(t.shares) ? formatNumber(t.shares, 0) : "—",
@@ -171,7 +196,7 @@ export function ValuationManagement({
         )}
       </Card>
 
-      <p className="text-[12px] text-muted-foreground">
+      <p className="text-xs text-muted-foreground">
         Preço atual {money(data.market.price, cur)}; valores de capitalização na moeda da cotação.
       </p>
     </div>

@@ -43,11 +43,11 @@ function RangeBar({ data, a }: { data: CompanyData; a: CompanyAnalysis }) {
           />
         ))}
       </div>
-      <div className="num mt-1 flex justify-between text-[11px] text-muted-foreground" aria-hidden>
+      <div className="num mt-1 flex justify-between text-xs text-muted-foreground" aria-hidden>
         <span>{money(low, cur)}</span>
         <span>{money(high, cur)}</span>
       </div>
-      <ul className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-[11.5px] text-muted-foreground">
+      <ul className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
         {legend.map((l) => (
           <li key={l.label} className="inline-flex items-center gap-1.5">
             <span aria-hidden className={cn("inline-block h-3 w-[3px] rounded", l.cls)} />
@@ -101,7 +101,7 @@ export function ValuationHeader({
                 </ul>
               </InfoTip>
             </div>
-            <p className="mt-1 text-[13px] text-muted-foreground">
+            <p className="mt-1 text-sm text-muted-foreground">
               {[p.sector, p.industry, p.country, p.exchange].filter(Boolean).join(" · ")}
             </p>
           </div>
@@ -128,7 +128,7 @@ export function ValuationHeader({
 
         <div className="mt-5 grid gap-4 md:grid-cols-3">
           <div>
-            <p className="text-[12.5px] text-muted-foreground">Preço</p>
+            <p className="text-xs text-muted-foreground">Preço</p>
             <p className="num mt-1 text-2xl font-bold">{money(m.price, cur)}</p>
             <p className="num mt-1 text-xs text-muted-foreground">
               12 meses: {signedPct(a.priceStats.change12m)} · do máximo:{" "}
@@ -136,7 +136,7 @@ export function ValuationHeader({
             </p>
           </div>
           <div>
-            <p className="flex items-center gap-1 text-[12.5px] text-muted-foreground">
+            <p className="flex items-center gap-1 text-xs text-muted-foreground">
               Valor justo ponderado
               <InfoTip label="Como se calcula o valor justo?">
                 Média ponderada dos modelos que se aplicam a este tipo de empresa (separador
@@ -161,10 +161,10 @@ export function ValuationHeader({
             </div>
           </div>
           <div>
-            <p className="text-[12.5px] text-muted-foreground">Nota global</p>
+            <p className="text-xs text-muted-foreground">Nota global</p>
             <div className="mt-1.5 flex items-center gap-2">
               <ScorePill score={a.score.total} label="Nota global" />
-              <span className="text-[11.5px] leading-tight text-muted-foreground">
+              <span className="text-xs leading-tight text-muted-foreground">
                 {a.score.parts
                   .map((x) => `${x.label} ${isNum(x.value) ? num(x.value, 0) : EMPTY}`)
                   .join(" · ")}
@@ -177,7 +177,7 @@ export function ValuationHeader({
           </div>
         </div>
         <RangeBar data={data} a={a} />
-        <p className="mt-3 text-[11.5px] text-muted-foreground">
+        <p className="mt-3 text-xs text-muted-foreground">
           Dados públicos do Yahoo Finance e do Damodaran (jan/2026), recolhidos a{" "}
           {formatDatePt(data.fetchedAt)}. Ferramenta de estudo: os valores são estimativas e não são
           recomendação de investimento.
@@ -190,7 +190,7 @@ export function ValuationHeader({
           className="space-y-2 rounded-xl border border-warning/40 bg-warning/10 p-4"
         >
           {warnings.map((f) => (
-            <p key={f.kind} className="flex gap-2 text-[13px]">
+            <p key={f.kind} className="flex gap-2 text-sm">
               <TriangleAlert aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-warning" />
               {f.text}
             </p>
@@ -200,7 +200,7 @@ export function ValuationHeader({
       {(infos.length > 0 || data.warnings.length > 0) && (
         <div className="space-y-1.5 rounded-xl border border-border bg-card/60 p-4">
           {infos.map((f) => (
-            <p key={f.kind} className="flex gap-2 text-[12.5px] text-muted-foreground">
+            <p key={f.kind} className="flex gap-2 text-xs text-muted-foreground">
               <Info aria-hidden className="mt-0.5 h-3.5 w-3.5 shrink-0" />
               {f.text}
             </p>
@@ -208,7 +208,7 @@ export function ValuationHeader({
           {data.warnings
             .filter((w) => !w.startsWith("Contas convertidas"))
             .map((w) => (
-              <p key={w} className="flex gap-2 text-[12.5px] text-muted-foreground">
+              <p key={w} className="flex gap-2 text-xs text-muted-foreground">
                 <Info aria-hidden className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                 {w}
               </p>

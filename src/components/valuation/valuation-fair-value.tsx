@@ -119,7 +119,7 @@ function WaccCard({ data, a }: { data: CompanyData; a: CompanyAnalysis }) {
     >
       <StepList rows={rows} />
       {!financial && (
-        <p className="mt-3 text-[12px] text-muted-foreground">
+        <p className="mt-3 text-xs text-muted-foreground">
           Beta de Hamada: βL = βU × (1 + (1 − t) × D/E). Com D/E de {pct(ctx.debtToEquity)} e a
           indústria «{ctx.industry.industry.name}» (βU {num(ctx.industry.industry.unleveredBeta)}),
           o beta ajustado é {num(ctx.betaBottomUp)}.
@@ -178,7 +178,7 @@ function DcfCard({ data, a }: { data: CompanyData; a: CompanyAnalysis }) {
 
       {r && (
         <>
-          <h3 className="mt-6 text-[14px] font-semibold">Projeção do cenário base</h3>
+          <h3 className="mt-6 text-sm font-semibold">Projeção do cenário base</h3>
           <SimpleTable
             className="mt-2"
             head={[
@@ -237,8 +237,8 @@ function DcfCard({ data, a }: { data: CompanyData; a: CompanyAnalysis }) {
       )}
 
       <div className="mt-6 rounded-lg border border-border bg-secondary/40 p-4">
-        <h3 className="text-[14px] font-semibold">O que o preço atual assume (DCF invertido)</h3>
-        <p className="mt-1 text-[13px]">
+        <h3 className="text-sm font-semibold">O que o preço atual assume (DCF invertido)</h3>
+        <p className="mt-1 text-sm">
           {isNum(ig) ? (
             <>
               Ao preço de {money(data.market.price, cur)}, o mercado assume que a receita cresce{" "}
@@ -254,7 +254,7 @@ function DcfCard({ data, a }: { data: CompanyData; a: CompanyAnalysis }) {
             "Não há um crescimento entre −30 % e 80 % que justifique o preço atual com estes pressupostos."
           )}
         </p>
-        <p className="mt-1 text-[12px] text-muted-foreground">
+        <p className="mt-1 text-xs text-muted-foreground">
           Mesmo WACC, margem e reinvestimento do cenário base; só muda o crescimento.
         </p>
       </div>
@@ -271,17 +271,17 @@ function SensitivityTable({ data, a }: { data: CompanyData; a: CompanyAnalysis }
   const cur = data.market.currency;
   return (
     <div className="mt-6">
-      <h3 className="text-[14px] font-semibold">Sensibilidade: WACC × crescimento perpétuo</h3>
-      <p className="mt-1 text-[12px] text-muted-foreground">
+      <h3 className="text-sm font-semibold">Sensibilidade: WACC × crescimento perpétuo</h3>
+      <p className="mt-1 text-xs text-muted-foreground">
         Valor por ação do cenário base. A verde, acima do preço atual; a vermelho, abaixo.
       </p>
       <div className="-mx-4 mt-2 overflow-x-auto px-4 md:mx-0 md:px-0">
-        <table className="w-full min-w-max border-collapse text-[12.5px]">
+        <table className="w-full min-w-max border-collapse text-xs">
           <thead>
             <tr>
               <th
                 scope="col"
-                className="px-2 py-1.5 text-left text-[11px] font-medium text-muted-foreground"
+                className="px-2 py-1.5 text-left text-xs font-medium text-muted-foreground"
               >
                 WACC \ g
               </th>
@@ -289,7 +289,7 @@ function SensitivityTable({ data, a }: { data: CompanyData; a: CompanyAnalysis }
                 <th
                   key={x}
                   scope="col"
-                  className="num px-2 py-1.5 text-right text-[11px] font-medium text-muted-foreground"
+                  className="num px-2 py-1.5 text-right text-xs font-medium text-muted-foreground"
                 >
                   {pct(x)}
                 </th>
@@ -331,10 +331,8 @@ function MonteCarloBlock({ data, a }: { data: CompanyData; a: CompanyAnalysis })
   const bars = mc.bins.map((b) => ({ x: (b.from + b.to) / 2, Simulações: b.count }));
   return (
     <div className="mt-6">
-      <h3 className="text-[14px] font-semibold">
-        Monte Carlo: {formatNumber(mc.runs, 0)} simulações
-      </h3>
-      <p className="mt-1 text-[12px] text-muted-foreground">
+      <h3 className="text-sm font-semibold">Monte Carlo: {formatNumber(mc.runs, 0)} simulações</h3>
+      <p className="mt-1 text-xs text-muted-foreground">
         O crescimento, a margem, o WACC e o crescimento perpétuo variam à volta do cenário base.
         Mostra a incerteza do valor, não uma previsão.
       </p>
@@ -377,11 +375,16 @@ function MonteCarloBlock({ data, a }: { data: CompanyData; a: CompanyAnalysis })
             label={{
               value: "Preço",
               position: "top",
-              fontSize: 11,
+              fontSize: 12,
               fill: "var(--color-foreground)",
             }}
           />
-          <Bar dataKey="Simulações" fill="var(--color-chart-1)" radius={[3, 3, 0, 0]} />
+          <Bar
+            dataKey="Simulações"
+            fill="var(--color-chart-1)"
+            radius={[3, 3, 0, 0]}
+            isAnimationActive={false}
+          />
         </BarChart>
       </ChartFrame>
     </div>
@@ -391,8 +394,8 @@ function MonteCarloBlock({ data, a }: { data: CompanyData; a: CompanyAnalysis })
 function MiniStat({ label, value }: { label: string; value: string }) {
   return (
     <div className="rounded-lg border border-border px-3 py-2">
-      <p className="text-[11px] text-muted-foreground">{label}</p>
-      <p className="num mt-0.5 text-[14px] font-semibold">{value}</p>
+      <p className="text-xs text-muted-foreground">{label}</p>
+      <p className="num mt-0.5 text-sm font-semibold">{value}</p>
     </div>
   );
 }
@@ -416,7 +419,7 @@ function MultiplesCard({ data, a }: { data: CompanyData; a: CompanyAnalysis }) {
           r.reference != null ? (
             <span key="ref">
               {mult(r.reference)}{" "}
-              <span className="text-[11px] text-muted-foreground">
+              <span className="text-xs text-muted-foreground">
                 {r.source === "pares" ? `${r.peerCount} pares` : "indústria"}
               </span>
             </span>
@@ -427,14 +430,14 @@ function MultiplesCard({ data, a }: { data: CompanyData; a: CompanyAnalysis }) {
           r.impliedPrice != null ? (
             money(r.impliedPrice, cur)
           ) : (
-            <span className="inline-block max-w-56 whitespace-normal text-left text-[11px] text-muted-foreground">
+            <span className="inline-block max-w-56 whitespace-normal text-left text-xs text-muted-foreground">
               {r.note}
             </span>
           ),
           r.counts ? (
             <Badge tone="gain">Conta</Badge>
           ) : (
-            <span className="text-[11px] text-muted-foreground">Referência</span>
+            <span className="text-xs text-muted-foreground">Referência</span>
           ),
         ])}
       />
@@ -507,7 +510,7 @@ function DdmCard({ data, a }: { data: CompanyData; a: CompanyAnalysis }) {
               money(s.value, cur),
             ])}
           />
-          <p className="mt-2 text-[12.5px]">
+          <p className="mt-2 text-xs">
             Valor do DDM (25 % / 50 % / 25 %):{" "}
             <strong className="num">{money(d.value, cur)}</strong>
             {!d.applicable && d.reason && (
@@ -537,7 +540,7 @@ function DdmCard({ data, a }: { data: CompanyData; a: CompanyAnalysis }) {
         />
       )}
       {pv && (
-        <p className="mt-2 text-[12px] text-muted-foreground">
+        <p className="mt-2 text-xs text-muted-foreground">
           {pv.share > 0.6
             ? "Mais de 60 % do preço depende de crescimento: se o crescimento desiludir, a queda pode ser grande."
             : pv.share < 0
@@ -602,7 +605,7 @@ function EvaCard({ data, a }: { data: CompanyData; a: CompanyAnalysis }) {
       />
       {v && (
         <>
-          <h3 className="mt-6 text-[14px] font-semibold">Avaliação pelo EVA</h3>
+          <h3 className="mt-6 text-sm font-semibold">Avaliação pelo EVA</h3>
           <StepList
             className="mt-2"
             rows={[
@@ -625,9 +628,7 @@ function EvaCard({ data, a }: { data: CompanyData; a: CompanyAnalysis }) {
         </>
       )}
       {model && !model.included && model.reason && (
-        <p className="mt-2 text-[12px] text-muted-foreground">
-          Fora do valor justo: {model.reason}
-        </p>
+        <p className="mt-2 text-xs text-muted-foreground">Fora do valor justo: {model.reason}</p>
       )}
     </Card>
   );

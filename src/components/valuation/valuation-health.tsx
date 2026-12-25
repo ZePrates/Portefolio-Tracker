@@ -98,8 +98,8 @@ function AltmanCard({ data, a }: { data: CompanyData; a: CompanyAnalysis }) {
       action={<Badge tone={z.tone}>{z.label}</Badge>}
     >
       <div className="flex flex-wrap items-baseline gap-x-6 gap-y-1">
-        <p className="num text-3xl font-bold">{formatNumber(alt.score, 2)}</p>
-        <p className="text-[12.5px] text-muted-foreground">
+        <p className="num text-2xl font-bold">{formatNumber(alt.score, 2)}</p>
+        <p className="text-xs text-muted-foreground">
           Modelo {original ? "original (indústria)" : "Z'' (serviços e mercados emergentes)"} ·
           original {num(alt.original)} · Z'' {num(alt.z2)}
         </p>
@@ -115,7 +115,7 @@ function AltmanCard({ data, a }: { data: CompanyData; a: CompanyAnalysis }) {
           isNum(v) ? formatNumber(Number(String(w).replace(",", ".")) * (v as number), 3) : "—",
         ])}
       />
-      <p className="mt-3 text-[12px] text-muted-foreground">
+      <p className="mt-3 text-xs text-muted-foreground">
         {original
           ? "Original: acima de 2,99 zona segura; entre 1,81 e 2,99 zona cinzenta; abaixo de 1,81 risco elevado."
           : "Z'': acima de 2,6 zona segura; entre 1,1 e 2,6 zona cinzenta; abaixo de 1,1 risco elevado."}{" "}
@@ -144,26 +144,26 @@ function PiotroskiCard({ a }: { a: CompanyAnalysis }) {
     >
       {groups.map((g) => (
         <div key={g} className="mt-2">
-          <h3 className="text-[12.5px] font-semibold text-muted-foreground">{g}</h3>
+          <h3 className="text-xs font-semibold text-muted-foreground">{g}</h3>
           <ul className="mt-1 divide-y divide-border rounded-lg border border-border">
             {last.criteria
               .filter((c) => c.group === g)
               .map((c) => (
                 <li
                   key={c.id}
-                  className="flex items-center justify-between gap-3 px-3 py-2 text-[13px]"
+                  className="flex items-center justify-between gap-3 px-3 py-2 text-sm"
                 >
                   <span className="flex items-center gap-2">
                     <PassMark pass={c.pass} />
                     {c.label}
                   </span>
-                  <span className="num shrink-0 text-[12px] text-muted-foreground">{c.detail}</span>
+                  <span className="num shrink-0 text-xs text-muted-foreground">{c.detail}</span>
                 </li>
               ))}
           </ul>
         </div>
       ))}
-      <p className="mt-3 text-[12px] text-muted-foreground">
+      <p className="mt-3 text-xs text-muted-foreground">
         Evolução:{" "}
         {hist.map((p) => `${p.period.slice(0, 4)}: ${p.score}/${p.available}`).join(" · ")}
         {last.available < 9 && " · os critérios sem dados não contam para o máximo."}
@@ -215,7 +215,7 @@ function BeneishCard({ a }: { a: CompanyAnalysis }) {
       </div>
       {b ? (
         <>
-          <p className="mt-4 text-[13px]">
+          <p className="mt-4 text-sm">
             M-Score <strong className="num">{formatNumber(b.score, 2)}</strong>{" "}
             <span className="text-muted-foreground">
               (acima de −1,78 há padrões compatíveis com manipulação de resultados)
@@ -227,14 +227,14 @@ function BeneishCard({ a }: { a: CompanyAnalysis }) {
             rows={Object.entries(b.indices).map(([k, v]) => [BENEISH_LABELS[k] ?? k, num(v, 3)])}
           />
           {isNum(b.indices.sgi) && b.indices.sgi > 1.3 && (
-            <p className="mt-2 text-[12px] text-muted-foreground">
+            <p className="mt-2 text-xs text-muted-foreground">
               As vendas cresceram {signedPct(b.indices.sgi - 1, 0)}: o M-Score penaliza o
               crescimento rápido, por isso em empresas de crescimento é comum dar sinal sem haver
               problema.
             </p>
           )}
           {b.missing.length > 0 && (
-            <p className="mt-1 text-[12px] text-muted-foreground">
+            <p className="mt-1 text-xs text-muted-foreground">
               Sem dados (assumidos neutros): {b.missing.join(", ")}.
             </p>
           )}
@@ -254,7 +254,7 @@ function QualityCard({ a, data }: { a: CompanyAnalysis; data: CompanyData }) {
       title="Rácios financeiros"
       description={`Último ano fiscal e tendência de ${q.years} anos.`}
     >
-      <h3 className="text-[12.5px] font-semibold text-muted-foreground">Rentabilidade</h3>
+      <h3 className="text-xs font-semibold text-muted-foreground">Rentabilidade</h3>
       <div className="mt-1 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
         <Stat label="Margem bruta" value={pct(q.grossMargin)} />
         <Stat label="Margem EBITDA" value={pct(q.ebitdaMargin)} />
@@ -263,9 +263,7 @@ function QualityCard({ a, data }: { a: CompanyAnalysis; data: CompanyData }) {
         <Stat label="Margem FCF" value={pct(q.fcfMargin)} />
         <Stat label="ROE" value={pct(q.roe)} />
       </div>
-      <h3 className="mt-4 text-[12.5px] font-semibold text-muted-foreground">
-        Liquidez e solvência
-      </h3>
+      <h3 className="mt-4 text-xs font-semibold text-muted-foreground">Liquidez e solvência</h3>
       <div className="mt-1 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
         <Stat
           label="Liquidez geral"
@@ -286,9 +284,7 @@ function QualityCard({ a, data }: { a: CompanyAnalysis; data: CompanyData }) {
           hint="Capital próprio ÷ ativo."
         />
       </div>
-      <h3 className="mt-4 text-[12.5px] font-semibold text-muted-foreground">
-        Crescimento e ciclo
-      </h3>
+      <h3 className="mt-4 text-xs font-semibold text-muted-foreground">Crescimento e ciclo</h3>
       <div className="mt-1 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
         <Stat label="Receita (por ano)" value={signedPct(q.revenueCagr)} />
         <Stat label="Lucro por ação (por ano)" value={signedPct(q.epsCagr)} />
@@ -391,7 +387,7 @@ function BalanceCard({ a, data }: { a: CompanyAnalysis; data: CompanyData }) {
           },
         ]}
       />
-      <p className="mt-3 text-[13px]">{BALANCE_EXPLANATIONS[b.state]}</p>
+      <p className="mt-3 text-sm">{BALANCE_EXPLANATIONS[b.state]}</p>
     </Card>
   );
 }

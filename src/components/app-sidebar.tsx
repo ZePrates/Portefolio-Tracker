@@ -98,7 +98,7 @@ function useSignOut() {
 }
 
 const NAV_ITEM =
-  "nav-link relative flex min-h-9 items-center gap-3 rounded-lg px-3 py-1.5 text-[13.5px] font-medium text-muted-foreground transition-colors duration-150 ease-out hover:bg-sidebar-accent hover:text-foreground";
+  "nav-link relative flex min-h-9 items-center gap-3 rounded-lg px-3 py-1.5 text-sm font-medium text-muted-foreground transition-colors duration-150 ease-out hover:bg-sidebar-accent hover:text-foreground";
 
 function NavLinks({ items, onNavigate }: { items: NavItem[]; onNavigate?: () => void }) {
   return (
@@ -176,7 +176,7 @@ function Brand() {
       </div>
       <div>
         <p className="text-sm font-semibold leading-tight">Portefólio</p>
-        <p className="text-micro font-medium uppercase tracking-[0.2em] text-muted-foreground">
+        <p className="text-xs font-medium uppercase tracking-[0.2em] text-muted-foreground">
           Tracker
         </p>
       </div>
@@ -240,7 +240,7 @@ function SidebarFooter() {
           <DropdownMenuItem onSelect={openHelp}>
             <Keyboard aria-hidden className="mr-2 h-4 w-4" />
             Atalhos de teclado
-            <kbd className="ml-auto rounded border border-border px-1.5 text-micro">?</kbd>
+            <kbd className="ml-auto rounded border border-border px-1.5 text-xs">?</kbd>
           </DropdownMenuItem>
           <DropdownMenuItem onSelect={() => void signOut()}>
             <LogOut aria-hidden className="mr-2 h-4 w-4" />
@@ -279,7 +279,7 @@ function DesktopSidebar() {
         >
           <Search aria-hidden className="h-4 w-4" />
           Pesquisar…
-          <kbd className="ml-auto rounded border border-border px-1.5 text-micro">Ctrl K</kbd>
+          <kbd className="ml-auto rounded border border-border px-1.5 text-xs">Ctrl K</kbd>
         </button>
       </div>
 
@@ -378,7 +378,7 @@ function MobileBottomNav() {
 
   const tab = (active: boolean) =>
     cn(
-      "flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 px-1 text-micro font-medium transition-colors",
+      "flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 px-1 text-xs font-medium transition-colors",
       active ? "text-primary" : "text-muted-foreground hover:text-foreground",
     );
 
@@ -505,9 +505,7 @@ function MobileBottomNav() {
               </button>
             </li>
           </ul>
-          <p className="text-micro uppercase tracking-[0.2em] text-muted-foreground">
-            Valores em EUR
-          </p>
+          <p className="text-xs uppercase tracking-[0.2em] text-muted-foreground">Valores em EUR</p>
         </div>
       </Modal>
       <Modal

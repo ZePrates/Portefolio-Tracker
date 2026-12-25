@@ -260,7 +260,7 @@ function FireSection() {
           <div className="space-y-5">
             <div>
               <div className="flex items-baseline justify-between gap-3">
-                <p className="num text-3xl font-bold">{formatPct(progress.progressPct, 1)}</p>
+                <p className="num text-2xl font-bold">{formatPct(progress.progressPct, 1)}</p>
                 <p className="text-xs text-muted-foreground">do número FIRE</p>
               </div>
               <div

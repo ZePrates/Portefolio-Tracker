@@ -2,7 +2,14 @@ import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useState } from "react";
 import { CalendarDays } from "lucide-react";
-import { Badge, Card, ErrorState, KpiGridSkeleton, MetricCard } from "@/components/ui-bits";
+import {
+  Badge,
+  Card,
+  ErrorState,
+  KpiGridSkeleton,
+  MetricCard,
+  Segmented,
+} from "@/components/ui-bits";
 import { DataTable, type Column } from "@/components/data-table";
 import { DividendCalendarView } from "@/components/dividend-calendar-view";
 import { usePrivateMode } from "@/components/private-mode";
@@ -101,24 +108,13 @@ export function DividendCalendarPanel() {
         <p className="max-w-xl text-sm text-muted-foreground">
           Estimada a partir do histórico de cada ativo e da retenção na fonte do país.
         </p>
-        <div role="group" aria-label="Horizonte" className="flex gap-1.5">
-          {HORIZONS.map((h) => (
-            <button
-              key={h}
-              type="button"
-              aria-pressed={months === h}
-              onClick={() => setMonths(h)}
-              className={cn(
-                "min-h-9 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors",
-                months === h
-                  ? "border-primary bg-primary text-primary-foreground"
-                  : "border-border text-muted-foreground hover:bg-accent hover:text-foreground",
-              )}
-            >
-              {h} meses
-            </button>
-          ))}
-        </div>
+        <Segmented
+          label="Horizonte"
+          value={months}
+          options={HORIZONS.map((h) => ({ value: h, label: `${h} meses` }))}
+          onChange={setMonths}
+          className="bg-card"
+        />
       </div>
 
       {isError ? (

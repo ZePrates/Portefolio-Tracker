@@ -1,7 +1,14 @@
 import { useState } from "react";
 import { CartesianGrid, Line, LineChart, ReferenceLine, Tooltip, XAxis, YAxis } from "recharts";
 import { Badge, Card } from "@/components/ui-bits";
-import { AXIS_LINE, AXIS_TICK, ChartFrame, ChartTooltip, GRID_PROPS } from "@/components/chart-kit";
+import {
+  AXIS_LINE,
+  AXIS_TICK,
+  ChartFrame,
+  ChartLegend,
+  ChartTooltip,
+  GRID_PROPS,
+} from "@/components/chart-kit";
 import { dateXAxis, formatChartTooltipDate } from "@/lib/chart-dates";
 import { formatDatePt, formatMoney, formatNumber } from "@/lib/format";
 import type { CompanyAnalysis } from "@/lib/valuation/analyze";
@@ -39,7 +46,7 @@ export function ValuationSummary({
             m.included ? (
               <Badge tone="gain">Conta</Badge>
             ) : (
-              <span className="inline-block max-w-72 whitespace-normal text-left text-[12px] text-muted-foreground">
+              <span className="inline-block max-w-72 whitespace-normal text-left text-xs text-muted-foreground">
                 {m.reason}
               </span>
             ),
@@ -172,6 +179,32 @@ function PriceChart({ data, analysis: a }: { data: CompanyData; analysis: Compan
       title="Preço nos últimos 12 meses"
       description="Com o valor justo dos modelos e o alvo médio dos analistas como referência."
     >
+      <ChartLegend
+        className="mb-3"
+        items={[
+          { label: "Preço", color: "var(--color-chart-2)" },
+          ...(isNum(fv)
+            ? [
+                {
+                  label: "Valor justo",
+                  color: "var(--color-primary)",
+                  dashed: true,
+                  value: <span className="num text-foreground">{formatMoney(fv, cur)}</span>,
+                },
+              ]
+            : []),
+          ...(isNum(target)
+            ? [
+                {
+                  label: "Alvo dos analistas",
+                  color: "var(--color-info)",
+                  dashed: true,
+                  value: <span className="num text-foreground">{formatMoney(target, cur)}</span>,
+                },
+              ]
+            : []),
+        ]}
+      />
       <ChartFrame
         label="Preço da ação nos últimos 12 meses, com o valor justo e o alvo dos analistas"
         height={240}
@@ -203,30 +236,10 @@ function PriceChart({ data, analysis: a }: { data: CompanyData; analysis: Compan
             }
           />
           {isNum(fv) && (
-            <ReferenceLine
-              y={fv}
-              stroke="var(--color-primary)"
-              strokeDasharray="6 4"
-              label={{
-                value: "Valor justo",
-                position: "insideTopLeft",
-                fontSize: 11,
-                fill: "var(--color-primary)",
-              }}
-            />
+            <ReferenceLine y={fv} stroke="var(--color-primary)" strokeDasharray="6 4" />
           )}
           {isNum(target) && (
-            <ReferenceLine
-              y={target}
-              stroke="var(--color-info)"
-              strokeDasharray="2 4"
-              label={{
-                value: "Analistas",
-                position: "insideBottomLeft",
-                fontSize: 11,
-                fill: "var(--color-info)",
-              }}
-            />
+            <ReferenceLine y={target} stroke="var(--color-info)" strokeDasharray="2 4" />
           )}
           <Line
             type="monotone"
@@ -234,6 +247,7 @@ function PriceChart({ data, analysis: a }: { data: CompanyData; analysis: Compan
             stroke="var(--color-chart-2)"
             strokeWidth={2}
             dot={false}
+            isAnimationActive={false}
           />
         </LineChart>
       </ChartFrame>
@@ -270,7 +284,7 @@ function AnalystsCard({ data }: { data: CompanyData }) {
         <Stat label="Mínimo" value={money(an.targetLow, cur)} />
         <Stat label="Máximo" value={money(an.targetHigh, cur)} />
       </div>
-      <p className="mt-3 text-[13px]">
+      <p className="mt-3 text-sm">
         {an.count ?? 0} analistas · recomendação média{" "}
         <strong>
           {an.recommendationKey ? (REC_LABELS[an.recommendationKey] ?? an.recommendationKey) : "—"}
@@ -287,7 +301,7 @@ function AnalystsCard({ data }: { data: CompanyData }) {
               ) : null,
             )}
           </div>
-          <p className="mt-2 text-[12px] text-muted-foreground">
+          <p className="mt-2 text-xs text-muted-foreground">
             {seg
               .filter((s) => s.n > 0)
               .map((s) => `${s.label}: ${s.n}`)
@@ -295,7 +309,7 @@ function AnalystsCard({ data }: { data: CompanyData }) {
           </p>
         </>
       )}
-      <p className="mt-3 text-[12px] text-muted-foreground">
+      <p className="mt-3 text-xs text-muted-foreground">
         Crescimento esperado da receita: {signedPct(an.revenueGrowthCurrentYear)} este ano,{" "}
         {signedPct(an.revenueGrowthNextYear)} no próximo. Lucro por ação:{" "}
         {signedPct(an.epsGrowthNextYear)} no próximo ano.
@@ -344,7 +358,7 @@ function ProfileCard({ data }: { data: CompanyData }) {
   return (
     <Card title="A empresa">
       {text && (
-        <p className="text-[13px] leading-relaxed text-muted-foreground" lang="en">
+        <p className="text-sm leading-relaxed text-muted-foreground" lang="en">
           {short}{" "}
           {text.length > 420 && (
             <button
@@ -357,7 +371,7 @@ function ProfileCard({ data }: { data: CompanyData }) {
           )}
         </p>
       )}
-      <p className="mt-3 text-[12.5px] text-muted-foreground">
+      <p className="mt-3 text-xs text-muted-foreground">
         {isNum(p.employees) && `${formatNumber(p.employees, 0)} trabalhadores · `}
         Capitalização {big(data.market.marketCap, data.market.currency)}
         {p.website && (

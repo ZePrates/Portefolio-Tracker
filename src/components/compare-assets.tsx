@@ -3,7 +3,17 @@ import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { X } from "lucide-react";
 import { CartesianGrid, Line, LineChart, ReferenceLine, Tooltip, XAxis, YAxis } from "recharts";
-import { AXIS_LINE, AXIS_TICK, ChartFrame, ChartTooltip, GRID_PROPS } from "@/components/chart-kit";
+import {
+  AXIS_LINE,
+  AXIS_TICK,
+  ChartFrame,
+  ChartLegend,
+  ChartTooltip,
+  GRID_PROPS,
+  INVESTED_COLOR,
+  INVESTED_DASH,
+} from "@/components/chart-kit";
+import { Segmented } from "@/components/ui-bits";
 import { ChangePct } from "@/components/sparkline";
 import { dateXAxis, formatChartTooltipDate } from "@/lib/chart-dates";
 import { getComparisonSeries, SP500_ID } from "@/lib/compare.functions";
@@ -12,9 +22,8 @@ import { todayLisbon } from "@/lib/dates";
 import { formatNumber } from "@/lib/format";
 import { rangeStart, type PriceRange } from "@/lib/price-chart";
 import { assetCurrentValue, isOpenPosition, type Asset } from "@/lib/portfolio-types";
-import { cn } from "@/lib/utils";
 
-const RANGES: PriceRange[] = ["1M", "6M", "1A", "5A"];
+const RANGES = (["1M", "6M", "1A", "5A"] as PriceRange[]).map((r) => ({ value: r, label: r }));
 const COLORS = [
   "var(--color-chart-1)",
   "var(--color-chart-2)",
@@ -22,13 +31,7 @@ const COLORS = [
   "var(--color-chart-4)",
   "var(--color-chart-5)",
 ];
-const SP500_COLOR = "var(--color-muted-foreground)";
-
-const chip = (active: boolean) =>
-  cn(
-    "rounded-md px-2 py-1 text-xs font-medium transition-colors",
-    active ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted",
-  );
+const SP500_COLOR = INVESTED_COLOR;
 
 /**
  * Comparação de até 5 ativos (e do S&P 500) em base 100: todos começam em
@@ -118,19 +121,12 @@ export function CompareAssets({ assets }: { assets: Asset[] }) {
           />
           S&amp;P 500
         </label>
-        <div className="flex gap-1" role="group" aria-label="Período da comparação">
-          {RANGES.map((r) => (
-            <button
-              key={r}
-              type="button"
-              aria-pressed={range === r}
-              onClick={() => setRange(r)}
-              className={chip(range === r)}
-            >
-              {r}
-            </button>
-          ))}
-        </div>
+        <Segmented
+          label="Período da comparação"
+          value={range}
+          options={RANGES}
+          onChange={setRange}
+        />
       </div>
 
       <ChartFrame
@@ -180,7 +176,7 @@ export function CompareAssets({ assets }: { assets: Asset[] }) {
               name={nameOf(id)}
               stroke={colorOf(id)}
               strokeWidth={id === SP500_ID ? 1.5 : 2}
-              strokeDasharray={id === SP500_ID ? "5 4" : undefined}
+              strokeDasharray={id === SP500_ID ? INVESTED_DASH : undefined}
               dot={false}
               connectNulls
               isAnimationActive={false}
@@ -190,22 +186,19 @@ export function CompareAssets({ assets }: { assets: Asset[] }) {
       </ChartFrame>
 
       {visible.length > 0 && (
-        <ul className="flex flex-wrap gap-x-5 gap-y-1 text-xs">
-          {visible.map((id) => {
-            const s = summary.find((x) => x.id === id)!;
-            return (
-              <li key={id} className="flex items-center gap-1.5">
-                <span
-                  aria-hidden
-                  className="h-2 w-2 rounded-full"
-                  style={{ background: colorOf(id) }}
-                />
-                <span className="text-muted-foreground">{nameOf(id)}</span>
-                <ChangePct value={s.change} className="font-medium" />
-              </li>
-            );
-          })}
-        </ul>
+        <ChartLegend
+          items={visible.map((id) => ({
+            label: nameOf(id),
+            color: colorOf(id),
+            dashed: id === SP500_ID,
+            value: (
+              <ChangePct
+                value={summary.find((x) => x.id === id)?.change ?? null}
+                className="font-medium"
+              />
+            ),
+          }))}
+        />
       )}
     </div>
   );

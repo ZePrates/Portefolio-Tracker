@@ -207,7 +207,7 @@ export function AssistantPanel() {
                 <Send aria-hidden className="h-4 w-4" />
               </button>
             </div>
-            <p className="mt-1.5 px-1 text-[11px] leading-snug text-muted-foreground">
+            <p className="mt-1.5 px-1 text-xs leading-snug text-muted-foreground">
               Respostas a partir dos teus dados; confirma os valores importantes. Não é
               aconselhamento financeiro nem fiscal.
             </p>

@@ -114,7 +114,7 @@ export function ValuationSearch({
                   role="option"
                   aria-selected={i === active}
                   className={cn(
-                    "flex cursor-pointer items-center justify-between gap-3 rounded-md px-3 py-2 text-[13px]",
+                    "flex cursor-pointer items-center justify-between gap-3 rounded-md px-3 py-2 text-sm",
                     i === active ? "bg-accent" : "hover:bg-accent/60",
                   )}
                   onMouseDown={(e) => e.preventDefault()}
@@ -124,7 +124,7 @@ export function ValuationSearch({
                     <strong>{h.symbol}</strong>{" "}
                     <span className="text-muted-foreground">{h.name}</span>
                   </span>
-                  <span className="shrink-0 text-[11px] text-muted-foreground">{h.exchange}</span>
+                  <span className="shrink-0 text-xs text-muted-foreground">{h.exchange}</span>
                 </li>
               ))}
             </ul>
@@ -133,7 +133,7 @@ export function ValuationSearch({
         <Button type="submit">Analisar</Button>
       </form>
       <div className="flex flex-wrap items-center gap-1.5">
-        <span className="text-[12px] text-muted-foreground">
+        <span className="text-xs text-muted-foreground">
           {candidates.length ? "Da tua carteira e exemplos:" : "Experimenta:"}
         </span>
         {chips.map((c) => (
@@ -142,7 +142,7 @@ export function ValuationSearch({
             type="button"
             onClick={() => pick(c.symbol)}
             className={cn(
-              "rounded-full border px-2.5 py-0.5 text-[12px] transition-colors hover:bg-accent",
+              "rounded-full border px-2.5 py-0.5 text-xs transition-colors hover:bg-accent",
               current === c.symbol ? "border-primary text-primary" : "border-border",
             )}
             title={c.label}

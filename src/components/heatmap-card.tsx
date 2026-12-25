@@ -2,26 +2,28 @@ import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { Tooltip, Treemap } from "recharts";
-import { Card } from "@/components/ui-bits";
+import { Card, Segmented } from "@/components/ui-bits";
 import { ChartFrame } from "@/components/chart-kit";
 import { getPriceTrends } from "@/lib/price-history.functions";
 import { heatmapTiles, type HeatPeriod, type HeatTile } from "@/lib/price-history";
 import { assetCurrentValue, CLASS_LABELS, isOpenPosition, type Asset } from "@/lib/portfolio-types";
 import { formatPct } from "@/lib/format";
 import { privateEUR } from "@/components/private-value";
-import { cn } from "@/lib/utils";
 
-const PERIODS: { key: HeatPeriod; label: string }[] = [
-  { key: "1D", label: "Dia" },
-  { key: "1S", label: "Semana" },
-  { key: "1M", label: "Mês" },
+const PERIODS: { value: HeatPeriod; label: string }[] = [
+  { value: "1D", label: "Dia" },
+  { value: "1S", label: "Semana" },
+  { value: "1M", label: "Mês" },
 ];
 
-/** Cor do retângulo: verde/vermelho mais intensos quanto maior a variação. */
+/**
+ * Cor do retângulo: verde/vermelho mais intensos quanto maior a variação. Os
+ * tokens `heat-*` são fundos, não o verde/vermelho do texto, para se ler sempre.
+ */
 function tileFill(t: HeatTile): string {
   if (t.change == null) return "var(--color-muted)";
-  const pct = Math.round(25 + Math.abs(t.intensity) * 65);
-  const base = t.intensity >= 0 ? "var(--color-success)" : "var(--color-destructive)";
+  const pct = Math.round(30 + Math.abs(t.intensity) * 70);
+  const base = t.intensity >= 0 ? "var(--color-heat-up)" : "var(--color-heat-down)";
   return `color-mix(in oklab, ${base} ${pct}%, var(--color-card))`;
 }
 
@@ -39,8 +41,9 @@ function Tile(props: TileProps) {
   const { x = 0, y = 0, width = 0, height = 0, depth } = props;
   if (depth !== 1 || !props.id) return null;
   const tile = props as HeatTile;
-  const showLabel = width > 44 && height > 26;
-  const showChange = width > 44 && height > 42;
+  const showLabel = width > 40 && height > 22;
+  const showChange = width > 48 && height > 42;
+  const maxChars = Math.floor((width - 8) / 7.5);
   return (
     <g>
       <rect
@@ -58,21 +61,21 @@ function Tile(props: TileProps) {
           x={x + width / 2}
           y={y + height / 2 + (showChange ? -4 : 4)}
           textAnchor="middle"
-          fontSize={Math.min(14, Math.max(10, width / 7))}
+          fontSize={Math.min(16, Math.max(12, width / 8))}
           fontWeight={600}
           fill="var(--color-foreground)"
         >
-          {tile.label.length > width / 8
-            ? `${tile.label.slice(0, Math.floor(width / 8))}…`
+          {tile.label.length > maxChars
+            ? `${tile.label.slice(0, Math.max(1, maxChars - 1))}…`
             : tile.label}
         </text>
       )}
       {showChange && (
         <text
           x={x + width / 2}
-          y={y + height / 2 + 12}
+          y={y + height / 2 + 13}
           textAnchor="middle"
-          fontSize={11}
+          fontSize={12}
           fill="var(--color-foreground)"
         >
           {signed(tile.change)}
@@ -144,24 +147,12 @@ export function HeatmapCard({ assets, hidden }: { assets: Asset[]; hidden: boole
       title="Mapa de calor"
       description="Área = peso na carteira; cor = variação do preço (na moeda da cotação)."
       action={
-        <div className="flex gap-1" role="group" aria-label="Período do mapa de calor">
-          {PERIODS.map((p) => (
-            <button
-              key={p.key}
-              type="button"
-              onClick={() => setPeriod(p.key)}
-              aria-pressed={period === p.key}
-              className={cn(
-                "rounded-md px-2 py-1 text-xs font-medium transition-colors",
-                period === p.key
-                  ? "bg-primary text-primary-foreground"
-                  : "text-muted-foreground hover:bg-muted",
-              )}
-            >
-              {p.label}
-            </button>
-          ))}
-        </div>
+        <Segmented
+          label="Período do mapa de calor"
+          value={period}
+          options={PERIODS}
+          onChange={setPeriod}
+        />
       }
     >
       <ChartFrame

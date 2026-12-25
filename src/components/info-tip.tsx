@@ -45,7 +45,7 @@ export function InfoTip({
       </PopoverTrigger>
       <PopoverContent
         side="top"
-        className="w-72 p-3 text-[12.5px] leading-relaxed"
+        className="w-72 p-3 text-xs leading-relaxed"
         onPointerEnter={(e) => e.pointerType === "mouse" && show()}
         onPointerLeave={(e) => e.pointerType === "mouse" && hideSoon()}
         onOpenAutoFocus={(e) => e.preventDefault()}

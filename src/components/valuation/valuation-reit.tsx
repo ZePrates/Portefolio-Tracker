@@ -40,7 +40,7 @@ export function ValuationReit({
             formatNumber(p.max, 1),
           ])}
         />
-        <p className="mt-2 text-[12px] text-muted-foreground">
+        <p className="mt-2 text-xs text-muted-foreground">
           A ocupação dos imóveis não vem nas contas públicas: confirma-a no relatório trimestral do
           REIT.
         </p>
@@ -108,7 +108,7 @@ export function ValuationReit({
           head={["Ano", "FFO por ação"]}
           rows={r.ffoHistory.map((h) => [h.period.slice(0, 4), money(h.ffoPerShare, cur)])}
         />
-        <p className="mt-2 text-[12px] text-muted-foreground">
+        <p className="mt-2 text-xs text-muted-foreground">
           Crescimento anual do FFO por ação: {signedPct(r.ffoGrowth)}.
         </p>
       </Card>
@@ -148,7 +148,7 @@ export function ValuationReit({
             },
           ]}
         />
-        <p className="mt-2 text-[12px] text-muted-foreground">
+        <p className="mt-2 text-xs text-muted-foreground">
           Cap rate implícita acima da de mercado = os imóveis estão baratos na bolsa (desconto face
           ao NAV).
         </p>

@@ -198,14 +198,14 @@ export function RiskProfilePanel() {
         {a != null && profile ? (
           <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
             <div>
-              <p className="text-[12.5px] font-medium text-muted-foreground">
+              <p className="text-xs font-medium text-muted-foreground">
                 Aversão ao risco{" "}
                 <InfoTip label="O que é o coeficiente A?">
                   O coeficiente de aversão ao risco (A) mede quanto retorno exiges para aceitar
                   oscilações. Vai de 1 (toleras muito risco) a 10 (quase nenhum).
                 </InfoTip>
               </p>
-              <p className="num mt-1 text-3xl font-bold">A = {a}</p>
+              <p className="num mt-1 text-2xl font-bold">A = {a}</p>
             </div>
             <div className="min-w-0 flex-1">
               <Badge tone="primary">{profile.label}</Badge>
@@ -266,7 +266,7 @@ export function RiskProfilePanel() {
                       <label
                         key={label}
                         className={cn(
-                          "flex min-h-11 cursor-pointer items-center gap-2.5 rounded-lg border px-3 py-2 text-[13px] transition-colors",
+                          "flex min-h-11 cursor-pointer items-center gap-2.5 rounded-lg border px-3 py-2 text-sm transition-colors",
                           checked
                             ? "border-primary bg-primary/10 text-foreground"
                             : "border-border text-muted-foreground hover:bg-accent hover:text-foreground",

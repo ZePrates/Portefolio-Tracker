@@ -128,7 +128,7 @@ export function PortfolioRadar({
           return [
             <span key="n" className="block max-w-56">
               <span className="block truncate font-medium">{c.name}</span>
-              <span className="text-[11px] text-muted-foreground">
+              <span className="text-xs text-muted-foreground">
                 {c.symbol} · {CLASS_LABELS[c.class]}
               </span>
             </span>,
@@ -169,7 +169,7 @@ export function PortfolioRadar({
             ) : r?.status === "error" ? (
               <span
                 key="e"
-                className="inline-block max-w-56 whitespace-normal text-left text-[11px] text-destructive"
+                className="inline-block max-w-56 whitespace-normal text-left text-xs text-destructive"
               >
                 {r.message}
               </span>
@@ -189,7 +189,7 @@ export function PortfolioRadar({
         })}
       />
       {started && done === Object.keys(rows).length && (
-        <p className="mt-3 text-[12px] text-muted-foreground">
+        <p className="mt-3 text-xs text-muted-foreground">
           {
             Object.values(rows).filter(
               (r) => r.status === "ok" && r.analysis.composite.verdict === "subavaliada",

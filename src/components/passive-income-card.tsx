@@ -1,6 +1,6 @@
 import { dateXAxis, formatChartTooltipDate } from "@/lib/chart-dates";
 import { Link } from "@tanstack/react-router";
-import { Bar, BarChart, Cell, Tooltip, XAxis } from "recharts";
+import { Bar, BarChart, Cell, LabelList, Tooltip, XAxis } from "recharts";
 import { useMemo } from "react";
 import type { ProjectedDividend } from "@/lib/dividend-calendar";
 import { todayISO } from "@/lib/dashboard";
@@ -43,7 +43,7 @@ function Metric({
 }) {
   return (
     <div className="min-w-0">
-      <dt className="text-[12.5px] text-muted-foreground" title={hint}>
+      <dt className="text-xs text-muted-foreground" title={hint}>
         {label}
         {hint ? <span className="ml-1 cursor-help text-muted-foreground/60">ⓘ</span> : null}
       </dt>
@@ -51,12 +51,45 @@ function Metric({
         className={
           big
             ? "num mt-0.5 break-words text-2xl font-semibold leading-[30px]"
-            : "num mt-0.5 break-words text-[15px] font-medium"
+            : "num mt-0.5 break-words text-base font-medium"
         }
       >
         {children}
       </dd>
     </div>
+  );
+}
+
+/** Valor escrito só sobre a barra do mês atual (as outras leem-se na dica). */
+function LastBarLabel({
+  x = 0,
+  y = 0,
+  width = 0,
+  value = 0,
+  index,
+  lastIndex,
+  hidden,
+}: {
+  x?: number;
+  y?: number;
+  width?: number;
+  value?: number;
+  index?: number;
+  lastIndex: number;
+  hidden: boolean;
+}) {
+  if (index !== lastIndex || !(value > 0)) return null;
+  return (
+    <text
+      x={Number(x) + Number(width)}
+      y={Number(y) - 6}
+      textAnchor="end"
+      fontSize={12}
+      fontWeight={500}
+      fill="var(--color-foreground)"
+    >
+      {privateEUR(value, hidden)}
+    </text>
   );
 }
 
@@ -97,14 +130,14 @@ export function PassiveIncomeCard({
       action={
         <Link
           to="/dividendos"
-          className="inline-flex min-h-11 sm:min-h-6 items-center text-[13px] text-muted-foreground transition-colors hover:text-foreground"
+          className="inline-flex min-h-11 sm:min-h-6 items-center text-sm text-muted-foreground transition-colors hover:text-foreground"
         >
           Dividendos →
         </Link>
       }
     >
-      <div className="grid gap-7 lg:grid-cols-[200px_1fr_280px]">
-        <dl className="hidden space-y-4 md:block">
+      <div className="grid gap-6 lg:gap-7 lg:grid-cols-[200px_1fr_280px]">
+        <dl className="grid grid-cols-2 gap-x-6 gap-y-4 lg:block lg:space-y-4">
           <Metric label="Últimos 12 meses" big>
             {privateEUR(last12, hidden)}
           </Metric>
@@ -123,17 +156,17 @@ export function PassiveIncomeCard({
           <Metric label="Desde o início">{privateEUR(sinceStart, hidden)}</Metric>
         </dl>
 
-        <div className="hidden min-w-0 md:block">
+        <div className="min-w-0">
           <ChartFrame
             label={`Dividendos e juros recebidos por mês, últimos ${MONTHS_SHOWN} meses`}
-            height={150}
+            height={170}
             empty={!hasHistory}
             emptyLabel="Ainda não há dividendos nem juros recebidos."
           >
-            <BarChart data={months} margin={{ top: 4, right: 0, bottom: 0, left: 0 }}>
+            <BarChart data={months} margin={{ top: 20, right: 0, bottom: 0, left: 0 }}>
               <XAxis
                 dataKey="key"
-                tick={{ ...AXIS_TICK, fontSize: 11.5 }}
+                tick={AXIS_TICK}
                 axisLine={AXIS_LINE}
                 tickLine={false}
                 {...dateXAxis(months.map((p) => p.key))}
@@ -153,11 +186,15 @@ export function PassiveIncomeCard({
                 radius={[4, 4, 0, 0]}
                 isAnimationActive={false}
               >
+                <LabelList
+                  dataKey="amount"
+                  content={<LastBarLabel lastIndex={months.length - 1} hidden={hidden} />}
+                />
                 {months.map((m, i) => (
                   <Cell
                     key={m.key}
                     fill="var(--color-chart-2)"
-                    fillOpacity={i === months.length - 1 ? 1 : 0.45}
+                    fillOpacity={i === months.length - 1 ? 1 : 0.5}
                   />
                 ))}
               </Bar>
@@ -166,13 +203,13 @@ export function PassiveIncomeCard({
         </div>
 
         <div className="min-w-0">
-          <h3 className="mb-2 text-[13px] font-medium text-muted-foreground">
+          <h3 className="mb-2 text-sm font-medium text-muted-foreground">
             Próximos rendimentos <span className="font-normal">(estimativa)</span>
           </h3>
           {upcoming === undefined ? (
-            <p className="py-3 text-[13px] text-muted-foreground">A carregar…</p>
+            <p className="py-3 text-sm text-muted-foreground">A carregar…</p>
           ) : next.length === 0 ? (
-            <p className="py-3 text-[13px] text-muted-foreground">Sem pagamentos previstos.</p>
+            <p className="py-3 text-sm text-muted-foreground">Sem pagamentos previstos.</p>
           ) : (
             <ul>
               {next.map((e) => (
@@ -180,13 +217,13 @@ export function PassiveIncomeCard({
                   key={`${e.assetId}-${e.paymentDate}`}
                   className="flex min-h-11 items-center gap-3 border-b border-foreground/5 py-1.5 last:border-b-0"
                 >
-                  <span className="num grid h-10 w-10 shrink-0 place-items-center rounded-md bg-foreground/5 text-[11.5px] font-medium">
+                  <span className="num grid h-10 w-10 shrink-0 place-items-center rounded-md bg-foreground/5 text-xs font-medium">
                     {formatDayMonthPt(e.paymentDate)}
                   </span>
-                  <span className="min-w-0 flex-1 truncate text-[13.5px]" title={e.assetName}>
+                  <span className="min-w-0 flex-1 truncate text-sm" title={e.assetName}>
                     {e.assetName}
                   </span>
-                  <span className="num shrink-0 text-[13.5px] font-medium">
+                  <span className="num shrink-0 text-sm font-medium">
                     {privateEUR(e.net, hidden)}
                   </span>
                 </li>

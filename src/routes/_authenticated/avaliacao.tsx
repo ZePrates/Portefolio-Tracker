@@ -101,10 +101,10 @@ function HowItWorks() {
           title={i.title}
           icon={<i.icon aria-hidden className="h-4 w-4 text-primary" />}
         >
-          <p className="text-[13px] leading-relaxed text-muted-foreground">{i.text}</p>
+          <p className="text-sm leading-relaxed text-muted-foreground">{i.text}</p>
         </Card>
       ))}
-      <p className="text-[12px] text-muted-foreground md:col-span-2 xl:col-span-4">
+      <p className="text-xs text-muted-foreground md:col-span-2 xl:col-span-4">
         Dados públicos do Yahoo Finance, do BCE e do Prof. Aswath Damodaran. Ferramenta de estudo:
         os valores são estimativas e não constituem recomendação de investimento.
       </p>

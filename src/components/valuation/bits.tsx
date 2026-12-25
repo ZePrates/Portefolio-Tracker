@@ -37,7 +37,7 @@ export function ScorePill({
       aria-label={`${label}: ${isNum(score) ? formatNumber(score, 0) : "sem dados"} em ${max}`}
     >
       {isNum(score) ? formatNumber(score, max === 10 ? 1 : 0) : EMPTY}
-      <span className="text-[11px] font-normal text-muted-foreground">/{max}</span>
+      <span className="text-xs font-normal text-muted-foreground">/{max}</span>
     </span>
   );
 }
@@ -61,13 +61,13 @@ export function StepList({ rows, className }: { rows: StepRow[]; className?: str
             r.strong && "bg-secondary/60",
           )}
         >
-          <dt className="min-w-0 text-[13px]">
+          <dt className="min-w-0 text-sm">
             <span className={cn(r.strong && "font-semibold")}>{r.label}</span>
             {r.formula && (
-              <span className="mt-0.5 block text-[11.5px] text-muted-foreground">{r.formula}</span>
+              <span className="mt-0.5 block text-xs text-muted-foreground">{r.formula}</span>
             )}
           </dt>
-          <dd className={cn("num shrink-0 text-right text-[13px]", r.strong && "font-semibold")}>
+          <dd className={cn("num shrink-0 text-right text-sm", r.strong && "font-semibold")}>
             {r.value}
           </dd>
         </div>
@@ -90,13 +90,13 @@ export function Stat({
 }) {
   return (
     <div className="min-w-0 rounded-lg border border-border px-3 py-2.5">
-      <p className="flex items-center gap-1 text-[11.5px] text-muted-foreground">
+      <p className="flex items-center gap-1 text-xs text-muted-foreground">
         <span className="truncate">{label}</span>
         {hint && <InfoTip label={`Sobre ${label}`}>{hint}</InfoTip>}
       </p>
       <p
         className={cn(
-          "num mt-1 text-[15px] font-semibold",
+          "num mt-1 text-base font-semibold",
           tone === "positive" && "text-success",
           tone === "negative" && "text-destructive",
         )}
@@ -109,7 +109,7 @@ export function Stat({
 
 /** Texto explicativo de uma secção. */
 export function Explainer({ children }: { children: ReactNode }) {
-  return <p className="text-[13px] leading-relaxed text-muted-foreground">{children}</p>;
+  return <p className="text-sm leading-relaxed text-muted-foreground">{children}</p>;
 }
 
 export function PassMark({ pass }: { pass: boolean | null }) {
@@ -144,9 +144,9 @@ export function SimpleTable({
 }) {
   return (
     <div className={cn("-mx-4 overflow-x-auto px-4 md:mx-0 md:px-0", className)}>
-      <table className="w-full min-w-max border-collapse text-[13px]">
+      <table className="w-full min-w-max border-collapse text-sm">
         <thead>
-          <tr className="border-b border-border text-left text-[11.5px] text-muted-foreground">
+          <tr className="border-b border-border text-left text-xs text-muted-foreground">
             {head.map((h, i) => (
               <th
                 key={i}

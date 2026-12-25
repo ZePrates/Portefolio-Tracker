@@ -57,6 +57,7 @@ import {
   IconButton,
   Modal,
   Field,
+  Segmented,
   SelectInput,
   TextInput,
   useConfirm,
@@ -520,6 +521,8 @@ function DividendosPage() {
               name="Recebido"
               fill="var(--color-chart-2)"
               radius={[4, 4, 0, 0]}
+              maxBarSize={32}
+              isAnimationActive={false}
             />
           </BarChart>
         </ChartFrame>
@@ -615,32 +618,20 @@ function DividendosPage() {
             <h2 id="hist-dividendos" className="text-base font-semibold">
               Histórico
             </h2>
-            <div role="group" aria-label="Filtrar por estado" className="flex flex-wrap gap-1.5">
-              {(
-                [
-                  ["all", `Todos (${dividends.length})`],
-                  [
-                    "received",
-                    `Recebidos (${dividends.filter((d) => isReceived(d as never)).length})`,
-                  ],
-                  ["pending", `Previstos (${upcoming.length})`],
-                ] as const
-              ).map(([key, label]) => (
-                <button
-                  key={key}
-                  type="button"
-                  aria-pressed={filter === key}
-                  onClick={() => setFilter(key)}
-                  className={
-                    filter === key
-                      ? "min-h-9 rounded-full bg-primary px-3 py-1 text-xs font-medium text-primary-foreground"
-                      : "min-h-9 rounded-full border border-border px-3 py-1 text-xs text-muted-foreground hover:bg-accent hover:text-foreground"
-                  }
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
+            <Segmented
+              label="Filtrar por estado"
+              value={filter}
+              options={[
+                { value: "all", label: `Todos (${dividends.length})` },
+                {
+                  value: "received",
+                  label: `Recebidos (${dividends.filter((d) => isReceived(d as never)).length})`,
+                },
+                { value: "pending", label: `Previstos (${upcoming.length})` },
+              ]}
+              onChange={setFilter}
+              className="bg-card"
+            />
           </div>
           <DataTable
             rows={filteredDividends}

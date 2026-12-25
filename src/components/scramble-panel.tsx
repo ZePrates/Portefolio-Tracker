@@ -478,7 +478,7 @@ export function ScramblePanel() {
                       key={u.date}
                       className="flex min-h-11 items-center gap-3 border-b border-foreground/5 py-2 last:border-b-0"
                     >
-                      <span className="num w-20 shrink-0 text-[13px] font-medium">
+                      <span className="num w-20 shrink-0 text-sm font-medium">
                         {formatDatePt(u.date)}
                       </span>
                       <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
@@ -486,7 +486,7 @@ export function ScramblePanel() {
                         {u.interest > 0 && " · inclui juros de vencimento"}
                       </span>
                       <span className="shrink-0 text-right">
-                        <span className="num block text-[13.5px] font-medium">
+                        <span className="num block text-sm font-medium">
                           {privateEUR(u.principal + u.interest, hidden)}
                         </span>
                         {u.interest > 0 && (
@@ -594,7 +594,7 @@ function Stat({ label, value }: { label: string; value: ReactNode }) {
   return (
     <div className="min-w-0">
       <dt className="text-xs text-muted-foreground">{label}</dt>
-      <dd className="num mt-0.5 text-[15px] font-medium">{value}</dd>
+      <dd className="num mt-0.5 text-base font-medium">{value}</dd>
     </div>
   );
 }

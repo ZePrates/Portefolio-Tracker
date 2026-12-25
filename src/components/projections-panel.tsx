@@ -24,12 +24,26 @@ import {
   SelectInput,
   TextInput,
 } from "@/components/ui-bits";
-import { AXIS_LINE, AXIS_TICK, ChartFrame, ChartTooltip, GRID_PROPS } from "@/components/chart-kit";
+import {
+  AXIS_LINE,
+  AXIS_TICK,
+  ChartFrame,
+  ChartLegend,
+  ChartTooltip,
+  GRID_PROPS,
+  VALUE_COLOR,
+} from "@/components/chart-kit";
 import { cn } from "@/lib/utils";
 import { privateEUR } from "@/components/private-value";
 
 /** Diferença, em pontos percentuais, entre o cenário base e os outros dois. */
 const SPREAD = 3;
+/** Cor de cada cenário no gráfico e na legenda. */
+const SCENARIO_COLOR = {
+  conservative: "var(--color-chart-3)",
+  base: VALUE_COLOR,
+  optimistic: "var(--color-chart-2)",
+} as const;
 
 interface ProjectionForm {
   monthly: string;
@@ -196,16 +210,15 @@ export function ProjectionsPanel() {
       <Card
         title="Crescimento projetado"
         description="Capitalização mensal; o aporte é considerado no fim de cada mês."
-        action={
-          <span className="flex gap-3 text-muted-foreground">
-            {simulations.map((s) => (
-              <span key={s.key}>
-                {s.label} · {formatPct(s.annualReturnPct, 1)}
-              </span>
-            ))}
-          </span>
-        }
       >
+        <ChartLegend
+          className="mb-3"
+          items={simulations.map((x) => ({
+            label: x.label,
+            color: SCENARIO_COLOR[x.key as keyof typeof SCENARIO_COLOR],
+            value: <span className="num text-foreground">{formatPct(x.annualReturnPct, 1)}</span>,
+          }))}
+        />
         <ChartFrame
           label="Crescimento projetado da carteira nos cenários conservador, base e optimista"
           height={320}
@@ -240,7 +253,8 @@ export function ProjectionsPanel() {
             <Line
               type="monotone"
               dataKey="conservador"
-              stroke="var(--color-chart-3)"
+              isAnimationActive={false}
+              stroke={SCENARIO_COLOR.conservative}
               strokeWidth={2}
               dot={false}
               name="Conservador"
@@ -248,7 +262,8 @@ export function ProjectionsPanel() {
             <Line
               type="monotone"
               dataKey="base"
-              stroke="var(--color-chart-1)"
+              isAnimationActive={false}
+              stroke={SCENARIO_COLOR.base}
               strokeWidth={3}
               dot={false}
               name="Base"
@@ -256,7 +271,8 @@ export function ProjectionsPanel() {
             <Line
               type="monotone"
               dataKey="optimista"
-              stroke="var(--color-chart-2)"
+              isAnimationActive={false}
+              stroke={SCENARIO_COLOR.optimistic}
               strokeWidth={2}
               dot={false}
               name="Optimista"

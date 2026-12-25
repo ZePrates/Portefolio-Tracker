@@ -56,8 +56,8 @@ export function PageHeader({
     <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
       <div className="min-w-0">
         <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
-          <h1 className="text-[22px] font-semibold tracking-[-0.01em] md:text-[28px]">{title}</h1>
-          {meta && <span className="text-[13px] text-muted-foreground">{meta}</span>}
+          <h1 className="text-2xl font-semibold tracking-[-0.01em]">{title}</h1>
+          {meta && <span className="text-sm text-muted-foreground">{meta}</span>}
         </div>
         {subtitle && <p className="mt-1 text-sm text-muted-foreground">{subtitle}</p>}
       </div>
@@ -93,16 +93,16 @@ export function Card({
       className={cn("min-w-0 rounded-xl border border-border bg-card p-4 md:p-5", className)}
     >
       {(title || action) && (
-        <header className="mb-4 flex items-start justify-between gap-3">
+        <header className="mb-4 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
           <div className="flex min-w-0 items-center gap-2">
             {icon}
             {title && (
-              <Heading id={titleId} className="truncate text-[15px] font-semibold">
+              <Heading id={titleId} className="text-base font-semibold">
                 {title}
               </Heading>
             )}
           </div>
-          {action && <div className="shrink-0 text-xs">{action}</div>}
+          {action && <div className="min-w-0 max-w-full text-xs">{action}</div>}
         </header>
       )}
       {description && <p className="-mt-2 mb-4 text-xs text-muted-foreground">{description}</p>}
@@ -110,6 +110,12 @@ export function Card({
     </section>
   );
 }
+
+/** Aspeto do seletor segmentado, partilhado com as abas (Radix Tabs) dos cartões. */
+export const SEGMENTED_LIST =
+  "max-w-full gap-0.5 overflow-x-auto rounded-lg bg-background p-[3px] [scrollbar-width:none]";
+export const SEGMENTED_ITEM =
+  "min-h-10 shrink-0 whitespace-nowrap rounded-md px-3 py-1 text-xs font-medium transition-colors duration-150 ease-out focus-visible:-outline-offset-2 lg:min-h-7";
 
 type Tone = "positive" | "negative" | "default";
 
@@ -162,7 +168,7 @@ export function MetricCard({
       className={cn("min-w-0 rounded-xl border border-border bg-card p-4 md:p-5", className)}
       aria-busy={loading || undefined}
     >
-      <p className="text-[12.5px] font-medium text-muted-foreground">{label}</p>
+      <p className="text-xs font-medium text-muted-foreground">{label}</p>
       {loading ? (
         <>
           <Skeleton className="mt-3 h-7 w-3/4" />
@@ -172,7 +178,7 @@ export function MetricCard({
         <>
           <p
             className={cn(
-              "num mt-2 break-words text-xl font-bold md:text-2xl",
+              "num mt-2 break-words text-xl font-semibold md:text-2xl",
               tone === "positive" && "text-success",
               tone === "negative" && "text-destructive",
             )}
@@ -219,7 +225,7 @@ export function Badge({
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-micro font-medium",
+        "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium",
         BADGE_TONE[tone],
         className,
       )}
@@ -249,7 +255,7 @@ export function EmptyState({
       <div className="flex h-14 w-14 items-center justify-center rounded-full bg-secondary">
         {icon ?? <Wallet aria-hidden className="h-6 w-6 text-muted-foreground" />}
       </div>
-      <h3 className="mt-4 text-lg font-semibold">{title}</h3>
+      <h3 className="mt-4 text-xl font-semibold">{title}</h3>
       <p className="mt-1 max-w-sm text-sm text-muted-foreground">{description}</p>
       {action && <div className="mt-5">{action}</div>}
     </div>
@@ -306,6 +312,60 @@ export function KpiGridSkeleton({ count = 4 }: { count?: number }) {
 /* ------------------------------------------------------------------ */
 /* Controlos                                                           */
 /* ------------------------------------------------------------------ */
+
+/**
+ * Seletor segmentado: uma opção ativa de cada vez (período, vista, moeda…).
+ * É o único estilo para isto em toda a app; a opção ativa é neutra, para o
+ * dourado ficar para as ações e para o valor da carteira. Quando as opções não
+ * cabem, desliza na horizontal em vez de alargar a página.
+ */
+export function Segmented<T extends string | number>({
+  label,
+  value,
+  options,
+  onChange,
+  fill,
+  className,
+}: {
+  /** Nome do grupo para leitores de ecrã. */
+  label: string;
+  value: T;
+  options: ReadonlyArray<{ value: T; label: ReactNode }>;
+  onChange: (value: T) => void;
+  /** Ocupa a largura toda em mobile, com botões iguais. */
+  fill?: boolean;
+  className?: string;
+}) {
+  return (
+    <div
+      role="group"
+      aria-label={label}
+      className={cn(
+        SEGMENTED_LIST,
+        fill ? "flex w-full lg:inline-flex lg:w-auto" : "inline-flex",
+        className,
+      )}
+    >
+      {options.map((o) => (
+        <button
+          key={o.value}
+          type="button"
+          aria-pressed={o.value === value}
+          onClick={() => onChange(o.value)}
+          className={cn(
+            SEGMENTED_ITEM,
+            fill && "flex-1 lg:flex-none",
+            o.value === value
+              ? "bg-accent text-foreground"
+              : "text-muted-foreground hover:text-foreground",
+          )}
+        >
+          {o.label}
+        </button>
+      ))}
+    </div>
+  );
+}
 
 type ButtonVariant = "primary" | "outline" | "ghost" | "danger" | "destructive";
 type ButtonSize = "sm" | "md";
@@ -485,7 +545,7 @@ export function Modal({
             className,
           )}
         >
-          <DialogPrimitive.Title className="pr-10 text-lg font-semibold">
+          <DialogPrimitive.Title className="pr-10 text-xl font-semibold">
             {title}
           </DialogPrimitive.Title>
           <DialogPrimitive.Description className="sr-only">
@@ -546,7 +606,7 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
         <AlertDialogPrimitive.Portal>
           <AlertDialogPrimitive.Overlay className="fixed inset-0 z-[60] bg-background/80 backdrop-blur-sm data-[state=open]:animate-in data-[state=open]:fade-in-0" />
           <AlertDialogPrimitive.Content className="fixed left-1/2 top-1/2 z-[60] w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 rounded-xl border border-border bg-popover p-6 text-popover-foreground shadow-xl data-[state=open]:animate-in data-[state=open]:zoom-in-95">
-            <AlertDialogPrimitive.Title className="text-lg font-semibold">
+            <AlertDialogPrimitive.Title className="text-xl font-semibold">
               {o?.title}
             </AlertDialogPrimitive.Title>
             <AlertDialogPrimitive.Description className="mt-2 text-sm text-muted-foreground">

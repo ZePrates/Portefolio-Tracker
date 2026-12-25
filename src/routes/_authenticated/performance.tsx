@@ -7,13 +7,12 @@ import {
   Area,
   AreaChart,
   ComposedChart,
-  LineChart,
   Line,
   XAxis,
   YAxis,
   CartesianGrid,
   Tooltip,
-  Legend,
+  Customized,
 } from "recharts";
 import { listAssets, listDividends, listTransactions } from "@/lib/portfolio.functions";
 import { listPortfolioSnapshots } from "@/lib/snapshots.functions";
@@ -34,6 +33,7 @@ import {
   classStackSeries,
   valuationsFromSnapshots,
   type PerfTransaction,
+  type SnapshotPoint,
 } from "@/lib/performance";
 import {
   assetCurrentValue,
@@ -46,15 +46,27 @@ import {
 import type { DividendRecord } from "@/lib/dividends";
 import { formatEURCompact, formatPct } from "@/lib/format";
 import { usePrivateMode } from "@/components/private-mode";
-import { Button, Card as UiCard, EmptyState, MetricCard, PageHeader } from "@/components/ui-bits";
+import {
+  Card as UiCard,
+  EmptyState,
+  MetricCard,
+  PageHeader,
+  Segmented,
+} from "@/components/ui-bits";
 import { CompareAssets } from "@/components/compare-assets";
 import {
   AXIS_LINE,
   AXIS_TICK,
   CLASS_COLOR,
   ChartFrame,
+  ChartLegend,
   ChartTooltip,
+  GainBand,
   GRID_PROPS,
+  INVESTED_COLOR,
+  INVESTED_DASH,
+  VALUE_COLOR,
+  VALUE_VS_INVESTED_LEGEND,
 } from "@/components/chart-kit";
 import { cn } from "@/lib/utils";
 import { privateEUR } from "@/components/private-value";
@@ -80,7 +92,15 @@ export const Route = createFileRoute("/_authenticated/performance")({
   component: PerformancePage,
 });
 
-const PERIODS: PeriodKey[] = ["today", "month", "ytd", "1y", "all"];
+const PERIOD_OPTIONS = (["today", "month", "ytd", "1y", "all"] as PeriodKey[]).map((p) => ({
+  value: p,
+  label: PERIOD_LABELS[p],
+}));
+
+const STACK_MODES: { value: "value" | "weight"; label: string }[] = [
+  { value: "value", label: "Valor" },
+  { value: "weight", label: "Peso %" },
+];
 
 /** Cartão da página: título, nota e ações, sobre o Card do design system. */
 function Card({
@@ -189,9 +209,9 @@ function PerformancePage() {
   const snapScopes = useMemo(() => {
     const present = new Set(snapshots.map((s) => s.scope));
     return [
-      { key: "total", label: "Carteira toda" },
+      { value: "total", label: "Carteira toda" },
       ...CLASS_ORDER.filter((c) => present.has(`class:${c}`)).map((c) => ({
-        key: `class:${c}`,
+        value: `class:${c}`,
         label: CLASS_LABELS[c],
       })),
     ];
@@ -240,21 +260,13 @@ function PerformancePage() {
         title="Desempenho"
         subtitle="Retorno, contribuição e evolução histórica, calculados a partir dos teus movimentos reais"
         actions={
-          <div className="flex flex-wrap gap-1 rounded-lg border border-border bg-card p-1">
-            {PERIODS.map((p) => (
-              <Button
-                key={p}
-                variant="ghost"
-                onClick={() => setPeriod(p)}
-                className={cn(
-                  "px-3 py-1.5 text-xs",
-                  period === p && "bg-primary text-primary-foreground hover:bg-primary/90",
-                )}
-              >
-                {PERIOD_LABELS[p]}
-              </Button>
-            ))}
-          </div>
+          <Segmented
+            label="Período"
+            value={period}
+            options={PERIOD_OPTIONS}
+            onChange={setPeriod}
+            className="bg-card"
+          />
         }
       />
 
@@ -293,22 +305,22 @@ function PerformancePage() {
             : "Peso de cada classe na carteira ao longo do período (soma 100%)."
         }
         actions={
-          <div className="flex gap-1">
-            <Button
-              variant={stackMode === "value" ? "primary" : "outline"}
-              onClick={() => setStackMode("value")}
-            >
-              Valor
-            </Button>
-            <Button
-              variant={stackMode === "weight" ? "primary" : "outline"}
-              onClick={() => setStackMode("weight")}
-            >
-              Peso %
-            </Button>
-          </div>
+          <Segmented
+            label="Unidade do gráfico"
+            value={stackMode}
+            options={STACK_MODES}
+            onChange={setStackMode}
+          />
         }
       >
+        <ChartLegend
+          className="mb-3"
+          items={classStack.classes.map((c: AssetClass) => ({
+            label: CLASS_LABELS[c],
+            color: CLASS_COLOR[c],
+            mark: "area",
+          }))}
+        />
         <ChartFrame
           label="Valor de mercado de cada classe de ativo ao longo do tempo"
           height={288}
@@ -344,7 +356,6 @@ function PerformancePage() {
                 />
               }
             />
-            <Legend wrapperStyle={{ fontSize: 12 }} />
             {classStack.classes.map((c: AssetClass) => (
               <Area
                 key={c}
@@ -352,9 +363,10 @@ function PerformancePage() {
                 dataKey={c}
                 name={CLASS_LABELS[c]}
                 stackId="classes"
-                stroke={CLASS_COLOR[c]}
+                stroke="var(--color-card)"
+                strokeWidth={1.5}
                 fill={CLASS_COLOR[c]}
-                fillOpacity={0.55}
+                fillOpacity={0.9}
                 isAnimationActive={false}
                 dot={false}
               />
@@ -369,7 +381,7 @@ function PerformancePage() {
           note={METHODOLOGY_LABELS["twr"] + " — neutraliza o efeito de aportes e levantamentos."}
         >
           {perf.twr.totalPct != null ? (
-            <p className="text-2xl font-bold">{pct(perf.twr.totalPct)}</p>
+            <p className="num text-2xl font-semibold">{pct(perf.twr.totalPct)}</p>
           ) : (
             <p className="text-sm text-muted-foreground">
               Dados não disponíveis — {perf.twr.unavailable ?? "histórico insuficiente"}. São
@@ -382,7 +394,7 @@ function PerformancePage() {
           note={METHODOLOGY_LABELS["mwr"] + " — considera o momento de cada aporte."}
         >
           {perf.mwr.annualizedPct != null ? (
-            <p className="text-2xl font-bold">{pct(perf.mwr.annualizedPct)}</p>
+            <p className="num text-2xl font-semibold">{pct(perf.mwr.annualizedPct)}</p>
           ) : (
             <p className="text-sm text-muted-foreground">
               Dados não disponíveis — {perf.mwr.unavailable ?? "fluxos insuficientes"}.
@@ -404,6 +416,15 @@ function PerformancePage() {
         title="Evolução do capital"
         note="Capital investido e dividendos vêm dos teus movimentos. O valor total (investido + lucro não realizado) vem das fotografias diárias da carteira e do valor de hoje; antes da primeira fotografia não é estimado."
       >
+        <ChartLegend
+          className="mb-3"
+          items={[
+            ...VALUE_VS_INVESTED_LEGEND.map((l) =>
+              l.label === "Valor de mercado" ? { ...l, label: "Valor total" } : l,
+            ),
+            { label: "Dividendos acumulados", color: "var(--color-chart-3)", mark: "area" },
+          ]}
+        />
         <ChartFrame
           label="Evolução do capital investido, do valor total da carteira e dos dividendos acumulados"
           height={288}
@@ -434,26 +455,33 @@ function PerformancePage() {
                 />
               }
             />
-            <Area
-              type="monotone"
+            <Customized
+              component={<GainBand valueKey="Valor total" investedKey="Capital investido" />}
+            />
+            <Line
+              type="linear"
               dataKey="Capital investido"
-              stroke="var(--color-chart-1)"
-              fill="var(--color-chart-1)"
-              fillOpacity={0.15}
+              stroke={INVESTED_COLOR}
+              strokeWidth={1.5}
+              strokeDasharray={INVESTED_DASH}
+              dot={false}
+              isAnimationActive={false}
             />
             <Area
               type="monotone"
               dataKey="Dividendos acumulados"
               stroke="var(--color-chart-3)"
               fill="var(--color-chart-3)"
-              fillOpacity={0.15}
+              fillOpacity={0.3}
+              isAnimationActive={false}
             />
             <Line
-              type="monotone"
+              type="linear"
               dataKey="Valor total"
-              stroke="var(--color-primary)"
-              strokeWidth={2.5}
+              stroke={VALUE_COLOR}
+              strokeWidth={2}
               dot={false}
+              isAnimationActive={false}
               connectNulls
             />
           </ComposedChart>
@@ -471,17 +499,12 @@ function PerformancePage() {
         title="Valor de mercado vs. capital investido"
         note="Lucro não realizado = valor de mercado − investido, em cada fotografia guardada."
         actions={
-          <div className="flex flex-wrap gap-1">
-            {snapScopes.map((o) => (
-              <Button
-                key={o.key}
-                variant={snapScope === o.key ? "primary" : "outline"}
-                onClick={() => setSnapScope(o.key)}
-              >
-                {o.label}
-              </Button>
-            ))}
-          </div>
+          <Segmented
+            label="Classe do gráfico"
+            value={snapScope}
+            options={snapScopes}
+            onChange={setSnapScope}
+          />
         }
       >
         {snapSeries.length === 0 ? (
@@ -494,62 +517,74 @@ function PerformancePage() {
             }
           />
         ) : (
-          <ChartFrame
-            label="Valor de mercado, capital investido e lucro não realizado ao longo do tempo"
-            height={288}
-          >
-            <LineChart data={snapSeries}>
-              <CartesianGrid {...GRID_PROPS} />
-              <XAxis
-                dataKey="date"
-                tick={AXIS_TICK}
-                axisLine={AXIS_LINE}
-                tickLine={false}
-                {...dateXAxis(snapSeries.map((p) => p.date))}
-              />
-              <YAxis
-                tick={AXIS_TICK}
-                axisLine={false}
-                tickLine={false}
-                width={52}
-                tickFormatter={(v: number) => (hidden ? "•" : formatEURCompact(v))}
-              />
-              <Tooltip
-                content={
-                  <ChartTooltip
-                    labelFormatter={formatChartTooltipDate}
-                    valueFormatter={(v) => privateEUR(v, hidden)}
-                  />
-                }
-              />
-              <Legend wrapperStyle={{ fontSize: 12 }} />
-              <Line
-                type="monotone"
-                dataKey="invested"
-                name="Capital investido"
-                stroke="var(--color-chart-1)"
-                strokeDasharray="4 3"
-                dot={false}
-              />
-              <Line
-                type="monotone"
-                dataKey="marketValue"
-                name="Valor de mercado"
-                stroke="var(--color-chart-3)"
-                strokeWidth={2}
-                dot={false}
-                connectNulls
-              />
-              <Line
-                type="monotone"
-                dataKey="unrealized"
-                name="Lucro não realizado"
-                stroke="var(--color-chart-2)"
-                dot={false}
-                connectNulls
-              />
-            </LineChart>
-          </ChartFrame>
+          <>
+            <ChartLegend className="mb-3" items={VALUE_VS_INVESTED_LEGEND} />
+            <ChartFrame
+              label="Valor de mercado, capital investido e lucro não realizado ao longo do tempo"
+              height={288}
+            >
+              <ComposedChart data={snapSeries}>
+                <CartesianGrid {...GRID_PROPS} />
+                <XAxis
+                  dataKey="date"
+                  tick={AXIS_TICK}
+                  axisLine={AXIS_LINE}
+                  tickLine={false}
+                  {...dateXAxis(snapSeries.map((p) => p.date))}
+                />
+                <YAxis
+                  tick={AXIS_TICK}
+                  axisLine={false}
+                  tickLine={false}
+                  width={52}
+                  tickFormatter={(v: number) => (hidden ? "•" : formatEURCompact(v))}
+                />
+                <Tooltip
+                  content={
+                    <ChartTooltip
+                      labelFormatter={formatChartTooltipDate}
+                      valueFormatter={(v) => privateEUR(v, hidden)}
+                      extraRows={(row) => {
+                        const u = (row as SnapshotPoint | undefined)?.unrealized;
+                        return u == null
+                          ? []
+                          : [
+                              {
+                                name: "Lucro não realizado",
+                                value: privateEUR(u, hidden),
+                                className: u < 0 ? "text-destructive" : "text-success",
+                              },
+                            ];
+                      }}
+                    />
+                  }
+                />
+                <Customized
+                  component={<GainBand valueKey="marketValue" investedKey="invested" />}
+                />
+                <Line
+                  type="linear"
+                  dataKey="invested"
+                  name="Capital investido"
+                  stroke={INVESTED_COLOR}
+                  strokeWidth={1.5}
+                  strokeDasharray={INVESTED_DASH}
+                  dot={false}
+                  isAnimationActive={false}
+                />
+                <Line
+                  type="linear"
+                  dataKey="marketValue"
+                  name="Valor de mercado"
+                  stroke={VALUE_COLOR}
+                  strokeWidth={2}
+                  dot={false}
+                  connectNulls
+                  isAnimationActive={false}
+                />
+              </ComposedChart>
+            </ChartFrame>
+          </>
         )}
       </Card>
 
@@ -590,7 +625,7 @@ function PerformancePage() {
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
                 <thead>
-                  <tr className="text-left text-xs uppercase tracking-wider text-muted-foreground">
+                  <tr className="text-left text-xs text-muted-foreground">
                     <th className="py-2">Classe</th>
                     <th className="py-2 text-right">Investido</th>
                     <th className="py-2 text-right">Valor</th>

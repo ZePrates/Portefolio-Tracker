@@ -120,7 +120,7 @@ function LevelStep({
       <div className={cn("relative", isNext ? "h-8" : "hidden sm:block sm:h-8")}>
         {isNext && (
           <span
-            className="absolute bottom-1.5 -translate-x-1/2 whitespace-nowrap rounded-full bg-primary px-2 py-0.5 text-[11px] font-semibold text-primary-foreground shadow-sm"
+            className="absolute bottom-1.5 -translate-x-1/2 whitespace-nowrap rounded-full bg-primary px-2 py-0.5 text-xs font-semibold text-primary-foreground shadow-sm"
             style={{ left: `${Math.min(85, Math.max(15, stepPct))}%` }}
           >
             Hoje · {privateEUR(value, hidden)}
@@ -143,7 +143,7 @@ function LevelStep({
       <div className="mt-2 flex items-baseline justify-between gap-2">
         <span
           className={cn(
-            "inline-flex min-w-0 items-center gap-1 text-[13px] font-semibold",
+            "inline-flex min-w-0 items-center gap-1 text-sm font-semibold",
             isNext && "text-primary",
             isGoal && !isNext && "text-warning",
           )}
@@ -157,14 +157,14 @@ function LevelStep({
             <p className="mt-1 text-muted-foreground">{level.info}</p>
           </InfoTip>
         </span>
-        <span className="shrink-0 text-[11px] text-muted-foreground">
+        <span className="shrink-0 text-xs text-muted-foreground">
           {formatNumber(level.multiple, 1)}×
         </span>
       </div>
-      <p className="num text-[15px] font-medium">{privateEUR(level.target, hidden)}</p>
+      <p className="num text-base font-medium">{privateEUR(level.target, hidden)}</p>
       <p
         className={cn(
-          "mt-0.5 inline-flex items-center gap-1 text-[12px]",
+          "mt-0.5 inline-flex items-center gap-1 text-xs",
           isGoal && !level.reached ? "font-medium text-warning" : "text-muted-foreground",
         )}
       >
@@ -178,7 +178,7 @@ function LevelStep({
         )}
       </p>
       {!level.reached && (
-        <p className="text-[12px] text-muted-foreground">
+        <p className="text-xs text-muted-foreground">
           {formatPct(level.progressPct, 0)} · faltam {privateEUR(level.remaining, hidden)}
         </p>
       )}
@@ -202,12 +202,12 @@ function SideBox({
 }) {
   return (
     <div className="rounded-lg border border-dashed border-border p-3">
-      <p className="inline-flex items-center gap-1 text-[13px] font-medium">
+      <p className="inline-flex items-center gap-1 text-sm font-medium">
         {title}
         <InfoTip label={infoLabel}>{info}</InfoTip>
       </p>
-      <p className="num mt-1 text-[15px] font-semibold">{value}</p>
-      <div className="mt-1 space-y-0.5 text-[12px] text-muted-foreground">{children}</div>
+      <p className="num mt-1 text-base font-semibold">{value}</p>
+      <div className="mt-1 space-y-0.5 text-xs text-muted-foreground">{children}</div>
     </div>
   );
 }
@@ -240,7 +240,7 @@ export function FireLevels({ details, hidden }: { details: FireDetails; hidden: 
             />
           ))}
         </ol>
-        <p className="mt-3 text-[12px] text-muted-foreground">
+        <p className="mt-3 text-xs text-muted-foreground">
           Cada degrau é um múltiplo do número FIRE e a barra mostra o progresso dentro desse degrau
           (do anterior até este). Toca no ícone ⓘ para ver o que significa.
         </p>
@@ -324,7 +324,7 @@ export function FireLevels({ details, hidden }: { details: FireDetails; hidden: 
 
       <div>
         <h3 className="text-sm font-semibold">Cenários de retorno</h3>
-        <p className="mt-1 text-[12px] text-muted-foreground">
+        <p className="mt-1 text-xs text-muted-foreground">
           Quando chegas ao número FIRE com as mesmas despesas e aportes, mas outro retorno.
         </p>
         <div className="mt-3 overflow-x-auto">
@@ -370,7 +370,7 @@ export function FireLevels({ details, hidden }: { details: FireDetails; hidden: 
         </div>
       </div>
 
-      <p className="text-[12px] text-muted-foreground">
+      <p className="text-xs text-muted-foreground">
         Estimativa em euros de hoje. O imposto assume a taxa liberatória e o custo médio das
         posições abertas; o custo perde valor real com a inflação e cresce com os aportes. Não é
         aconselhamento financeiro.
