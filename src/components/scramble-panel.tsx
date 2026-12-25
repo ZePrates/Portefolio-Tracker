@@ -108,11 +108,19 @@ export function ScramblePanel() {
       const ordered = [...ready].sort(
         (a, b) => IMPORT_ORDER[a.plan!.kind] - IMPORT_ORDER[b.plan!.kind],
       );
-      for (const f of ordered) await commitFn({ data: { csv: f.csv } });
+      let warning: string | null = null;
+      for (const f of ordered) {
+        const res = await commitFn({ data: { csv: f.csv } });
+        // Só conta o último: cada importação volta a tirar a fotografia do dia.
+        warning = res.warning;
+      }
+      return { warning };
     },
-    onSuccess: async () => {
+    onSuccess: async ({ warning }) => {
       await invalidatePortfolio(queryClient);
-      toast.success("Scramble atualizada.");
+      // A importação ficou feita; o aviso diz o que falta e fica mais tempo no ecrã.
+      if (warning) toast.warning(warning, { duration: 12_000 });
+      else toast.success("Scramble atualizada.");
       setFiles([]);
       setShowImport(false);
     },
