@@ -25,6 +25,7 @@ export function makeStatements(over: Partial<AnnualStatements> = {}): AnnualStat
     currentLiabilities: [200, 210, 220, 230],
     totalLiabilities: [500, 520, 540, 560],
     equity: [500, 560, 626, 700],
+    preferredEquity: [0, 0, 0, 0],
     retainedEarnings: [300, 360, 426, 500],
     cash: [100, 110, 120, 130],
     totalDebt: [200, 200, 200, 200],

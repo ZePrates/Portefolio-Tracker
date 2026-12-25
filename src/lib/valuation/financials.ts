@@ -5,14 +5,30 @@
  *   Retorno em excesso: valor = VC₀ + Σ (ROE − kₑ) × VCₜ₋₁ / (1 + kₑ)ᵗ + valor terminal
  */
 
-import { avgLast, clamp, isNum, safeDiv } from "@/lib/valuation/stats";
+import { at, avgLast, clamp, isNum, safeDiv } from "@/lib/valuation/stats";
 import type { AnnualStatements } from "@/lib/valuation/types";
 
-/** ROE médio dos últimos 3 anos (resultado / capital próprio médio). */
+/** Capital próprio dos acionistas comuns de um ano: total − ações preferenciais. */
+export function commonEquityAt(s: AnnualStatements, i: number): number | null {
+  const eq = s.equity[i];
+  return isNum(eq) ? eq - (s.preferredEquity[i] ?? 0) : null;
+}
+
+/**
+ * O que se tira ao valor da empresa, além da dívida líquida, antes de chegar ao
+ * acionista comum: interesses minoritários e ações preferenciais. Entra com
+ * sinal contrário no EV de mercado (EV = capitalização + dívida − caixa +
+ * minoritários + preferenciais).
+ */
+export function otherClaims(s: AnnualStatements): number {
+  return (at(s.minorityInterest) ?? 0) + (at(s.preferredEquity) ?? 0);
+}
+
+/** ROE médio dos últimos 3 anos (resultado dos acionistas comuns / capital próprio comum médio). */
 export function averageRoe(s: AnnualStatements): number | null {
   const roes = s.periods.map((_, i) => {
-    const eq = s.equity[i];
-    const prev = i > 0 ? s.equity[i - 1] : null;
+    const eq = commonEquityAt(s, i);
+    const prev = i > 0 ? commonEquityAt(s, i - 1) : null;
     const base = isNum(eq) && isNum(prev) ? (eq + prev) / 2 : eq;
     return isNum(base) && base > 0 ? safeDiv(s.netIncome[i], base) : null;
   });

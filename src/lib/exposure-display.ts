@@ -2,14 +2,69 @@ import type { Slice } from "@/lib/exposure-types";
 import { countryNamePt, formatPct } from "@/lib/format";
 import { compareValues, type SortDir, type SortValue } from "@/lib/table";
 
-export function companyNameKey(name: string): string {
-  return name
+/** Nomes antigos que algumas gestoras ainda publicam. */
+const FORMER_NAMES: Record<string, string> = { google: "alphabet", facebook: "meta platforms" };
+
+const LEGAL_FORMS =
+  "inc|incorporated|corp|corporation|plc|pcl|ag|ab|asa|oyj|spa|sa|nv|se|ltd|co|limited|company";
+const JURISDICTION = new RegExp(`\\b(${LEGAL_FORMS})/(the|[a-z][a-z ]+)$`);
+const SHARE_LETTER = new RegExp(`\\b(${LEGAL_FORMS})\\s+[a-h]$`);
+const LEGAL_FORM = new RegExp(`\\b(the|${LEGAL_FORMS})\\b`, "g");
+
+// As listas das gestoras têm milhares de linhas e repetem os mesmos nomes.
+const issuerNames = new Map<string, string>();
+const companyNames = new Map<string, string>();
+const remember = (cache: Map<string, string>, name: string, key: string) => {
+  if (cache.size > 30_000) cache.clear();
+  cache.set(name, key);
+  return key;
+};
+
+/**
+ * Nome do emitente, para comparar fontes diferentes: sem acentos, pontuação,
+ * forma jurídica, classe de ações ("CLASS A", "-B SHS", "NON VOTING PREF") nem
+ * os sufixos da Bloomberg ("Co/The", "Inc/NJ"). Mantém "holding" e "reit",
+ * porque distinguem empresas cotadas diferentes (Otsuka Corp e Otsuka Holdings;
+ * Keppel e Keppel REIT).
+ */
+export function issuerNameKey(name: string): string {
+  const known = issuerNames.get(name);
+  if (known !== undefined) return known;
+  let key = name
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
     .toLowerCase()
-    .replace(/\bclass\s+[abc]\b/g, "")
+    .trim()
+    .replace(JURISDICTION, "$1")
+    .replace(/\ba\/s\b/g, " ")
+    .replace(/\s*-\s*[a-h]$/, "")
+    .replace(/[-/&]/g, " ")
     .replace(/[^\p{L}\p{N}\s]/gu, "")
-    .replace(/\b(inc|corp|corporation|plc|ag|sa|nv|se|ltd|co|holdings|limited|company)\b/g, "")
+    .replace(/\s+/g, " ")
+    .replace(/\bnon voting\b.*$/, "")
+    .replace(/\b(class|series|cl)\s+[a-z0-9]\b/g, "")
+    .replace(/\b[a-z]\s+shs?\b|\bord(inary)?\s+(shs?|shares?)\b/g, "")
+    .replace(/\b(s\d\s+)?pref(erred|erence)?\b|\breg(istered)?$/g, "")
+    .trim()
+    .replace(SHARE_LETTER, "$1")
+    .replace(/\b(adr|gdr)\b/g, "")
+    .replace(LEGAL_FORM, "")
+    .replace(/\bholdings\b/g, "holding")
     .replace(/\s+/g, " ")
     .trim();
+  key = FORMER_NAMES[key] ?? key;
+  return remember(issuerNames, name, key);
+}
+
+/** Como `issuerNameKey`, também sem "holding" nem "reit": para procurar, não para juntar. */
+export function companyNameKey(name: string): string {
+  const known = companyNames.get(name);
+  if (known !== undefined) return known;
+  const key = issuerNameKey(name)
+    .replace(/\b(holding|reit)\b/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  return remember(companyNames, name, key);
 }
 
 export function readableCompanyName(name: string): string {
@@ -85,12 +140,14 @@ const sectors: Record<string, string> = {
   other: "Outros",
   others: "Outros",
   outros: "Outros",
+  noncorporate: "Outros",
   cash: "Liquidez e derivados",
   cashandderivatives: "Liquidez e derivados",
   cashandorderivatives: "Liquidez e derivados",
   futures: "Liquidez e derivados",
   fx: "Liquidez e derivados",
   derivatives: "Liquidez e derivados",
+  cashederivados: "Liquidez e derivados",
   liquidezederivados: "Liquidez e derivados",
   moneymarket: "Liquidez e derivados",
 };
@@ -113,6 +170,12 @@ export function exposureCountry(raw: string): string {
     korea: "South Korea",
     "korea (south)": "South Korea",
     "korea, republic of": "South Korea",
+    "european union": "União Europeia",
+    "russian federation": "Rússia",
+    kuwait: "Kuwait",
+    romania: "Roménia",
+    iceland: "Islândia",
+    "cayman islands": "Ilhas Caimão",
     "czech republic": "Chéquia",
     czechia: "Chéquia",
     malaysia: "Malásia",
