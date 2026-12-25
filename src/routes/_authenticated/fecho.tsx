@@ -157,7 +157,7 @@ function StepCard({
           />
         )}
         <div className="min-w-0 flex-1">
-          <h2 className="text-[15px] font-semibold">
+          <h2 className="text-base font-semibold">
             {index}. {step.title}
           </h2>
           <p className="mt-1 text-sm text-muted-foreground">{step.summary}</p>

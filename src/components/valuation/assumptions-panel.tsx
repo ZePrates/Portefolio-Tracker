@@ -136,7 +136,7 @@ export function AssumptionsPanel({
               </label>
               <p
                 className={cn(
-                  "mt-1 text-[11px]",
+                  "mt-1 text-xs",
                   errors[key] ? "text-destructive" : "text-muted-foreground",
                 )}
               >

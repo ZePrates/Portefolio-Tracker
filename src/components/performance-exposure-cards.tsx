@@ -5,7 +5,7 @@ import { useState } from "react";
 import { cn } from "@/lib/utils";
 import type { AssetPerformance } from "@/lib/dashboard";
 import { formatPct, formatPercent } from "@/lib/format";
-import { Card } from "@/components/ui-bits";
+import { Card, SEGMENTED_ITEM, SEGMENTED_LIST } from "@/components/ui-bits";
 import { CLASS_ROUTES } from "@/components/nav-config";
 import { sectorColor } from "@/lib/exposure-visuals";
 import { privateSignedEUR } from "@/components/private-value";
@@ -13,15 +13,15 @@ import { privateSignedEUR } from "@/components/private-value";
 /** Abas segmentadas (Radix Tabs: `role="tablist"`, setas esquerda/direita). */
 function SegmentedList({ label, items }: { label: string; items: Array<[string, string]> }) {
   return (
-    <Tabs.List
-      aria-label={label}
-      className="flex gap-0.5 rounded-[9px] bg-background p-[3px] text-[12.5px]"
-    >
+    <Tabs.List aria-label={label} className={cn("inline-flex", SEGMENTED_LIST)}>
       {items.map(([value, text]) => (
         <Tabs.Trigger
           key={value}
           value={value}
-          className="min-h-11 rounded-md px-[11px] py-[5px] font-medium text-muted-foreground transition-colors duration-150 ease-out hover:text-foreground data-[state=active]:bg-accent data-[state=active]:text-foreground lg:min-h-0"
+          className={cn(
+            SEGMENTED_ITEM,
+            "text-muted-foreground hover:text-foreground data-[state=active]:bg-accent data-[state=active]:text-foreground",
+          )}
         >
           {text}
         </Tabs.Trigger>
@@ -54,21 +54,21 @@ function PerfRows({ rows, hidden }: { rows: AssetPerformance[]; hidden: boolean 
             <div className="min-w-0 flex-1">
               <Link
                 to={CLASS_ROUTES[r.class]}
-                className="-my-3 block truncate py-3 text-[13.5px] hover:underline sm:my-0 sm:py-0"
+                className="-my-3 block truncate py-3 text-sm hover:underline sm:my-0 sm:py-0"
                 title={r.name}
               >
                 {r.name}
               </Link>
-              <p className="num text-[12px] text-muted-foreground">
+              <p className="num text-xs text-muted-foreground">
                 {formatPct(r.weight, 1)} da carteira
               </p>
             </div>
-            <span className="num shrink-0 text-[13px] text-muted-foreground">
+            <span className="num shrink-0 text-sm text-muted-foreground">
               {privateSignedEUR(r.unrealized, hidden)}
             </span>
             <span
               className={cn(
-                "num inline-flex w-[84px] shrink-0 items-center justify-center gap-0.5 rounded-full px-[7px] py-0.5 text-[12.5px] font-semibold",
+                "num inline-flex w-[84px] shrink-0 items-center justify-center gap-0.5 rounded-full px-[7px] py-0.5 text-xs font-semibold",
                 up ? "bg-success/[0.14] text-success" : "bg-destructive/[0.14] text-destructive",
               )}
             >
@@ -137,7 +137,7 @@ function ExposureRows({ rows, sectors = false }: { rows: ExposureRow[]; sectors?
       {rows.map((r) => (
         <li
           key={r.label}
-          className="grid min-h-11 grid-cols-[120px_1fr_56px] items-center gap-3 border-b border-foreground/5 py-2 text-[13.5px] last:border-b-0"
+          className="grid min-h-11 grid-cols-[120px_1fr_56px] items-center gap-3 border-b border-foreground/5 py-2 text-sm last:border-b-0"
         >
           <span className="truncate" title={r.label}>
             {r.label}
@@ -202,7 +202,7 @@ export function ExposureCard({
             </Tabs.Content>
             <Link
               to="/exposicao"
-              className="mt-3 inline-flex min-h-11 sm:min-h-6 items-center text-[13px] text-muted-foreground transition-colors hover:text-foreground"
+              className="mt-3 inline-flex min-h-11 sm:min-h-6 items-center text-sm text-muted-foreground transition-colors hover:text-foreground"
             >
               Exposição →
             </Link>

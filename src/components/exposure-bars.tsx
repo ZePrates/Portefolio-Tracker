@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { ArrowDownWideNarrow, ArrowUpAZ, ChevronDown } from "lucide-react";
-import { Button, IconButton } from "@/components/ui-bits";
+import { IconButton, Segmented } from "@/components/ui-bits";
 import type { Slice } from "@/lib/exposure-types";
 import {
   exposurePct,
@@ -45,28 +45,15 @@ export function ExposureBars({
         <h3 className="text-base font-semibold">{title}</h3>
         <div className="flex items-center gap-2">
           {kind === "country" && (
-            <div
-              className="flex rounded-md bg-secondary p-0.5"
-              role="group"
-              aria-label={`${title} — vista`}
-            >
-              <Button
-                size="sm"
-                variant={regions ? "ghost" : "outline"}
-                aria-pressed={!regions}
-                onClick={() => setRegions(false)}
-              >
-                Países
-              </Button>
-              <Button
-                size="sm"
-                variant={regions ? "outline" : "ghost"}
-                aria-pressed={regions}
-                onClick={() => setRegions(true)}
-              >
-                Regiões
-              </Button>
-            </div>
+            <Segmented
+              label={`${title} — vista`}
+              value={regions ? "regions" : "countries"}
+              options={[
+                { value: "countries", label: "Países" },
+                { value: "regions", label: "Regiões" },
+              ]}
+              onChange={(v) => setRegions(v === "regions")}
+            />
           )}
           <IconButton
             label={alphabetic ? "Ordenar por peso" : "Ordenar alfabeticamente"}

@@ -36,7 +36,7 @@ function DriftCell({ drift }: { drift: number }) {
       </span>
       <span
         className={cn(
-          "num whitespace-nowrap text-[13px]",
+          "num whitespace-nowrap text-sm",
           Math.abs(drift) >= WARN_PP ? "text-warning" : "text-foreground/80",
         )}
       >
@@ -64,7 +64,7 @@ export function AllocationCard({
       action={
         <Link
           to="/objetivos"
-          className="inline-flex min-h-11 sm:min-h-6 items-center text-[13px] text-muted-foreground transition-colors hover:text-foreground"
+          className="inline-flex min-h-11 sm:min-h-6 items-center text-sm text-muted-foreground transition-colors hover:text-foreground"
         >
           {hasTargets ? "Objetivos →" : "Definir alvos →"}
         </Link>
@@ -79,20 +79,20 @@ export function AllocationCard({
             aria-label={`Alocação por classe: ${allocation
               .map((c) => `${CLASS_LABELS[c.class]} ${formatPct(c.pct, 1)}`)
               .join(", ")}`}
-            className="flex h-2.5 gap-0.5 overflow-hidden rounded-full bg-foreground/5"
+            className="flex h-5 gap-0.5"
           >
             {allocation.map((c) => (
               <span
                 key={c.class}
-                className="h-full rounded-full"
+                className="h-full min-w-1 rounded"
                 style={{ width: `${c.pct}%`, background: CLASS_COLOR[c.class] }}
               />
             ))}
           </div>
 
-          <table className="mt-3 w-full text-[13.5px]">
+          <table className="mt-3 w-full text-sm">
             <thead>
-              <tr className="text-left text-[12px] font-normal text-muted-foreground">
+              <tr className="text-left text-xs font-normal text-muted-foreground">
                 <th scope="col" className="py-1.5 pr-2 font-normal">
                   Classe
                 </th>
@@ -112,14 +112,14 @@ export function AllocationCard({
             <tbody>
               {allocation.map((c) => (
                 <tr key={c.class} className="border-b border-foreground/5 last:border-b-0">
-                  <td className="h-11 py-[9px] pr-2 sm:h-auto">
+                  <td className="pr-2 sm:py-[9px]">
                     <Link
                       to={CLASS_ROUTES[c.class]}
                       className="inline-flex min-h-11 sm:min-h-6 min-w-0 items-center gap-2 hover:underline"
                     >
                       <span
                         aria-hidden
-                        className="h-2 w-2 shrink-0 rounded-[2px]"
+                        className="h-2.5 w-2.5 shrink-0 rounded-[3px]"
                         style={{ background: CLASS_COLOR[c.class] }}
                       />
                       <span className="truncate">{CLASS_LABELS[c.class]}</span>

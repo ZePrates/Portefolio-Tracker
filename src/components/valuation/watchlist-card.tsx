@@ -124,7 +124,7 @@ export function WatchlistCard({ onOpen }: { onOpen: (symbol: string) => void }) 
       }
     >
       {list.error ? (
-        <p className="text-[13px] text-destructive">{errMsg(list.error)}</p>
+        <p className="text-sm text-destructive">{errMsg(list.error)}</p>
       ) : (
         <SimpleTable
           firstColWide
@@ -148,7 +148,7 @@ export function WatchlistCard({ onOpen }: { onOpen: (symbol: string) => void }) 
             return [
               <span key="n" className="block max-w-56">
                 <span className="block truncate font-medium">{e.name}</span>
-                <span className="text-[11px] text-muted-foreground">{e.symbol}</span>
+                <span className="text-xs text-muted-foreground">{e.symbol}</span>
               </span>,
               ok ? money(ok.data.market.price, cur) : r?.status === "pending" ? "…" : "—",
               ok ? money(ok.analysis.composite.fairValue, cur) : "—",
@@ -181,7 +181,7 @@ export function WatchlistCard({ onOpen }: { onOpen: (symbol: string) => void }) 
               ) : r?.status === "error" ? (
                 <span
                   key="e"
-                  className="inline-block max-w-56 whitespace-normal text-left text-[11px] text-destructive"
+                  className="inline-block max-w-56 whitespace-normal text-left text-xs text-destructive"
                 >
                   {r.message}
                 </span>
@@ -212,7 +212,7 @@ export function WatchlistCard({ onOpen }: { onOpen: (symbol: string) => void }) 
         />
       )}
       {entries.length > 0 && (
-        <p className="mt-3 text-[12px] text-muted-foreground">
+        <p className="mt-3 text-xs text-muted-foreground">
           {below === 1 ? "1 empresa abaixo" : `${below} empresas abaixo`} do preço-alvo.{" "}
           <Badge tone="neutral">Estudo, não recomendação</Badge>
         </p>
@@ -276,9 +276,9 @@ function TargetInput({ entry, currency }: { entry: WatchlistEntry; currency: str
           }
         }}
         aria-label={`Preço-alvo de ${entry.name}${currency ? ` (${currency})` : ""}`}
-        className="num h-8 w-24 px-2 py-1 text-right sm:text-[13px]"
+        className="num h-8 w-24 px-2 py-1 text-right sm:text-sm"
       />
-      {currency && <span className="text-[11px] text-muted-foreground">{currency}</span>}
+      {currency && <span className="text-xs text-muted-foreground">{currency}</span>}
     </span>
   );
 }

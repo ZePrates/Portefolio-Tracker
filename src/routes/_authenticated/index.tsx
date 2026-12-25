@@ -105,7 +105,7 @@ function AlertList({
           {a.href && (
             <Link
               to={a.href}
-              className="shrink-0 rounded-md bg-foreground/[0.06] px-2.5 py-1 text-[13px] font-medium transition-colors hover:bg-foreground/10"
+              className="shrink-0 rounded-md bg-foreground/[0.06] px-2.5 py-1 text-sm font-medium transition-colors hover:bg-foreground/10"
             >
               Abrir
             </Link>
@@ -153,7 +153,7 @@ function AlertsStrip({
       <div className="flex items-center gap-3 rounded-[10px] border border-warning/20 bg-warning/[0.08] px-3.5 py-2.5">
         <TriangleAlert aria-hidden className="h-4 w-4 shrink-0 text-warning" />
         {/* Desktop: resumo + botão Rever */}
-        <p className="hidden min-w-0 flex-1 truncate text-[13.5px] md:block">
+        <p className="hidden min-w-0 flex-1 truncate text-sm md:block">
           <strong className="font-semibold">{title}.</strong>{" "}
           <span className="text-muted-foreground">
             {preview.join(" · ")}
@@ -165,14 +165,14 @@ function AlertsStrip({
           aria-expanded={expanded}
           aria-controls={panelId}
           onClick={onToggle}
-          className="hidden shrink-0 rounded-md bg-foreground/[0.06] px-2.5 py-1 text-[13px] font-medium transition-colors hover:bg-foreground/10 md:inline-flex"
+          className="hidden shrink-0 rounded-md bg-foreground/[0.06] px-2.5 py-1 text-sm font-medium transition-colors hover:bg-foreground/10 md:inline-flex"
         >
           {expanded ? "Fechar" : "Rever"}
         </button>
         <button
           type="button"
           onClick={onDismissAll}
-          className="hidden shrink-0 rounded-md px-2.5 py-1 text-[13px] font-medium text-muted-foreground transition-colors hover:bg-foreground/10 hover:text-foreground md:inline-flex"
+          className="hidden shrink-0 rounded-md px-2.5 py-1 text-sm font-medium text-muted-foreground transition-colors hover:bg-foreground/10 hover:text-foreground md:inline-flex"
         >
           Limpar
         </button>
@@ -180,7 +180,7 @@ function AlertsStrip({
         <button
           type="button"
           onClick={() => onModalOpenChange(true)}
-          className="-my-2.5 flex min-h-11 min-w-0 flex-1 items-center justify-between gap-2 text-left text-[13.5px] font-semibold md:hidden"
+          className="-my-2.5 flex min-h-11 min-w-0 flex-1 items-center justify-between gap-2 text-left text-sm font-semibold md:hidden"
         >
           {title}
           <ChevronRight aria-hidden className="h-4 w-4 shrink-0 text-muted-foreground" />
@@ -202,7 +202,7 @@ function AlertsStrip({
               onDismissAll();
               onModalOpenChange(false);
             }}
-            className="min-h-11 rounded-md px-2.5 text-[13px] font-medium text-muted-foreground hover:text-foreground"
+            className="min-h-11 rounded-md px-2.5 text-sm font-medium text-muted-foreground hover:text-foreground"
           >
             Limpar todos
           </button>
@@ -482,7 +482,7 @@ function DashboardPage() {
         meta={formatDayLongPt()}
         actions={
           <>
-            <span className="inline-flex items-center gap-1.5 text-[12.5px] text-muted-foreground">
+            <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
               <span
                 aria-hidden
                 className={cn(

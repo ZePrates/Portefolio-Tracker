@@ -1,17 +1,31 @@
 import { dateXAxis, formatChartTooltipDate } from "@/lib/chart-dates";
 import { ArrowDownRight, ArrowUpRight } from "lucide-react";
-import { Area, AreaChart, CartesianGrid, Tooltip, XAxis, YAxis } from "recharts";
-import { useId } from "react";
+import { CartesianGrid, ComposedChart, Customized, Line, Tooltip, XAxis, YAxis } from "recharts";
 import { cn } from "@/lib/utils";
 import { useIsMobile } from "@/hooks/use-mobile";
 import type { PeriodKey, PortfolioSummary } from "@/lib/dashboard";
 import type { HeroPoint, PeriodChange } from "@/lib/dashboard-period";
 import { formatDatePt, formatEURCompact, formatPercent } from "@/lib/format";
-import { AXIS_LINE, AXIS_TICK, ChartFrame, ChartTooltip, GRID_PROPS } from "@/components/chart-kit";
+import {
+  AXIS_LINE,
+  AXIS_TICK,
+  ChartFrame,
+  ChartLegend,
+  ChartTooltip,
+  EndLabels,
+  GainBand,
+  GRID_PROPS,
+  INVESTED_COLOR,
+  INVESTED_DASH,
+  VALUE_COLOR,
+  VALUE_VS_INVESTED_LEGEND,
+} from "@/components/chart-kit";
+import { Segmented } from "@/components/ui-bits";
 import { Skeleton } from "@/components/ui/skeleton";
 import { privateEUR, privateSignedEUR } from "@/components/private-value";
 
-const COMPACT_MARGIN = { top: 4, right: 0, bottom: 0, left: 0 };
+/** À direita fica o espaço para o nome e o valor no fim de cada linha. */
+const COMPACT_MARGIN = { top: 8, right: 78, bottom: 0, left: 8 };
 const DEFAULT_MARGIN = { top: 5, right: 5, bottom: 5, left: 5 };
 
 const HERO_PERIODS: PeriodKey[] = ["today", "month", "ytd", "1y", "all"];
@@ -32,40 +46,18 @@ const SINCE_LABELS: Partial<Record<PeriodKey, string>> = {
   all: "desde o início",
 };
 
-/** Seletor segmentado (um botão por opção, `aria-pressed`); o ativo é neutro, não dourado. */
-export function PeriodSelector({
-  period,
-  onChange,
-  className,
-}: {
-  period: PeriodKey;
-  onChange: (p: PeriodKey) => void;
-  className?: string;
-}) {
-  return (
-    <div
-      role="group"
-      aria-label="Período"
-      className={cn("flex gap-0.5 rounded-[9px] bg-background p-[3px]", className)}
-    >
-      {HERO_PERIODS.map((p) => (
-        <button
-          key={p}
-          type="button"
-          aria-pressed={period === p}
-          onClick={() => onChange(p)}
-          className={cn(
-            "min-h-11 flex-1 rounded-md px-[11px] py-[9px] text-[12.5px] font-medium transition-colors duration-150 ease-out lg:min-h-0 lg:flex-none lg:py-[5px]",
-            period === p
-              ? "bg-accent text-foreground"
-              : "text-muted-foreground hover:text-foreground",
-          )}
-        >
-          {HERO_LABELS[p]}
-        </button>
-      ))}
-    </div>
-  );
+const PERIOD_OPTIONS = HERO_PERIODS.map((p) => ({ value: p, label: HERO_LABELS[p] ?? p }));
+
+/** Ganho ou perda no dia apontado, por baixo dos dois valores. */
+function gainRow(p: HeroPoint, hidden: boolean) {
+  const gain = p.marketValue - p.invested;
+  return [
+    {
+      name: gain < 0 ? "Perda" : "Ganho",
+      value: privateSignedEUR(gain, hidden),
+      className: gain < 0 ? "text-destructive" : "text-success",
+    },
+  ];
 }
 
 function Metric({
@@ -79,28 +71,9 @@ function Metric({
 }) {
   return (
     <div className={cn("min-w-0", className)}>
-      <dt className="text-[12.5px] text-muted-foreground">{label}</dt>
-      <dd className="num mt-0.5 break-words text-[15px] font-medium">{children}</dd>
+      <dt className="text-xs text-muted-foreground">{label}</dt>
+      <dd className="num mt-0.5 break-words text-base font-medium">{children}</dd>
     </div>
-  );
-}
-
-function LegendLine({ dashed, label, color }: { dashed?: boolean; label: string; color?: string }) {
-  return (
-    <span className="inline-flex items-center gap-2 text-[12.5px] text-muted-foreground">
-      <svg aria-hidden width="18" height="4" className="shrink-0">
-        <line
-          x1="0"
-          y1="2"
-          x2="18"
-          y2="2"
-          stroke={color ?? (dashed ? "var(--color-muted-foreground)" : "var(--color-foreground)")}
-          strokeWidth={dashed ? 1.5 : 2}
-          strokeDasharray={dashed ? "4 4" : undefined}
-        />
-      </svg>
-      {label}
-    </span>
   );
 }
 
@@ -124,8 +97,8 @@ export function DashboardHero({
   series: HeroPoint[];
   hidden: boolean;
 }) {
-  const gradientId = useId();
   const compact = useIsMobile();
+  const last = series.at(-1);
 
   const partial = change?.baselineDate && change.baselineDate > rangeFrom;
   const sinceLabel = partial
@@ -138,23 +111,16 @@ export function DashboardHero({
   const chart = (
     <ChartFrame
       label={`Valor de mercado e capital investido, ${series.length} fotografias diárias`}
-      height={compact ? 110 : 250}
+      height={compact ? 200 : 270}
       empty={series.length < 2}
       emptyLabel="Sem histórico suficiente; as fotografias diárias enchem com o tempo."
     >
-      <AreaChart data={series} margin={compact ? COMPACT_MARGIN : DEFAULT_MARGIN}>
-        <defs>
-          <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="var(--color-foreground)" stopOpacity={0.14} />
-            <stop offset="100%" stopColor="var(--color-foreground)" stopOpacity={0} />
-          </linearGradient>
-        </defs>
+      <ComposedChart data={series} margin={compact ? COMPACT_MARGIN : DEFAULT_MARGIN}>
         {!compact && <CartesianGrid {...GRID_PROPS} />}
         <XAxis
           dataKey="date"
-          hide={compact}
-          tick={{ ...AXIS_TICK, fontSize: 11.5 }}
-          axisLine={AXIS_LINE}
+          tick={AXIS_TICK}
+          axisLine={compact ? false : AXIS_LINE}
           tickLine={false}
           {...dateXAxis(series.map((p) => p.date))}
         />
@@ -162,7 +128,7 @@ export function DashboardHero({
           hide={compact}
           orientation="right"
           domain={["auto", "auto"]}
-          tick={{ ...AXIS_TICK, fontSize: 11.5 }}
+          tick={AXIS_TICK}
           axisLine={false}
           tickLine={false}
           width={64}
@@ -173,44 +139,73 @@ export function DashboardHero({
             <ChartTooltip
               labelFormatter={formatChartTooltipDate}
               valueFormatter={(v) => privateEUR(v, hidden)}
+              extraRows={(row) => gainRow(row as HeroPoint, hidden)}
             />
           }
         />
-        <Area
-          type="monotone"
+        <Customized component={<GainBand valueKey="marketValue" investedKey="invested" />} />
+        <Line
+          type="linear"
           dataKey="invested"
           name="Capital investido"
-          stroke="var(--color-chart-1)"
+          stroke={INVESTED_COLOR}
           strokeWidth={1.5}
-          strokeDasharray="4 4"
-          fill="none"
+          strokeDasharray={INVESTED_DASH}
           dot={false}
           isAnimationActive={false}
         />
-        <Area
-          type="monotone"
+        <Line
+          type="linear"
           dataKey="marketValue"
           name="Valor de mercado"
-          stroke="var(--color-foreground)"
+          stroke={VALUE_COLOR}
           strokeWidth={2}
-          fill={`url(#${gradientId})`}
+          strokeLinejoin="round"
           dot={false}
           isAnimationActive={false}
         />
-      </AreaChart>
+        {compact && last && (
+          <Customized
+            component={
+              <EndLabels
+                series={[
+                  {
+                    dataKey: "marketValue",
+                    label: "Valor",
+                    value: hidden ? "•••" : formatEURCompact(last.marketValue),
+                    color: VALUE_COLOR,
+                  },
+                  {
+                    dataKey: "invested",
+                    label: "Investido",
+                    value: hidden ? "•••" : formatEURCompact(last.invested),
+                    color: INVESTED_COLOR,
+                  },
+                ]}
+              />
+            }
+          />
+        )}
+      </ComposedChart>
     </ChartFrame>
   );
 
   return (
     <section
       aria-label="Valor da carteira"
-      className="grid min-w-0 overflow-hidden rounded-[14px] border border-foreground/[0.11] bg-card shadow-[0_1px_0_rgb(255_255_255/4%)_inset,0_12px_32px_-16px_rgb(0_0_0/60%)] lg:grid-cols-[380px_1fr]"
+      className="grid min-w-0 overflow-hidden rounded-xl border border-foreground/[0.11] bg-card shadow-[0_1px_0_rgb(255_255_255/4%)_inset,0_12px_32px_-16px_rgb(0_0_0/60%)] lg:grid-cols-[380px_1fr]"
     >
       <div className="min-w-0 p-5 lg:border-r lg:border-border lg:px-7 lg:py-6">
-        <PeriodSelector period={period} onChange={onPeriodChange} className="lg:inline-flex" />
+        <Segmented
+          label="Período"
+          value={period}
+          options={PERIOD_OPTIONS}
+          onChange={onPeriodChange}
+          fill
+        />
 
-        <p className="mt-5 text-[13px] text-muted-foreground">Valor da carteira</p>
-        <p className="num mt-1 break-words text-4xl font-semibold leading-[42px] tracking-[-0.02em] lg:text-[44px] lg:leading-[48px]">
+        <p className="mt-5 text-sm text-muted-foreground">Valor da carteira</p>
+        <p className="num mt-1 break-words text-4xl font-semibold tracking-[-0.02em] lg:text-hero">
           {privateEUR(summary.currentValue, hidden)}
         </p>
 
@@ -219,7 +214,7 @@ export function DashboardHero({
             <>
               <span
                 className={cn(
-                  "num text-[15px] font-semibold",
+                  "num text-base font-semibold",
                   up ? "text-success" : "text-destructive",
                 )}
               >
@@ -228,7 +223,7 @@ export function DashboardHero({
               {change.pct !== null && (
                 <span
                   className={cn(
-                    "num inline-flex items-center gap-0.5 rounded-full px-[7px] py-0.5 text-[12.5px] font-semibold",
+                    "num inline-flex items-center gap-0.5 rounded-full px-[7px] py-0.5 text-xs font-semibold",
                     tone === "success"
                       ? "bg-success/[0.14] text-success"
                       : "bg-destructive/[0.14] text-destructive",
@@ -239,10 +234,10 @@ export function DashboardHero({
                   {formatPercent(change.pct)}
                 </span>
               )}
-              <span className="text-[13px] text-muted-foreground">{sinceLabel}</span>
+              <span className="text-sm text-muted-foreground">{sinceLabel}</span>
             </>
           ) : (
-            <span className="text-[13px] text-muted-foreground">
+            <span className="text-sm text-muted-foreground">
               Sem histórico para calcular a variação neste período.
             </span>
           )}
@@ -265,11 +260,10 @@ export function DashboardHero({
         </dl>
       </div>
 
-      <div className="min-w-0 px-3 pb-3 lg:px-6 lg:pb-4 lg:pt-5">
+      <div className="min-w-0 px-2 pb-3 lg:px-6 lg:pb-4 lg:pt-5">
         <div className="hidden flex-wrap items-center gap-x-5 gap-y-1 pb-3 lg:flex">
-          <LegendLine label="Valor de mercado" />
-          <LegendLine dashed label="Capital investido" color="var(--color-chart-1)" />
-          <span className="ml-auto text-[12.5px] text-muted-foreground">fotografias diárias</span>
+          <ChartLegend items={VALUE_VS_INVESTED_LEGEND} />
+          <span className="ml-auto text-xs text-muted-foreground">fotografias diárias</span>
         </div>
         {chart}
       </div>
@@ -282,7 +276,7 @@ export function DashboardHeroSkeleton() {
     <div
       aria-busy="true"
       aria-label="A carregar"
-      className="grid overflow-hidden rounded-[14px] border border-border bg-card lg:grid-cols-[380px_1fr]"
+      className="grid overflow-hidden rounded-xl border border-border bg-card lg:grid-cols-[380px_1fr]"
     >
       <div className="space-y-4 p-5 lg:border-r lg:border-border lg:px-7 lg:py-6">
         <Skeleton className="h-9 w-64" />
@@ -291,7 +285,7 @@ export function DashboardHeroSkeleton() {
         <Skeleton className="h-24 w-full" />
       </div>
       <div className="p-3 lg:p-6">
-        <Skeleton className="h-[110px] w-full lg:h-[250px]" />
+        <Skeleton className="h-[200px] w-full lg:h-[270px]" />
       </div>
     </div>
   );

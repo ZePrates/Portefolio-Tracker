@@ -2,6 +2,7 @@ import { useMemo, useState, type ReactNode } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { usePrivateMode } from "@/components/private-mode";
 import { privateEUR } from "@/components/private-value";
+import { Segmented } from "@/components/ui-bits";
 import {
   buildMonthGrid,
   calendarMonths,
@@ -89,35 +90,20 @@ export function DividendCalendarView({
   );
 }
 
+const VIEWS: { value: View; label: string }[] = [
+  { value: "year", label: "Ano" },
+  { value: "month", label: "Mês" },
+];
+
 function ViewToggle({ view, onChange }: { view: View; onChange: (v: View) => void }) {
   return (
-    <div
-      role="group"
-      aria-label="Vista do calendário"
-      className="flex w-fit gap-0.5 rounded-[9px] bg-background p-[3px]"
-    >
-      {(
-        [
-          ["year", "Ano"],
-          ["month", "Mês"],
-        ] as const
-      ).map(([v, label]) => (
-        <button
-          key={v}
-          type="button"
-          aria-pressed={view === v}
-          onClick={() => onChange(v)}
-          className={cn(
-            "min-h-9 rounded-md px-4 py-1.5 text-xs font-medium transition-colors",
-            view === v
-              ? "bg-accent text-foreground"
-              : "text-muted-foreground hover:text-foreground",
-          )}
-        >
-          {label}
-        </button>
-      ))}
-    </div>
+    <Segmented
+      label="Vista do calendário"
+      value={view}
+      options={VIEWS}
+      onChange={onChange}
+      className="w-fit"
+    />
   );
 }
 
@@ -162,14 +148,14 @@ function YearView({
                   <span
                     key={a}
                     title={a}
-                    className="max-w-full truncate rounded bg-success/15 px-1.5 py-0.5 text-[11px] font-medium text-success"
+                    className="max-w-full truncate rounded bg-success/15 px-1.5 py-0.5 text-xs font-medium text-success"
                   >
                     {shortCompanyName(a)}
                   </span>
                 ))}
               </span>
             ) : (
-              <span className="text-[11px] text-muted-foreground">Sem pagamentos</span>
+              <span className="text-xs text-muted-foreground">Sem pagamentos</span>
             )}
           </button>
         </li>
@@ -222,10 +208,7 @@ function MonthView({
         </NavButton>
       </div>
 
-      <div
-        className="grid grid-cols-7 gap-1 text-center text-[11px] text-muted-foreground"
-        aria-hidden
-      >
+      <div className="grid grid-cols-7 gap-1 text-center text-xs text-muted-foreground" aria-hidden>
         {WEEKDAYS.map((d) => (
           <span key={d}>{d}</span>
         ))}
@@ -273,14 +256,14 @@ function MonthView({
               {pays.slice(0, 2).map((p) => (
                 <span
                   key={`${p.assetId}-${p.exDate}`}
-                  className="hidden truncate rounded bg-success/15 px-1 py-px text-[11px] text-success sm:block"
+                  className="hidden truncate rounded bg-success/15 px-1 py-px text-xs text-success sm:block"
                 >
                   {shortCompanyName(p.assetName)}{" "}
                   <span className="num">{privateEUR(p.net, hidden)}</span>
                 </span>
               ))}
               {pays.length > 2 && (
-                <span className="hidden text-[11px] text-muted-foreground sm:block">
+                <span className="hidden text-xs text-muted-foreground sm:block">
                   +{pays.length - 2} mais
                 </span>
               )}

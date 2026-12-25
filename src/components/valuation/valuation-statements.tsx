@@ -111,7 +111,7 @@ export function ValuationNews({ data }: { data: CompanyData }) {
               rel="noreferrer"
               className="group flex items-start justify-between gap-3"
             >
-              <span className="text-[13.5px] font-medium group-hover:text-primary" lang="en">
+              <span className="text-sm font-medium group-hover:text-primary" lang="en">
                 {n.title}
               </span>
               <ExternalLink
@@ -119,7 +119,7 @@ export function ValuationNews({ data }: { data: CompanyData }) {
                 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted-foreground"
               />
             </a>
-            <p className="mt-0.5 text-[11.5px] text-muted-foreground">
+            <p className="mt-0.5 text-xs text-muted-foreground">
               {[n.publisher, n.publishedAt ? formatDatePt(n.publishedAt) : null]
                 .filter(Boolean)
                 .join(" · ")}

@@ -1,5 +1,6 @@
 # Roadmap
 
+- [x] Renovação visual: faixa de ganho/perda nos gráficos de valor, rendimento passivo completo no telemóvel, mapa de calor legível, legenda e seletor únicos em todos os gráficos, tipo de letra Figtree com escala fixa. Sem mudar cálculos nem schema.
 - [x] FIRE realista: aporte médio real, retorno histórico quando o escolhido é otimista e intervalo de datas.
 - [x] Cópia de segurança semanal cifrada, fora do Supabase. Requer `BACKUP_PASSPHRASE` na Vercel.
 

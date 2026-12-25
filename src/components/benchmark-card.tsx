@@ -1,5 +1,5 @@
 import { dateXAxis, formatChartTooltipDate } from "@/lib/chart-dates";
-import { CartesianGrid, Line, LineChart, Tooltip, XAxis, YAxis, Legend } from "recharts";
+import { CartesianGrid, Line, LineChart, Tooltip, XAxis, YAxis } from "recharts";
 import {
   SP500_ANNUAL_RETURN_PCT,
   SP500_SYMBOL,
@@ -7,9 +7,24 @@ import {
   type BenchmarkScope,
 } from "@/lib/benchmark";
 import { formatEURCompact, formatNumber, formatPct } from "@/lib/format";
-import { AXIS_LINE, AXIS_TICK, ChartFrame, ChartTooltip, GRID_PROPS } from "@/components/chart-kit";
-import { Button, Card, EmptyState, MetricCard } from "@/components/ui-bits";
+import {
+  AXIS_LINE,
+  AXIS_TICK,
+  ChartFrame,
+  ChartLegend,
+  ChartTooltip,
+  GRID_PROPS,
+  INVESTED_COLOR,
+  INVESTED_DASH,
+  VALUE_COLOR,
+} from "@/components/chart-kit";
+import { Card, EmptyState, MetricCard, Segmented } from "@/components/ui-bits";
 import { privateEUR } from "@/components/private-value";
+
+const SCOPES: { value: BenchmarkScope; label: string }[] = [
+  { value: "total", label: "Carteira toda" },
+  { value: "etf", label: "Só ETFs" },
+];
 
 /** Carteira vs. S&P 500 hipotético com os mesmos aportes, nas mesmas datas. */
 export function BenchmarkCard({
@@ -35,20 +50,12 @@ export function BenchmarkCard({
           : `Os mesmos aportes e vendas, nas mesmas datas, num S&P 500 que rendesse ${rate} % ao ano com dividendos reinvestidos. Desde o primeiro movimento, independentemente do período escolhido.`
       }
       action={
-        <div className="flex gap-1">
-          <Button
-            variant={scope === "total" ? "primary" : "outline"}
-            onClick={() => onScopeChange("total")}
-          >
-            Carteira toda
-          </Button>
-          <Button
-            variant={scope === "etf" ? "primary" : "outline"}
-            onClick={() => onScopeChange("etf")}
-          >
-            Só ETFs
-          </Button>
-        </div>
+        <Segmented
+          label="Âmbito da comparação"
+          value={scope}
+          options={SCOPES}
+          onChange={onScopeChange}
+        />
       }
     >
       {comparison ? (
@@ -107,12 +114,20 @@ function BenchmarkBody({
         />
       </div>
 
+      <ChartLegend
+        className="mt-5"
+        items={[
+          { label: "Carteira", color: VALUE_COLOR },
+          { label, color: "var(--color-chart-3)" },
+          { label: "Capital investido", color: INVESTED_COLOR, dashed: true },
+        ]}
+      />
       <ChartFrame
         label="Valor da carteira, do S&P 500 hipotético e capital investido, por mês"
         height={260}
         empty={chart.length < 2}
         emptyLabel="Histórico ainda curto para o gráfico."
-        className="mt-5"
+        className="mt-3"
       >
         <LineChart data={chart}>
           <CartesianGrid {...GRID_PROPS} />
@@ -138,32 +153,35 @@ function BenchmarkBody({
               />
             }
           />
-          <Legend />
           <Line
             type="monotone"
             dataKey={label}
             stroke="var(--color-chart-3)"
             strokeWidth={2}
             dot={false}
+            isAnimationActive={false}
           />
           <Line
             type="monotone"
             dataKey="Carteira"
-            stroke="var(--color-chart-2)"
+            stroke={VALUE_COLOR}
             strokeWidth={2.5}
             dot={months < 6}
             connectNulls
+            isAnimationActive={false}
           />
           <Line
             type="monotone"
             dataKey="Capital investido"
-            stroke="var(--color-chart-1)"
-            strokeWidth={2}
+            stroke={INVESTED_COLOR}
+            strokeWidth={1.5}
+            strokeDasharray={INVESTED_DASH}
             dot={false}
+            isAnimationActive={false}
           />
         </LineChart>
       </ChartFrame>
-      <p className="mt-3 text-[12px] text-muted-foreground">
+      <p className="mt-3 text-xs text-muted-foreground">
         A linha da carteira usa as fotografias guardadas pela app e o histórico importado de ETFs
         (valor + dividendos recebidos); nos meses sem fotografia não há ponto.{" "}
         {c.source === "market"

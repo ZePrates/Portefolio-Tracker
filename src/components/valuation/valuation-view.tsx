@@ -46,7 +46,7 @@ export function ValuationView({
       <div className="space-y-4" aria-busy="true" aria-label={`A analisar ${symbol}`}>
         <Skeleton className="h-48 w-full rounded-xl" />
         <KpiGridSkeleton />
-        <p className="text-[12.5px] text-muted-foreground">
+        <p className="text-xs text-muted-foreground">
           A recolher cotação, demonstrações financeiras, consenso, insiders e pares de {symbol}…
         </p>
       </div>
@@ -121,7 +121,7 @@ export function ValuationView({
         actions={<WatchlistButton symbol={data.profile.symbol} name={data.profile.name} />}
       />
       {Object.keys(overrides).length > 0 && (
-        <p className="rounded-lg border border-primary/40 bg-primary/5 px-3 py-2 text-[12.5px]">
+        <p className="rounded-lg border border-primary/40 bg-primary/5 px-3 py-2 text-xs">
           Estás a ver a avaliação com {Object.keys(overrides).length} pressuposto(s) alterado(s) por
           ti (separador Valor justo).
         </p>

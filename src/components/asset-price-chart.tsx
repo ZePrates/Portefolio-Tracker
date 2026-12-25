@@ -11,7 +11,15 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { AXIS_LINE, AXIS_TICK, ChartFrame, GRID_PROPS } from "@/components/chart-kit";
+import {
+  AXIS_LINE,
+  AXIS_TICK,
+  ChartFrame,
+  ChartLegend,
+  GRID_PROPS,
+  INVESTED_COLOR,
+} from "@/components/chart-kit";
+import { Segmented } from "@/components/ui-bits";
 import { dateXAxis } from "@/lib/chart-dates";
 import { todayLisbon } from "@/lib/dates";
 import {
@@ -33,7 +41,6 @@ import {
   type PriceRange,
   type TradeIn,
 } from "@/lib/price-chart";
-import { cn } from "@/lib/utils";
 
 const UP = "var(--color-success)";
 const DOWN = "var(--color-destructive)";
@@ -167,46 +174,22 @@ export function AssetPriceChart({
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {data && data.quoteCurrency !== "EUR" && (
-            <div className="flex gap-1" role="group" aria-label="Moeda do gráfico">
-              {(["EUR", data.quoteCurrency] as const).map((c) => {
-                const active = data.currency === c;
-                return (
-                  <button
-                    key={c}
-                    type="button"
-                    onClick={() => setCurrencyMode(c === "EUR" ? "EUR" : "native")}
-                    aria-pressed={active}
-                    className={cn(
-                      "rounded-md border px-2 py-1 text-xs font-medium transition-colors",
-                      active
-                        ? "border-primary text-primary"
-                        : "border-border text-muted-foreground hover:bg-muted",
-                    )}
-                  >
-                    {c}
-                  </button>
-                );
-              })}
-            </div>
+            <Segmented
+              label="Moeda do gráfico"
+              value={data.currency}
+              options={["EUR", data.quoteCurrency].map((c) => ({ value: c, label: c }))}
+              onChange={(c) => setCurrencyMode(c === "EUR" ? "EUR" : "native")}
+            />
           )}
-          <div className="flex gap-1" role="group" aria-label="Intervalo do gráfico">
-            {PRICE_RANGES.filter((r) => r !== "Posição" || firstBuy).map((r) => (
-              <button
-                key={r}
-                type="button"
-                onClick={() => setRange(r)}
-                aria-pressed={range === r}
-                className={cn(
-                  "rounded-md px-2 py-1 text-xs font-medium transition-colors",
-                  range === r
-                    ? "bg-primary text-primary-foreground"
-                    : "text-muted-foreground hover:bg-muted",
-                )}
-              >
-                {r}
-              </button>
-            ))}
-          </div>
+          <Segmented
+            label="Intervalo do gráfico"
+            value={range}
+            options={PRICE_RANGES.filter((r) => r !== "Posição" || firstBuy).map((r) => ({
+              value: r,
+              label: r,
+            }))}
+            onChange={setRange}
+          />
         </div>
       </div>
 
@@ -254,8 +237,8 @@ export function AssetPriceChart({
               strokeDasharray="4 4"
               label={{
                 value: `Preço médio ${formatMoney(chart.averagePrice, currency)}`,
-                position: "insideTopLeft",
-                fontSize: 10,
+                position: "insideBottomRight",
+                fontSize: 12,
                 fill: "var(--color-muted-foreground)",
               }}
             />
@@ -265,7 +248,7 @@ export function AssetPriceChart({
             dataKey="price"
             name="Fecho"
             stroke={color}
-            strokeWidth={1.75}
+            strokeWidth={2}
             fill={`url(#${gradientId})`}
             isAnimationActive={false}
             dot={false}
@@ -302,32 +285,22 @@ export function AssetPriceChart({
       </ChartFrame>
 
       {chart && (chart.buys > 0 || chart.sells > 0 || chart.exDates > 0 || chart.averagePrice) && (
-        <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
-          {chart.buys > 0 && (
-            <li className="flex items-center gap-1.5">
-              <span aria-hidden className="h-2 w-2 rounded-full" style={{ background: BUY }} />
-              Compras ({chart.buys})
-            </li>
-          )}
-          {chart.sells > 0 && (
-            <li className="flex items-center gap-1.5">
-              <span aria-hidden className="h-2 w-2 rounded-full" style={{ background: SELL }} />
-              Vendas ({chart.sells})
-            </li>
-          )}
-          {chart.exDates > 0 && (
-            <li className="flex items-center gap-1.5">
-              <span aria-hidden className="h-2 w-2 rounded-full" style={{ background: DIV }} />
-              Ex-dates ({chart.exDates})
-            </li>
-          )}
-          {chart.averagePrice != null && (
-            <li className="flex items-center gap-1.5">
-              <span aria-hidden className="w-3 border-t border-dashed border-muted-foreground" />
-              Preço médio de compra
-            </li>
-          )}
-        </ul>
+        <ChartLegend
+          items={[
+            ...(chart.buys > 0
+              ? [{ label: `Compras (${chart.buys})`, color: BUY, mark: "dot" as const }]
+              : []),
+            ...(chart.sells > 0
+              ? [{ label: `Vendas (${chart.sells})`, color: SELL, mark: "dot" as const }]
+              : []),
+            ...(chart.exDates > 0
+              ? [{ label: `Ex-dates (${chart.exDates})`, color: DIV, mark: "dot" as const }]
+              : []),
+            ...(chart.averagePrice != null
+              ? [{ label: "Preço médio de compra", color: INVESTED_COLOR, dashed: true }]
+              : []),
+          ]}
+        />
       )}
       {chart && chart.tradesBefore > 0 && (
         <p className="text-xs text-muted-foreground">

@@ -103,7 +103,7 @@ export function ValuationMacro({
         title="Damodaran: custo do capital e risco do país"
         description={`Dados de referência do Prof. Aswath Damodaran (NYU Stern), atualização de ${DAMODARAN_UPDATED}.`}
       >
-        <h3 className="text-[12.5px] font-semibold text-muted-foreground">País: {c.country}</h3>
+        <h3 className="text-xs font-semibold text-muted-foreground">País: {c.country}</h3>
         <div className="mt-1 grid grid-cols-2 gap-2 sm:grid-cols-5">
           <Stat label="Rating soberano" value={c.rating ?? "—"} />
           <Stat label="Spread de incumprimento" value={pct(c.defaultSpread, 2)} />
@@ -115,7 +115,7 @@ export function ValuationMacro({
           />
           <Stat label="IRC marginal" value={pct(c.taxRate, 1)} />
         </div>
-        <h3 className="mt-4 text-[12.5px] font-semibold text-muted-foreground">
+        <h3 className="mt-4 text-xs font-semibold text-muted-foreground">
           Indústria de referência: {ind.name} ({formatNumber(ind.firms, 0)} empresas dos EUA)
         </h3>
         <div className="mt-1 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
@@ -126,7 +126,7 @@ export function ValuationMacro({
           <Stat label="EV/EBITDA" value={mult(ind.evEbitda)} />
           <Stat label="P/E" value={mult(ind.pe)} />
         </div>
-        <h3 className="mt-4 text-[12.5px] font-semibold text-muted-foreground">
+        <h3 className="mt-4 text-xs font-semibold text-muted-foreground">
           Taxas sem risco a 10 anos
         </h3>
         <div className="mt-1 grid grid-cols-2 gap-2 sm:grid-cols-3">
@@ -134,7 +134,7 @@ export function ValuationMacro({
           <Stat label="Zona euro (curva AAA do BCE)" value={pct(data.macro.euro10y, 2)} />
           <Stat label="Usada nesta empresa" value={pct(a.assumptions.riskFree, 2)} />
         </div>
-        <p className="mt-3 text-[12px] text-muted-foreground">
+        <p className="mt-3 text-xs text-muted-foreground">
           Fonte:{" "}
           <a
             className="text-primary hover:underline"

@@ -9,8 +9,8 @@ const MARKS = [25, 50, 75] as const;
 function Metric({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div className="min-w-0">
-      <dt className="text-[12.5px] text-muted-foreground">{label}</dt>
-      <dd className="num mt-0.5 break-words text-[15px] font-medium">{children}</dd>
+      <dt className="text-xs text-muted-foreground">{label}</dt>
+      <dd className="num mt-0.5 break-words text-base font-medium">{children}</dd>
     </div>
   );
 }
@@ -24,7 +24,7 @@ export function FireCard({ progress, hidden }: { progress: FireProgress | null; 
       action={
         <Link
           to="/objetivos"
-          className="inline-flex min-h-11 sm:min-h-6 items-center text-[13px] text-muted-foreground transition-colors hover:text-foreground"
+          className="inline-flex min-h-11 sm:min-h-6 items-center text-sm text-muted-foreground transition-colors hover:text-foreground"
         >
           {progress ? "Objetivos →" : "Definir objetivo →"}
         </Link>
@@ -39,7 +39,7 @@ export function FireCard({ progress, hidden }: { progress: FireProgress | null; 
           <p className="num text-4xl font-semibold leading-10 tracking-[-0.02em]">
             {formatPct(progress.progressPct, 1)}
           </p>
-          <p className="mt-1 text-[13px] text-muted-foreground">
+          <p className="mt-1 text-sm text-muted-foreground">
             de <span className="num">{privateEUR(progress.fireNumber, hidden)}</span>
           </p>
 

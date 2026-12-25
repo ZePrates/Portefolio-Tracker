@@ -309,7 +309,7 @@ export function AssetClassPage({ assetClass, title, subtitle, emptyLabel }: Prop
       {closedAssets.length > 0 && (
         <section aria-labelledby="posicoes-fechadas" className="space-y-3">
           <div>
-            <h2 id="posicoes-fechadas" className="text-lg font-semibold">
+            <h2 id="posicoes-fechadas" className="text-xl font-semibold">
               Posições fechadas
             </h2>
             <p className="text-sm text-muted-foreground">

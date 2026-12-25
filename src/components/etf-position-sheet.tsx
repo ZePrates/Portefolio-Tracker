@@ -236,18 +236,18 @@ export function EtfSheetContent({
         <div className="grid gap-4 sm:grid-cols-[1.2fr_1fr_1fr]">
           <div>
             <p className="text-xs text-muted-foreground">Valor da posição</p>
-            <p className="num mt-1 text-3xl font-semibold">{privateExposureEUR(d.value, hidden)}</p>
+            <p className="num mt-1 text-2xl font-semibold">{privateExposureEUR(d.value, hidden)}</p>
           </div>
           <div>
             <p className="text-xs text-muted-foreground">Peso na carteira / nos ETFs</p>
-            <p className="num mt-2 text-lg font-medium">
+            <p className="num mt-2 text-xl font-medium">
               {pct(total)} <span className="text-muted-foreground">/</span> {pct(etfTotal)}
             </p>
           </div>
           <div>
             <p className="text-xs text-muted-foreground">Mais-valia latente</p>
             <p
-              className={`num mt-2 text-lg font-medium ${unrealized >= 0 ? "text-success" : "text-destructive"}`}
+              className={`num mt-2 text-xl font-medium ${unrealized >= 0 ? "text-success" : "text-destructive"}`}
             >
               {privateExposureEUR(unrealized, hidden)}{" "}
               <span className="text-sm">
@@ -442,7 +442,7 @@ function Kpi({ label, value, sub }: { label: string; value: ReactNode; sub?: Rea
   return (
     <div className="min-w-0 rounded-md border border-border bg-secondary/30 p-3">
       <p className="text-xs text-muted-foreground">{label}</p>
-      <p className="num mt-2 text-lg font-semibold">{value}</p>
+      <p className="num mt-2 text-xl font-semibold">{value}</p>
       {sub && <p className="mt-1 break-words text-xs text-muted-foreground">{sub}</p>}
     </div>
   );
