@@ -1,6 +1,8 @@
 import type { Asset } from "@/lib/portfolio-types";
 import { assetCurrentValue, isOpenPosition } from "@/lib/portfolio-types";
 import { formatPct } from "@/lib/format";
+import { equityHolding } from "@/lib/etf-sheet";
+import { issuerResolver, type HoldingIdentity } from "@/lib/holding-identity";
 import type { ExposureReport } from "@/lib/exposure";
 import type { PositionInput } from "@/lib/exposure-types";
 
@@ -32,74 +34,85 @@ export interface Intelligence {
   topCompanies: CompanyExposure[];
 }
 
-/**
- * Normaliza um nome de empresa para servir de chave de correspondência entre
- * uma posição direta (ex.: "Microsoft") e a mesma empresa aparecendo dentro
- * de um ETF (ex.: "MICROSOFT CORP"). É correspondência aproximada por nome
- * (maiúsculas, sem sufixos societários comuns, sem pontuação/classe de
- * ações) — não é perfeita, mas é a única chave disponível de forma
- * consistente em todas as fontes (nem todas as holdings de ETF trazem
- * ticker ou ISIN).
- */
-export function normalizeCompanyKey(name: string): string {
-  return name
-    .toUpperCase()
-    .replace(/\bCLASS\s+[A-Z]\b|\bCL\s+[A-Z]\b/g, "")
-    .replace(
-      /\b(INC|CORP|CORPORATION|CO|LTD|LIMITED|PLC|GROUP|HOLDINGS?|COMPANY|SA|S\.A\.?|NV|N\.V\.?|SE|AG|A\/S)\b\.?/g,
-      "",
-    )
-    .replace(/[.,&]/g, "")
-    .replace(/\s+/g, " ")
-    .trim();
-}
-
-const ETF_LIKE_CLASSES = new Set(["etf"]);
-
 interface LookThroughResult {
   companies: CompanyExposure[];
   unknownWeight: number;
 }
 
+type IssuerKey = (row: HoldingIdentity) => string;
+const directIdentity = (p: PositionInput): HoldingIdentity => ({
+  name: p.name,
+  symbol: p.ticker,
+  isin: p.isin,
+});
+
 /**
- * Distribui o valor de cada posição pela empresa final: posições diretas
- * (ações, REITs, metais) contam como uma "empresa" só sua; posições em ETF
- * são repartidas pelas suas holdings conhecidas, na proporção do peso de
- * cada uma — a parte da holding do ETF sem composição conhecida entra como
- * "unknownWeight", nunca é atribuída a uma empresa ao acaso.
+ * O simulador recalcula a cada alteração do montante com as mesmas composições
+ * (milhares de linhas): guardam-se os dois últimos resolvedores (antes e depois
+ * da compra) e reutilizam-se enquanto as listas forem as mesmas.
+ */
+const resolvers: Array<{ signature: unknown[]; keyOf: IssuerKey }> = [];
+function issuerKeyFor(positions: PositionInput[], isEtf: (p: PositionInput) => boolean): IssuerKey {
+  const signature = positions.map((p) =>
+    isEtf(p) ? p.holdings : `${p.name}|${p.ticker ?? ""}|${p.isin ?? ""}`,
+  );
+  const hit = resolvers.find(
+    (r) =>
+      r.signature.length === signature.length && r.signature.every((x, i) => x === signature[i]),
+  );
+  if (hit) return hit.keyOf;
+  const keyOf = issuerResolver(
+    positions.flatMap((p): HoldingIdentity[] =>
+      isEtf(p) ? p.holdings.filter(equityHolding) : [directIdentity(p)],
+    ),
+  );
+  resolvers.unshift({ signature, keyOf });
+  resolvers.length = Math.min(resolvers.length, 2);
+  return keyOf;
+}
+
+/**
+ * Distribui o valor de cada posição pela empresa final, com a mesma identidade
+ * da exposição por empresa (`issuerResolver`). Posições diretas (ações, REITs,
+ * metais) contam como uma "empresa" só sua; um ETF reparte-se pelas ações que
+ * tem. A liquidez e os derivados do ETF não são empresas, e a parte sem
+ * composição conhecida entra em `unknownWeight`, nunca numa empresa ao acaso.
+ * Se nenhum ETF tiver composição, cada posição conta como uma empresa.
  */
 export function computeLookThrough(positions: PositionInput[], total: number): LookThroughResult {
-  const byKey = new Map<string, CompanyExposure>();
-  let unknownValue = 0;
   if (total <= 0) return { companies: [], unknownWeight: 0 };
+  const active = positions.filter((p) => p.value > 0);
+  const hasComposition = active.some((p) => p.class === "etf" && p.holdings.length > 0);
+  const isEtf = (p: PositionInput) => p.class === "etf" && hasComposition;
+  const keyOf = issuerKeyFor(active, isEtf);
 
-  for (const p of positions) {
-    if (p.value <= 0) continue;
-    if (ETF_LIKE_CLASSES.has(p.class) && p.holdings.length > 0) {
-      let knownWeight = 0;
-      for (const h of p.holdings) {
-        const w = Number(h.weight) || 0;
-        if (w <= 0) continue;
-        knownWeight += w;
-        const key = normalizeCompanyKey(h.name || h.symbol || "");
-        const label = h.name || h.symbol || "Desconhecido";
-        const existing = byKey.get(key);
-        const addedValue = p.value * w;
-        if (existing) existing.weight += addedValue / total;
-        else byKey.set(key, { label, weight: addedValue / total });
-      }
-      unknownValue += p.value * Math.max(0, 1 - knownWeight);
-    } else {
-      const key = normalizeCompanyKey(p.name);
-      const existing = byKey.get(key);
-      if (existing) existing.weight += p.value / total;
-      else byKey.set(key, { label: p.name, weight: p.value / total });
+  const byKey = new Map<string, CompanyExposure>();
+  const add = (key: string, label: string, value: number) => {
+    const existing = byKey.get(key);
+    if (existing) existing.weight += value / total;
+    else byKey.set(key, { label, weight: value / total });
+  };
+  let unknownValue = 0;
+  // As posições diretas primeiro: dão à linha o nome que o utilizador lhes pôs.
+  for (const p of active) if (!isEtf(p)) add(keyOf(directIdentity(p)), p.name, p.value);
+  for (const p of active) {
+    if (!isEtf(p)) continue;
+    let knownWeight = 0;
+    for (const h of p.holdings) {
+      const w = Number(h.weight) || 0;
+      if (w <= 0) continue;
+      knownWeight += w;
+      if (equityHolding(h)) add(keyOf(h), h.name || h.symbol || "Desconhecido", p.value * w);
     }
+    unknownValue += p.value * Math.max(0, 1 - knownWeight);
   }
 
   const companies = [...byKey.values()].sort((a, b) => b.weight - a.weight);
-  return { companies, unknownWeight: total ? unknownValue / total : 0 };
+  return { companies, unknownWeight: unknownValue / total };
 }
+
+/** Abaixo desta cobertura (ETFs, ações e REITs) avisa-se que faltam dados. */
+const MIN_COVERAGE = 95;
 
 export function portfolioIntelligence(
   assets: Asset[],
@@ -127,9 +140,7 @@ export function portfolioIntelligence(
 
   if (positions && positions.length > 0) {
     const { companies: byName, unknownWeight } = computeLookThrough(positions, total);
-    // O relatório de exposição identifica a empresa por ISIN (com ticker e nome
-    // como recurso), o que junta duplicados como "NVIDIA" / "NVIDIA Corp" que a
-    // correspondência só por nome separa. Usa-se sempre que existir.
+    // Usa-se o relatório de exposição sempre que existir: é a mesma lista da página.
     const companies: CompanyExposure[] = exposure?.companies.length
       ? exposure.companies
           .map((c) => ({ label: c.name, weight: c.pct / 100 }))
@@ -155,7 +166,8 @@ export function portfolioIntelligence(
     topSector: exposure?.concentration.topSector || 0,
     topCountry: exposure?.concentration.topCountry || 0,
     topCurrency: exposure?.concentration.topCurrency || 0,
-    coverage: exposure?.coverage ?? 0,
+    // Sem metais nem P2P, que não têm país: contá-los dava um aviso permanente.
+    coverage: exposure?.securitiesCoverage ?? 0,
   };
 
   const risks: string[] = [];
@@ -163,7 +175,7 @@ export function portfolioIntelligence(
   if (open.length === 0) risks.push("Carteira sem posições abertas.");
   if (metrics.largestCompany > 10)
     risks.push(
-      `Exposição a uma única empresa (contando o peso dela dentro dos ETFs) acima de 10% (${formatPct(metrics.largestCompany)}).`,
+      `Exposição a uma única empresa (contando o peso dela dentro dos ETFs) acima de ${formatPct(10, 0)} (${formatPct(metrics.largestCompany)}).`,
     );
   if (metrics.top5Companies > 30)
     risks.push(
@@ -174,12 +186,12 @@ export function portfolioIntelligence(
       `${formatPct(metrics.unknownLookThrough)} da carteira está em ETFs sem composição suficientemente conhecida — a concentração real pode estar subestimada.`,
     );
   if (metrics.topSector > 40)
-    risks.push(`Setor dominante acima de 40% (${formatPct(metrics.topSector)}).`);
+    risks.push(`Setor dominante acima de ${formatPct(40, 0)} (${formatPct(metrics.topSector)}).`);
   if (metrics.topCountry > 50)
-    risks.push(`País dominante acima de 50% (${formatPct(metrics.topCountry)}).`);
+    risks.push(`País dominante acima de ${formatPct(50, 0)} (${formatPct(metrics.topCountry)}).`);
   if (metrics.topCurrency > 70)
-    risks.push(`Moeda dominante acima de 70% (${formatPct(metrics.topCurrency)}).`);
-  if (exposure && metrics.coverage < 99)
+    risks.push(`Moeda dominante acima de ${formatPct(70, 0)} (${formatPct(metrics.topCurrency)}).`);
+  if (exposure && metrics.coverage < MIN_COVERAGE)
     risks.push(`Dados de exposição incompletos: cobertura de ${formatPct(metrics.coverage)}.`);
   if (risks.length === 0)
     recommendations.push(
@@ -188,21 +200,23 @@ export function portfolioIntelligence(
   if (metrics.largestCompany > 10)
     recommendations.push(
       topCompanies[0]
-        ? `Evitar reforçar ${topCompanies[0].label} (direto + dentro dos ETFs) até o peso relativo diminuir.`
-        : "Evitar reforçar a maior posição até o peso relativo diminuir.",
+        ? `Cada reforço em ${topCompanies[0].label} aumenta este peso (conta o direto e o que está dentro dos ETFs); compras noutras empresas ou ETFs diluem-no sem vender nada.`
+        : "Cada reforço na maior posição aumenta este peso; as outras compras diluem-no sem vender nada.",
     );
   if (positions && positions.length > 0 && metrics.unknownLookThrough > 40)
     recommendations.push(
       "Atualizar a composição dos ETFs com cobertura baixa para confirmar a concentração real por empresa.",
     );
   if (metrics.topSector > 40 || metrics.topCountry > 50)
-    recommendations.push("Privilegiar novos aportes que reduzam a concentração económica.");
-  if (exposure && metrics.coverage < 99)
+    recommendations.push(
+      "Um país ou setor dominante é normal em ETFs globais. Se quiseres baixar esse peso, os próximos aportes noutros países e setores fazem-no sem vender nada.",
+    );
+  if (exposure && metrics.coverage < MIN_COVERAGE)
     recommendations.push(
       "Interpretar as recomendações de concentração com cautela e atualizar os dados de exposição.",
     );
 
-  const coveragePenalty = exposure ? Math.max(0, 99 - metrics.coverage) * 0.12 : 0;
+  const coveragePenalty = exposure ? Math.max(0, MIN_COVERAGE - metrics.coverage) * 0.12 : 0;
   const score = Math.max(
     0,
     Math.min(

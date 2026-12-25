@@ -228,17 +228,72 @@ describe("identidade da empresa por ISIN", () => {
     expect(nvda[0]?.indirect).toBeCloseTo(500, 6);
   });
 
-  it("não junta classes de ações com ISINs diferentes (Alphabet A e C)", () => {
+  it("junta as classes da mesma empresa, mesmo quando uma gestora só publica uma linha (Alphabet A e C)", () => {
+    const A = "US02079K3059";
+    const C = "US02079K1079";
+    const r = computeExposure([
+      // iShares separa A e C; Vanguard junta-as no ISIN da C; WisdomTree só dá o nome antigo.
+      etf({
+        assetId: "e1",
+        holdings: [
+          h("ALPHABET CLASS A", "GOOGL", 0.02, A),
+          h("ALPHABET CLASS C", "GOOG", 0.018, C),
+        ],
+      }),
+      etf({ assetId: "e2", name: "B", holdings: [h("Alphabet Inc", "GOOG", 0.04, C)] }),
+      etf({ assetId: "e3", name: "C", holdings: [h("Google Inc", null, 0.03, null)] }),
+      stock({ name: "Alphabet Inc.", ticker: "GOOGL", value: 1000 }),
+    ]);
+    expect(r.companies).toHaveLength(1);
+    expect(r.companies[0]).toMatchObject({ name: "Alphabet Inc.", symbol: "GOOGL", direct: 1000 });
+    expect(r.companies[0]?.indirect).toBeCloseTo(1080, 6);
+    // Uma contribuição por ETF, mesmo com duas classes.
+    expect(r.companies[0]?.contributors).toHaveLength(4);
+  });
+
+  it("um ticker repetido noutra bolsa não separa a posição direta nem a junta à empresa errada", () => {
+    const r = computeExposure([
+      etf({
+        assetId: "e1",
+        holdings: [
+          h("Kimberly-Clark Corp", "KMB", 0.01, "US4943681035"),
+          h("Kotak Mahindra Bank Ltd", "KMB", 0.03, "INE237A01036"),
+        ],
+      }),
+      stock({ name: "Kimberly-Clark Corporation", ticker: "KMB", value: 500 }),
+    ]);
+    expect(r.companies).toHaveLength(2);
+    const kmb = r.companies.find((c) => c.direct > 0);
+    expect(kmb?.amount).toBeCloseTo(600, 6);
+    expect(r.companies.find((c) => c.direct === 0)?.amount).toBeCloseTo(300, 6);
+  });
+
+  it("não junta empresas cotadas diferentes do mesmo grupo (holding e REIT)", () => {
     const r = computeExposure([
       etf({
         holdings: [
-          h("Alphabet Inc Class A", "GOOGL", 0.02, "US02079K3059"),
-          h("Alphabet Inc Class C", "GOOG", 0.018, "US02079K1079"),
-          h("ALPHABET INC", null, 0.01, null),
+          h("OTSUKA CORP", "4768", 0.01, "JP3188200004"),
+          h("OTSUKA HOLDINGS", "4578", 0.01, "JP3188220002"),
+          h("KEPPEL", "BN4", 0.01, "SG1U68934629"),
+          h("KEPPEL REIT", "K71U", 0.01, "SG1T22929874"),
+          h("MERCK", "MRK", 0.01, "DE0006599905"),
+          h("Merck & Co Inc", "MRK", 0.01, "US58933Y1055"),
         ],
       }),
     ]);
-    // A linha sem ticker nem ISIN tem nome ambíguo: não é atribuída a nenhuma das duas.
+    expect(r.companies).toHaveLength(6);
+  });
+
+  it("um nome que serve a duas empresas fica em linha própria", () => {
+    const r = computeExposure([
+      etf({
+        holdings: [
+          h("MERCK", null, 0.01, "DE0006599905"),
+          h("Merck & Co Inc", "MRK", 0.01, "US58933Y1055"),
+          h("Merck & Co Inc/NJ", null, 0.02, null),
+        ],
+      }),
+    ]);
     expect(r.companies).toHaveLength(3);
   });
 
@@ -248,6 +303,64 @@ describe("identidade da empresa por ISIN", () => {
       etf({ assetId: "e2", name: "B", holdings: [h("Apple Inc", "AAPL", 0.05, null)] }),
     ]);
     expect(r.companies).toHaveLength(1);
+  });
+});
+
+describe("nomes de países e setores das gestoras", () => {
+  it("Korea (South) e South Korea são o mesmo país, com moeda, região e continente", () => {
+    const r = computeExposure([
+      etf({
+        assetId: "e1",
+        holdings: [],
+        exposures: [{ dimension: "country", value: "Korea (South)", weight: 1 }],
+      }),
+      etf({
+        assetId: "e2",
+        holdings: [],
+        exposures: [{ dimension: "country", value: "South Korea", weight: 1 }],
+      }),
+    ]);
+    expect(r.country.map((c) => c.value)).toEqual(["South Korea"]);
+    expect(r.currency.map((c) => c.value)).toEqual(["KRW"]);
+    expect(r.continent.map((c) => c.value)).toEqual(["Ásia"]);
+    expect(r.region.map((c) => c.value)).toEqual(["Ásia Emergente"]);
+  });
+
+  it("o setor dominante soma os nomes das gestoras e do Yahoo, e ignora o resto", () => {
+    const r = computeExposure([
+      etf({
+        value: 1000,
+        holdings: [],
+        exposures: [
+          { dimension: "sector", value: "Finance", weight: 0.3 },
+          { dimension: "sector", value: "Other", weight: 0.7 },
+        ],
+      }),
+      stock({
+        value: 1000,
+        exposures: [{ dimension: "sector", value: "Financial Services", weight: 1 }],
+      }),
+    ]);
+    expect(r.sector.find((s) => s.value === "Financeiro")?.pct).toBeCloseTo(65, 6);
+    expect(r.concentration.topSector).toBeCloseTo(65, 6);
+  });
+
+  it("metais e P2P não contam como dados em falta; «Other» conta", () => {
+    const r = computeExposure([
+      etf({
+        value: 900,
+        holdings: [],
+        exposures: [
+          { dimension: "country", value: "France", weight: 0.99 },
+          { dimension: "country", value: "Other", weight: 0.01 },
+        ],
+      }),
+      stock({ assetId: "m", class: "metal", value: 100, exposures: [] }),
+    ]);
+    expect(r.coverage).toBeCloseTo(89.1, 6);
+    expect(r.securitiesCoverage).toBeCloseTo(99, 6);
+    for (const slices of [r.country, r.sector, r.currency, r.continent, r.development])
+      expect(slices.reduce((s, x) => s + x.pct, 0)).toBeCloseTo(100, 6);
   });
 });
 

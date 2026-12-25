@@ -8,9 +8,11 @@
  */
 import {
   UNKNOWN,
+  canonicalCountry,
   continentOf,
   currencyOfCountry,
   developmentOf,
+  isResidual,
   regionOf,
   sectorLabel,
   type CompanyExposure,
@@ -18,15 +20,18 @@ import {
   type PositionInput,
   type Slice,
 } from "@/lib/exposure-types";
-import { companyNameKey, readableCompanyName } from "@/lib/exposure-display";
-import { isValidIsin } from "@/lib/identifiers";
+import { equityHolding } from "@/lib/etf-sheet";
+import { readableCompanyName } from "@/lib/exposure-display";
+import { issuerResolver, type HoldingIdentity } from "@/lib/holding-identity";
 
 const EQUITY_CLASSES = new Set(["reit", "acao_dividendo", "acao_crescimento"]);
 
-const isinKey = (s?: string | null) => {
-  const v = s?.trim().toUpperCase();
-  return v && isValidIsin(v) ? v : undefined;
-};
+/** Classes sem país nem setor: não há dados em falta, é a natureza do ativo. */
+const NO_GEOGRAPHY = new Set(["metal", "p2p"]);
+
+/** Nome da empresa sem a classe de ações ("Alphabet Class C" → "Alphabet"). */
+const issuerName = (name: string) =>
+  readableCompanyName(name).replace(/\s+(class|series)\s+[a-z]$/i, "");
 
 export interface ExposureReport {
   total: number;
@@ -49,6 +54,11 @@ export interface ExposureReport {
   };
   /** Percentagem do valor da carteira com dados de exposição conhecidos (país). */
   coverage: number;
+  /**
+   * O mesmo, só sobre ETFs, ações e REITs: metais e P2P não têm país, por isso
+   * não contam como dados em falta.
+   */
+  securitiesCoverage: number;
 }
 
 const CLASS_LABELS: Record<string, string> = {
@@ -102,7 +112,12 @@ function weightsFor(position: PositionInput, dimension: Dimension): Map<string, 
     if (e.dimension !== dimension) continue;
     const w = Number(e.weight) || 0;
     if (w <= 0) continue;
-    const label = dimension === "sector" ? sectorLabel(e.value) : e.value;
+    const label =
+      dimension === "sector"
+        ? sectorLabel(e.value)
+        : dimension === "country"
+          ? canonicalCountry(e.value)
+          : e.value;
     out.set(label, (out.get(label) ?? 0) + w);
   }
   const sum = [...out.values()].reduce((s, w) => s + w, 0);
@@ -121,7 +136,7 @@ function weightsFromHoldings(
     if (w <= 0) continue;
     const raw = field === "country" ? h.country : h.sector;
     if (!raw) continue;
-    const label = field === "sector" ? sectorLabel(raw) : raw;
+    const label = field === "sector" ? sectorLabel(raw) : canonicalCountry(raw);
     out.set(label, (out.get(label) ?? 0) + w);
   }
   return out;
@@ -141,49 +156,17 @@ export function computeExposure(positions: PositionInput[]): ExposureReport {
   const currencyB: Bucket = new Map();
 
   const companies = new Map<string, CompanyExposure>();
-  // Identidade da empresa: o ISIN é a chave mais forte. Ticker e nome só servem
-  // para chegar a um ISIN (ou a um ticker) quando a correspondência é única, para
-  // não juntar títulos diferentes (ex.: Alphabet A e C têm ISINs distintos).
-  const nameSymbols = new Map<string, Set<string>>();
-  const tickerIsins = new Map<string, Set<string>>();
-  const nameIsins = new Map<string, Set<string>>();
-  const addTo = (m: Map<string, Set<string>>, k: string, v: string) => {
-    const s = m.get(k) ?? new Set<string>();
-    s.add(v);
-    m.set(k, s);
-  };
-  const unique = (s: Set<string> | undefined) => (s?.size === 1 ? [...s][0] : undefined);
-  for (const p of active) {
-    const entries =
+  // Identidade da empresa pelo emitente (ver `issuerResolver`): as classes A e C
+  // da Alphabet são a mesma empresa, venham de que gestora vierem.
+  const companyKey = issuerResolver(
+    active.flatMap((p): HoldingIdentity[] =>
       p.class === "etf"
-        ? p.holdings
-            .filter((h) => h.asset_class == null || h.asset_class.toLowerCase() === "equity")
-            .map((h) => ({ name: h.name, symbol: h.symbol, isin: h.isin }))
+        ? p.holdings.filter(equityHolding)
         : EQUITY_CLASSES.has(p.class)
           ? [{ name: p.name, symbol: p.ticker, isin: p.isin }]
-          : [];
-    for (const entry of entries) {
-      const name = companyNameKey(entry.name);
-      const ticker = entry.symbol?.trim().toUpperCase() || null;
-      const isin = isinKey(entry.isin);
-      if (ticker) addTo(nameSymbols, name, ticker);
-      if (isin) {
-        if (ticker) addTo(tickerIsins, ticker, isin);
-        if (name) addTo(nameIsins, name, isin);
-      }
-    }
-  }
-  const companyKey = (name: string, symbol: string | null, isin?: string | null) => {
-    const ticker = symbol?.trim().toUpperCase() || undefined;
-    const normalized = companyNameKey(name);
-    const resolvedIsin =
-      isinKey(isin) ??
-      (ticker ? unique(tickerIsins.get(ticker)) : undefined) ??
-      (!ticker || !tickerIsins.has(ticker) ? unique(nameIsins.get(normalized)) : undefined);
-    if (resolvedIsin) return `isin:${resolvedIsin}`;
-    const matched = unique(nameSymbols.get(normalized));
-    return ticker || matched ? `ticker:${ticker || matched}` : `name:${normalized}`;
-  };
+          : [],
+    ),
+  );
   let knownCountryAmount = 0;
 
   for (const p of active) {
@@ -193,30 +176,33 @@ export function computeExposure(positions: PositionInput[]): ExposureReport {
     if (p.class === "etf") {
       for (const h of p.holdings) {
         const w = Number(h.weight) || 0;
-        if (w <= 0 || (h.asset_class != null && h.asset_class.toLowerCase() !== "equity")) continue;
+        if (w <= 0 || !equityHolding(h)) continue;
         const amount = p.value * w;
-        const key = companyKey(h.name, h.symbol, h.isin);
+        const key = companyKey(h);
         const c = companies.get(key) ?? {
-          name: readableCompanyName(h.name),
+          name: issuerName(h.name),
           symbol: h.symbol?.trim().toUpperCase() ?? null,
           direct: 0,
           indirect: 0,
           amount: 0,
           pct: 0,
-          country: h.country ?? null,
+          country: h.country ? canonicalCountry(h.country) : null,
           sector: h.sector ? sectorLabel(h.sector) : null,
           contributors: [],
         };
         c.indirect += amount;
         if (!c.symbol && h.symbol) c.symbol = h.symbol.trim().toUpperCase();
         c.amount += amount;
-        if (!c.country && h.country) c.country = h.country;
+        if (!c.country && h.country) c.country = canonicalCountry(h.country);
         if (!c.sector && h.sector) c.sector = sectorLabel(h.sector);
-        c.contributors.push({ assetId: p.assetId, name: p.name, amount, via: "etf" });
+        // As linhas de um ETF chegam seguidas: várias classes contam como uma contribuição.
+        const last = c.contributors[c.contributors.length - 1];
+        if (last?.assetId === p.assetId) last.amount += amount;
+        else c.contributors.push({ assetId: p.assetId, name: p.name, amount, via: "etf" });
         companies.set(key, c);
       }
     } else if (EQUITY_CLASSES.has(p.class)) {
-      const key = companyKey(p.name, p.ticker, p.isin);
+      const key = companyKey({ name: p.name, symbol: p.ticker, isin: p.isin });
       const country = [...weightsFor(p, "country").keys()][0] ?? null;
       const sector = [...weightsFor(p, "sector").keys()][0] ?? null;
       const c = companies.get(key) ?? {
@@ -230,8 +216,12 @@ export function computeExposure(positions: PositionInput[]): ExposureReport {
         sector,
         contributors: [],
       };
+      // Uma posição direta dá o nome e o ticker à linha (os que o utilizador conhece).
+      if (c.direct === 0) {
+        c.name = readableCompanyName(p.name);
+        if (p.ticker) c.symbol = p.ticker.trim().toUpperCase();
+      }
       c.direct += p.value;
-      if (!c.symbol && p.ticker) c.symbol = p.ticker.trim().toUpperCase();
       c.amount += p.value;
       if (!c.country && country) c.country = country;
       if (!c.sector && sector) c.sector = sector;
@@ -291,7 +281,7 @@ export function computeExposure(positions: PositionInput[]): ExposureReport {
     derived(developmentB, developmentOf);
 
     const knownWeight = [...country.entries()]
-      .filter(([c]) => c !== UNKNOWN)
+      .filter(([c]) => !isResidual(c))
       .reduce((s, [, w]) => s + w, 0);
     knownCountryAmount += p.value * Math.min(1, knownWeight);
   }
@@ -306,7 +296,10 @@ export function computeExposure(positions: PositionInput[]): ExposureReport {
   const country = toSlices(countryB, total);
   const sector = toSlices(sectorB, total);
   const currency = toSlices(currencyB, total);
-  const named = (list: Slice[]) => list.filter((s) => s.value !== UNKNOWN);
+  const named = (list: Slice[]) => list.filter((s) => !isResidual(s.value));
+  const securities = active
+    .filter((p) => !NO_GEOGRAPHY.has(p.class))
+    .reduce((s, p) => s + p.value, 0);
 
   return {
     total,
@@ -328,6 +321,7 @@ export function computeExposure(positions: PositionInput[]): ExposureReport {
       topCurrency: named(currency)[0]?.pct ?? 0,
     },
     coverage: pctOf(knownCountryAmount),
+    securitiesCoverage: securities > 0 ? (knownCountryAmount / securities) * 100 : 100,
   };
 }
 

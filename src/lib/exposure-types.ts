@@ -97,6 +97,10 @@ const CONTINENT: Record<string, string> = {
   Greece: "Europa",
   Turkey: "Europa",
   Russia: "Europa",
+  Romania: "Europa",
+  Iceland: "Europa",
+  Jersey: "Europa",
+  "European Union": "Europa",
   Japan: "Ásia",
   China: "Ásia",
   "Hong Kong": "Ásia",
@@ -114,6 +118,8 @@ const CONTINENT: Record<string, string> = {
   "United Arab Emirates": "Ásia",
   "Saudi Arabia": "Ásia",
   Qatar: "Ásia",
+  Kuwait: "Ásia",
+  Macau: "Ásia",
   Australia: "Oceânia",
   "New Zealand": "Oceânia",
   "South Africa": "África",
@@ -153,6 +159,7 @@ const REGION: Record<string, string> = {
   "United Arab Emirates": "Médio Oriente",
   "Saudi Arabia": "Médio Oriente",
   Qatar: "Médio Oriente",
+  Kuwait: "Médio Oriente",
   "South Africa": "África",
   Nigeria: "África",
   Egypt: "África",
@@ -186,9 +193,12 @@ const DEVELOPED = new Set([
   "Norway",
   "Denmark",
   "Finland",
+  "Jersey",
+  "European Union",
 ]);
 
 const EUROPE_EMERGING = new Set([
+  "Romania",
   "Poland",
   "Czech Republic",
   "Hungary",
@@ -246,6 +256,12 @@ const CURRENCY_BY_COUNTRY: Record<string, string> = {
   "United Arab Emirates": "AED",
   "Saudi Arabia": "SAR",
   Qatar: "QAR",
+  Kuwait: "KWD",
+  Macau: "MOP",
+  Romania: "RON",
+  Iceland: "ISK",
+  Jersey: "GBP",
+  "European Union": "EUR",
   Australia: "AUD",
   "New Zealand": "NZD",
   "South Africa": "ZAR",
@@ -254,6 +270,35 @@ const CURRENCY_BY_COUNTRY: Record<string, string> = {
   Morocco: "MAD",
   Kenya: "KES",
 };
+
+/**
+ * O mesmo país com nomes diferentes nas gestoras: a iShares escreve "Korea
+ * (South)" e a Vanguard "South Korea". Sem isto, metade da Coreia ficava sem
+ * moeda, região nem continente.
+ */
+const COUNTRY_NAMES: Record<string, string> = {
+  us: "United States",
+  usa: "United States",
+  "united states of america": "United States",
+  uk: "United Kingdom",
+  "great britain": "United Kingdom",
+  korea: "South Korea",
+  "korea (south)": "South Korea",
+  "korea, republic of": "South Korea",
+  "russian federation": "Russia",
+  czechia: "Czech Republic",
+  türkiye: "Turkey",
+  macao: "Macau",
+};
+
+export function canonicalCountry(country: string): string {
+  const name = country.trim();
+  return COUNTRY_NAMES[name.toLowerCase()] ?? name;
+}
+
+/** Restos que não identificam um país, setor ou moeda concretos. */
+const RESIDUAL = new Set([UNKNOWN, "Other", "Others", "Outros", "Liquidez e derivados"]);
+export const isResidual = (value: string) => RESIDUAL.has(value);
 
 export function continentOf(country: string | null | undefined): string {
   if (!country) return UNKNOWN;
@@ -299,6 +344,21 @@ const SECTOR_LABELS: Record<string, string> = {
   communicationservices: "Comunicações",
   basic_materials: "Materiais",
   basicmaterials: "Materiais",
+  // Nomes gravados pela sincronização com as gestoras (map_gics_sector) e pelo justETF.
+  informationtechnology: "Tecnologia",
+  finance: "Financeiro",
+  financials: "Financeiro",
+  consumercyclicals: "Consumo Cíclico",
+  consumerdiscretionary: "Consumo Cíclico",
+  consumernoncyclicals: "Consumo Defensivo",
+  consumernoncyclical: "Consumo Defensivo",
+  consumerstaples: "Consumo Defensivo",
+  nonenergymaterials: "Materiais",
+  materials: "Materiais",
+  cashederivados: "Liquidez e derivados",
+  "cashand/orderivatives": "Liquidez e derivados",
+  noncorporate: "Outros",
+  other: "Outros",
 };
 
 export function sectorLabel(raw: string | null | undefined): string {
