@@ -4,7 +4,7 @@
  * reconstruída a partir do histórico de compras e vendas (mesmo ledger do FIFO).
  */
 
-import { todayLisbon } from "@/lib/dates";
+import { addDaysISO, todayLisbon } from "@/lib/dates";
 
 export interface DividendTrade {
   type: string; // "buy" | "sell"
@@ -167,31 +167,36 @@ export const BROKER_MATCH_DAYS = 75;
 /**
  * Ex-dates do Yahoo que um pagamento já confirmado (extrato, manual) cobre sem
  * ter ex-date própria. Cada pagamento fica com a ex-date mais recente que lhe
- * é anterior (até 75 dias), entre as que ainda não têm registo. A sincronização
- * do Yahoo não cria estimativas para estas: seriam o mesmo dividendo em duplicado.
+ * é anterior (até 75 dias), entre as que nenhum outro pagamento confirmado tem.
+ * A sincronização do Yahoo não cria estimativas para estas: seriam o mesmo
+ * dividendo em duplicado. Os lotes do mesmo dia são um só pagamento: se um
+ * deles já tem ex-date, os outros não gastam a do período anterior.
  */
 export function brokerCoveredExDates(
   exDates: readonly string[],
   existing: ReadonlyArray<{
-    id: string;
-    source: string | null;
-    ex_date: string | null;
-    payment_date: string | null;
+    id?: string;
+    source?: string | null;
+    ex_date?: string | null;
+    payment_date?: string | null;
   }>,
 ): Set<string> {
-  const taken = new Set(existing.map((r) => r.ex_date).filter((d): d is string => !!d));
+  const broker = existing.filter((r) => r.source !== "yahoo");
+  const taken = new Set(broker.map((r) => r.ex_date).filter((d): d is string => !!d));
   const free = [...new Set(exDates)]
     .filter((d) => !taken.has(d))
     .sort((a, b) => b.localeCompare(a));
-  const confirmed = existing
-    .filter((r) => r.source !== "yahoo" && !r.ex_date && r.payment_date)
-    .sort((a, b) => b.payment_date!.localeCompare(a.payment_date!));
+  const settled = new Set(broker.filter((r) => r.ex_date).map((r) => r.payment_date?.slice(0, 10)));
+  const payments = new Set(
+    broker
+      .filter((r) => !r.ex_date && r.payment_date)
+      .map((r) => r.payment_date!.slice(0, 10))
+      .filter((d) => !settled.has(d)),
+  );
   const covered = new Set<string>();
-  for (const r of confirmed) {
-    const from = new Date(`${r.payment_date!.slice(0, 10)}T00:00:00Z`);
-    from.setUTCDate(from.getUTCDate() - BROKER_MATCH_DAYS);
-    const fromIso = from.toISOString().slice(0, 10);
-    const ex = free.find((d) => !covered.has(d) && d <= r.payment_date! && d >= fromIso);
+  for (const pay of [...payments].sort((a, b) => b.localeCompare(a))) {
+    const from = addDaysISO(pay, -BROKER_MATCH_DAYS);
+    const ex = free.find((d) => !covered.has(d) && d <= pay && d >= from);
     if (ex) covered.add(ex);
   }
   return covered;
@@ -208,9 +213,9 @@ export type DividendIssue =
   | "wrong_status";
 
 export interface AuditableDividend extends DividendRecord {
+  source?: string | null;
   ex_date?: string | null;
   per_share_native?: number | null;
-  fx_rate?: number | null;
   eligible_quantity?: number | null;
 }
 
@@ -228,7 +233,13 @@ export function auditDividendRecord(
 
   if (!pay) issues.push("missing_payment_date");
   if (pay && pay > today && row.status === "received") issues.push("future_marked_received");
-  if (pay && classifyDividend(pay, today) !== (row.status ?? "")) issues.push("wrong_status");
+  // Uma estimativa cuja data já passou não está errada: espera pelo extrato.
+  if (
+    pay &&
+    paymentState(row, today) !== "unconfirmed" &&
+    classifyDividend(pay, today) !== (row.status ?? "")
+  )
+    issues.push("wrong_status");
 
   if (!row.ex_date) return { issues, expected: null };
 
@@ -259,6 +270,9 @@ export function auditDividendRecord(
     issues.push("not_eligible_at_ex_date");
     return { issues, expected: null };
   }
+  // O extrato da XTB é a referência: parte o pagamento por lote e arredonda ao
+  // cêntimo, por isso nunca bate com quantidade × dividendo por ação.
+  if (row.source === "xtb") return { issues, expected };
   if (Math.abs(Number(row.eligible_quantity ?? -1) - expected.eligibleQuantity) > 1e-6) {
     issues.push("eligible_quantity_mismatch");
   }
@@ -267,14 +281,25 @@ export function auditDividendRecord(
   return { issues, expected };
 }
 
-/** Agrupa registos por chave determinística; grupos com >1 item são duplicados. */
+const assetKey = (r: DividendRecord) => r.asset_id ?? `name:${r.asset_name}`;
+
+/**
+ * Grupos de registos que contam o mesmo dividendo duas vezes:
+ *  - a mesma chave determinística (ativo, ex-date, moeda e valor por ação). As
+ *    linhas da XTB ficam de fora: são lotes do mesmo pagamento, cada uma com o
+ *    seu ID de operação;
+ *  - uma estimativa do Yahoo e o pagamento do extrato que a devia substituir
+ *    (mesma ex-date, mesma data de pagamento, ou pagamento sem ex-date a que
+ *    essa ex-date corresponde).
+ */
 export function findDuplicateGroups<T extends AuditableDividend & { id?: string }>(
   rows: T[],
 ): T[][] {
   const map = new Map<string, T[]>();
   for (const r of rows) {
+    if (r.source === "xtb") continue;
     const key = [
-      r.asset_id ?? `name:${r.asset_name}`,
+      assetKey(r),
       r.ex_date ?? r.payment_date ?? r.paid_at,
       (r.currency ?? "EUR").toUpperCase(),
       (Number(r.per_share_native ?? 0) || 0).toFixed(6),
@@ -283,7 +308,28 @@ export function findDuplicateGroups<T extends AuditableDividend & { id?: string 
     list.push(r);
     map.set(key, list);
   }
-  return [...map.values()].filter((g) => g.length > 1);
+  const groups = [...map.values()].filter((g) => g.length > 1);
+
+  const byAsset = new Map<string, T[]>();
+  for (const r of rows) byAsset.set(assetKey(r), [...(byAsset.get(assetKey(r)) ?? []), r]);
+  for (const list of byAsset.values()) {
+    const broker = list.filter((r) => r.source === "xtb");
+    const estimates = list.filter((r) => r.source === "yahoo" && grossOf(r) > 0);
+    if (broker.length === 0 || estimates.length === 0) continue;
+    const covered = brokerCoveredExDates(
+      estimates.map((e) => e.ex_date).filter((d): d is string => !!d),
+      broker,
+    );
+    for (const e of estimates) {
+      const twins = broker.filter(
+        (b) =>
+          (e.ex_date && b.ex_date === e.ex_date) ||
+          (b.payment_date && b.payment_date === e.payment_date),
+      );
+      if (twins.length > 0 || (e.ex_date && covered.has(e.ex_date))) groups.push([e, ...twins]);
+    }
+  }
+  return groups;
 }
 
 /* ------------------------------------------------------------------ */
@@ -301,14 +347,46 @@ export interface DividendRecord {
   payment_date?: string | null;
   paid_at: string;
   status?: string | null;
+  source?: string | null;
+  fx_rate?: number | null;
+  /** Data (e valor) estimados a partir do Yahoo, ainda sem confirmação do extrato. */
+  payment_date_estimated?: boolean | null;
 }
 
-/** Só entram no total recebido eventos com pagamento efetivo já ocorrido. */
+/**
+ * Situação de um pagamento em `today`:
+ *  - `received`: data confirmada (extrato ou manual) e já passada;
+ *  - `scheduled`: a data de pagamento ainda não chegou;
+ *  - `unconfirmed`: a data estimada já passou, mas nenhum extrato a confirma.
+ * O `status` gravado é do dia da sincronização e envelhece; por isso manda a
+ * data, e uma estimativa nunca passa sozinha a dinheiro recebido.
+ */
+export type PaymentState = "received" | "scheduled" | "unconfirmed";
+
+export function paymentState(d: DividendRecord, today = todayISO()): PaymentState {
+  const pay = (d.payment_date ?? d.paid_at)?.slice(0, 10);
+  if (!pay || d.status === "unknown") return "unconfirmed";
+  if (pay > today) return "scheduled";
+  if (d.payment_date_estimated === true) return "unconfirmed";
+  // Consulta sem a coluna da estimativa: na dúvida, um previsto não conta.
+  if (d.payment_date_estimated == null && d.status === "scheduled") return "unconfirmed";
+  return "received";
+}
+
+/** Só entram no total recebido os pagamentos confirmados e já ocorridos. */
 export function isReceived(d: DividendRecord, today = todayISO()): boolean {
-  if (d.status === "scheduled" || d.status === "unknown") return false;
-  const pay = d.payment_date ?? d.paid_at;
-  if (!pay) return false;
-  return pay <= today;
+  return paymentState(d, today) === "received";
+}
+
+/** Pagamentos cuja data estimada já passou e que o extrato ainda não confirmou. */
+export function totalUnconfirmed(
+  rows: DividendRecord[],
+  today = todayISO(),
+  basis: DividendBasis = "net",
+): number {
+  return rows
+    .filter((d) => paymentState(d, today) === "unconfirmed")
+    .reduce((s, d) => s + amountOf(d, basis), 0);
 }
 
 export function grossOf(d: DividendRecord): number {
@@ -407,6 +485,17 @@ export function receivedByAsset(
   return [...map.values()].sort((a, b) => b.total - a.total);
 }
 
+/**
+ * Valor bruto na moeda de origem. Numa linha da XTB, `amount_native` pode ser o
+ * da posição inteira (herdado da estimativa do Yahoo) quando o pagamento veio
+ * partido por lotes: usa-se o valor em euros da linha, ao câmbio registado.
+ */
+function nativeAmountOf(d: DividendRecord): number {
+  const fx = Number(d.fx_rate) || 0;
+  if (d.source === "xtb" && fx > 0) return grossOf(d) / fx;
+  return Number(d.amount_native ?? grossOf(d)) || 0;
+}
+
 /** Totais na moeda original, por moeda. */
 export function receivedByCurrency(
   rows: DividendRecord[],
@@ -416,7 +505,7 @@ export function receivedByCurrency(
   for (const d of rows) {
     if (!isReceived(d, today)) continue;
     const cur = (d.currency ?? "EUR").toUpperCase();
-    out[cur] = (out[cur] ?? 0) + (Number(d.amount_native ?? grossOf(d)) || 0);
+    out[cur] = (out[cur] ?? 0) + nativeAmountOf(d);
   }
   return out;
 }
