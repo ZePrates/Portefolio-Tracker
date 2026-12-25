@@ -101,11 +101,15 @@ function AlertList({
             <ShieldAlert aria-hidden className="h-3 w-3" />
             {a.severity === "error" ? "Erro" : a.severity === "warning" ? "Aviso" : "Info"}
           </Badge>
-          <p className="min-w-0 flex-1 text-sm">{a.message}</p>
+          <p className="min-w-0 flex-1 text-sm">
+            {/* Sem o nome, "Preço com mais de 3 dias" não dizia de que ativo se tratava. */}
+            {a.assetName && <span className="font-medium">{a.assetName}: </span>}
+            {a.message}
+          </p>
           {a.href && (
             <Link
               to={a.href}
-              className="shrink-0 rounded-md bg-foreground/[0.06] px-2.5 py-1 text-sm font-medium transition-colors hover:bg-foreground/10"
+              className="tap shrink-0 rounded-md bg-foreground/[0.06] px-2.5 py-1 text-sm font-medium transition-colors hover:bg-foreground/10"
             >
               Abrir
             </Link>
@@ -113,9 +117,9 @@ function AlertList({
           <button
             type="button"
             onClick={() => onDismiss(a)}
-            aria-label="Dispensar aviso"
+            aria-label={`Dispensar aviso: ${a.assetName ? `${a.assetName}, ` : ""}${a.message}`}
             title="Dispensar aviso"
-            className="-m-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-foreground/10 hover:text-foreground"
+            className="tap -m-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-foreground/10 hover:text-foreground"
           >
             <X aria-hidden className="h-4 w-4" />
           </button>
@@ -145,7 +149,9 @@ function AlertsStrip({
 }) {
   const n = alerts.length;
   const title = `${n} ${n === 1 ? "aviso" : "avisos"} nos teus dados`;
-  const preview = alerts.slice(0, 2).map((a) => a.message);
+  const preview = alerts
+    .slice(0, 2)
+    .map((a) => (a.assetName ? `${a.assetName}: ${a.message}` : a.message));
   const extra = n - preview.length;
   const panelId = "alerts-strip-panel";
   return (
@@ -249,7 +255,7 @@ function DashboardPage() {
   const refreshPrices = async () => {
     if (refreshing) return;
     setRefreshing(true);
-    const toastId = toast.loading("A obter cotações...");
+    const toastId = toast.loading("A obter cotações…");
     try {
       const res = (await refreshFn({ data: { class: null } })) as {
         updated: number;
@@ -422,7 +428,9 @@ function DashboardPage() {
       className="min-h-11 sm:min-h-[34px] sm:py-1"
     >
       {!refreshing && <RefreshCw aria-hidden className="h-[15px] w-[15px]" />}
-      Atualizar<span className="hidden sm:inline"> cotações</span>
+      <span>
+        Atualizar<span className="hidden sm:inline"> cotações</span>
+      </span>
     </Button>
   );
 
