@@ -9,6 +9,16 @@ import { strFromU8, unzipSync } from "fflate";
 
 export type XlsxSheets = Record<string, Array<Array<string | null>>>;
 
+/**
+ * Um .xlsx é um ZIP: 5 MB podem expandir-se para gigabytes e bloquear o
+ * browser. Só se descomprimem as partes que se leem, e até este tamanho.
+ */
+const MAX_UNZIPPED_BYTES = 80_000_000;
+const NEEDED_PART =
+  /^xl\/(workbook\.xml|_rels\/workbook\.xml\.rels|sharedStrings\.xml|worksheets\/[^/]+\.xml)$/i;
+/** Última coluna do Excel (XFD): uma referência maior é um ficheiro estragado. */
+const MAX_COLUMNS = 16_384;
+
 const ENTITIES: Record<string, string> = {
   lt: "<",
   gt: ">",
@@ -22,7 +32,7 @@ function decodeXml(s: string): string {
     if (e[0] === "#") {
       const code =
         e[1] === "x" || e[1] === "X" ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10);
-      return Number.isFinite(code) ? String.fromCodePoint(code) : m;
+      return code >= 0 && code <= 0x10ffff ? String.fromCodePoint(code) : m;
     }
     return ENTITIES[e] ?? m;
   });
@@ -47,10 +57,20 @@ function resolveTarget(target: string): string {
 
 export function readXlsx(bytes: Uint8Array): XlsxSheets {
   let files: Record<string, Uint8Array>;
+  let unzipped = 0;
   try {
-    files = unzipSync(bytes);
+    files = unzipSync(bytes, {
+      filter: (f) => {
+        if (!NEEDED_PART.test(f.name)) return false;
+        unzipped += f.originalSize;
+        return unzipped <= MAX_UNZIPPED_BYTES;
+      },
+    });
   } catch {
     throw new Error("O ficheiro não é um Excel (.xlsx) válido.");
+  }
+  if (unzipped > MAX_UNZIPPED_BYTES) {
+    throw new Error("O Excel é demasiado grande depois de aberto: exporta um período menor.");
   }
   const read = (path: string) => {
     const f = files[path];
@@ -60,9 +80,9 @@ export function readXlsx(bytes: Uint8Array): XlsxSheets {
   const rels = read("xl/_rels/workbook.xml.rels");
   if (!workbook || !rels) throw new Error("O ficheiro não é um Excel (.xlsx) válido.");
 
-  const shared = [...(read("xl/sharedStrings.xml") ?? "").matchAll(/<si>([\s\S]*?)<\/si>/g)].map(
-    (m) => textOf(m[1]!),
-  );
+  const shared = [
+    ...(read("xl/sharedStrings.xml") ?? "").matchAll(/<si\s*(?:\/>|>([\s\S]*?)<\/si>)/g),
+  ].map((m) => textOf(m[1] ?? ""));
   const targets = new Map(
     [...rels.matchAll(/<Relationship\b([^>]*)\/?>/g)].map((m) => {
       const id = /\bId="([^"]+)"/.exec(m[1]!)?.[1] ?? "";
@@ -79,9 +99,9 @@ export function readXlsx(bytes: Uint8Array): XlsxSheets {
     const xml = target ? read(resolveTarget(target)) : null;
     if (!name || !xml) continue;
     const rows: Array<Array<string | null>> = [];
-    for (const r of xml.matchAll(/<row\b[^>]*>([\s\S]*?)<\/row>/g)) {
+    for (const r of xml.matchAll(/<row\b[^>]*?(?:\/>|>([\s\S]*?)<\/row>)/g)) {
       const row: Array<string | null> = [];
-      for (const c of r[1]!.matchAll(/<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)) {
+      for (const c of (r[1] ?? "").matchAll(/<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)) {
         const attrs = c[1]!;
         const body = c[2] ?? "";
         const ref = /\br="([A-Z]+\d+)"/.exec(attrs)?.[1];
@@ -93,6 +113,7 @@ export function readXlsx(bytes: Uint8Array): XlsxSheets {
           value = v == null ? null : type === "s" ? (shared[Number(v)] ?? null) : decodeXml(v);
         }
         const idx = ref ? columnIndex(ref) : row.length;
+        if (idx < 0 || idx >= MAX_COLUMNS) continue;
         while (row.length < idx) row.push(null);
         row[idx] = value;
       }
