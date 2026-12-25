@@ -19,7 +19,8 @@ import {
   VALUE_COLOR,
 } from "@/components/chart-kit";
 import { Card, EmptyState, MetricCard, Segmented } from "@/components/ui-bits";
-import { privateEUR } from "@/components/private-value";
+import { Skeleton } from "@/components/ui/skeleton";
+import { privateEUR, privateSignedEUR } from "@/components/private-value";
 
 const SCOPES: { value: BenchmarkScope; label: string }[] = [
   { value: "total", label: "Carteira toda" },
@@ -32,20 +33,23 @@ export function BenchmarkCard({
   scope,
   onScopeChange,
   hidden,
+  loading = false,
 }: {
   comparison: BenchmarkComparison | null;
   scope: BenchmarkScope;
   onScopeChange: (scope: BenchmarkScope) => void;
   hidden: boolean;
+  /** As cotações do índice ainda vêm a caminho: não mostrar já o retorno fixo de reserva. */
+  loading?: boolean;
 }) {
   const rate = formatNumber(comparison?.annualReturnPct ?? SP500_ANNUAL_RETURN_PCT, 2);
   const market = comparison?.source === "market";
   const label = market ? "S&P 500" : `S&P 500 a ${rate} %`;
   return (
     <Card
-      title={market ? "Carteira vs. S&P 500" : `Carteira vs. S&P 500 (${rate} %/ano)`}
+      title={market || loading ? "Carteira vs. S&P 500" : `Carteira vs. S&P 500 (${rate} %/ano)`}
       description={
-        market
+        market || loading
           ? `Os mesmos aportes e vendas, nas mesmas datas, no S&P 500 real: cada aporte compra unidades do ${SP500_SYMBOL} (em EUR, dividendos reinvestidos) ao fecho desse dia. Desde o primeiro movimento, independentemente do período escolhido.`
           : `Os mesmos aportes e vendas, nas mesmas datas, num S&P 500 que rendesse ${rate} % ao ano com dividendos reinvestidos. Desde o primeiro movimento, independentemente do período escolhido.`
       }
@@ -58,7 +62,12 @@ export function BenchmarkCard({
         />
       }
     >
-      {comparison ? (
+      {loading ? (
+        <div aria-busy="true" aria-label="A carregar" className="space-y-3">
+          <Skeleton className="h-24 w-full" />
+          <Skeleton className="h-64 w-full" />
+        </div>
+      ) : comparison ? (
         <BenchmarkBody c={comparison} label={label} hidden={hidden} />
       ) : (
         <EmptyState
@@ -103,13 +112,8 @@ function BenchmarkBody({
         />
         <MetricCard
           label={ahead ? "À frente do S&P 500" : "Atrás do S&P 500"}
-          value={
-            <>
-              {ahead ? "+" : ""}
-              {privateEUR(c.difference, hidden)}
-            </>
-          }
-          sub={c.differencePct == null ? "" : formatPct(c.differencePct, 1)}
+          value={<>{privateSignedEUR(c.difference, hidden)}</>}
+          sub={c.differencePct == null ? "" : `${formatPct(c.differencePct, 1)} face ao índice`}
           tone={ahead ? "positive" : "negative"}
         />
       </div>
@@ -142,7 +146,7 @@ function BenchmarkBody({
             tick={AXIS_TICK}
             axisLine={false}
             tickLine={false}
-            width={52}
+            width={64}
             tickFormatter={(v: number) => (hidden ? "•" : formatEURCompact(v))}
           />
           <Tooltip
