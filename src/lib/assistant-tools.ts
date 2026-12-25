@@ -235,6 +235,7 @@ const exposureTool = defineTool({
     const base = {
       totalValue: report.total,
       coveragePct: report.coverage,
+      securitiesCoveragePct: report.securitiesCoverage,
       concentration: report.concentration,
     };
     if (input.dimension === "companies") {

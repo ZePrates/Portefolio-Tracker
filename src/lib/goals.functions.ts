@@ -132,7 +132,7 @@ export const getFireProgress = createServerFn({ method: "GET" })
       sb
         .from("dividends")
         .select(
-          "asset_id, asset_name, amount, gross_amount, net_amount, paid_at, payment_date, status",
+          "asset_id, asset_name, amount, gross_amount, net_amount, paid_at, payment_date, payment_date_estimated, status",
         ),
       // Juros P2P (Scramble) também são rendimento passivo; depósitos e levantamentos são aportes.
       sb
