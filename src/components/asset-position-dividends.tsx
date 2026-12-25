@@ -3,13 +3,16 @@ import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import type { Asset, Dividend } from "@/lib/portfolio-types";
 import { listDividends } from "@/lib/portfolio.functions";
+import { getAssetExposure } from "@/lib/exposure.functions";
 import {
   grossOf,
-  isReceived,
   lastDividend,
   nextDividend,
+  paymentState,
   totalReceived,
   totalScheduled,
+  totalUnconfirmed,
+  type PaymentState,
 } from "@/lib/dividends";
 import { formatDatePt, formatPct, formatQuantity } from "@/lib/format";
 import { netYield, realYield, yieldOnCost } from "@/lib/real-yield";
@@ -26,6 +29,13 @@ export interface PositionLot {
   unitCost: number;
   traded_at: string;
 }
+
+/** Nota ao lado de cada pagamento da lista; os recebidos não precisam de nenhuma. */
+const PAYMENT_NOTE: Record<PaymentState, string> = {
+  received: "",
+  scheduled: "(previsto)",
+  unconfirmed: "(por confirmar)",
+};
 
 /** Dividendos de um ativo: totais, último, próximo e a lista. */
 export function PositionDividends({
@@ -56,11 +66,23 @@ export function PositionDividends({
     const rows = assetDividends as never[];
     return {
       received: totalReceived(rows),
-      scheduled: totalScheduled(rows),
+      // Uma estimativa com a data já passada não é "prevista": espera pelo extrato.
+      scheduled: totalScheduled(rows) - totalUnconfirmed(rows),
+      unconfirmed: totalUnconfirmed(rows),
       last: lastDividend(rows) as (Dividend & { payment_date?: string | null }) | null,
       next: nextDividend(rows) as (Dividend & { payment_date?: string | null }) | null,
     };
   }, [assetDividends]);
+
+  // País da empresa (perfil): sem ele, um ADR como o da Novo Nordisk contava como dos EUA.
+  // É a mesma consulta da "Exposição subjacente", por isso não custa outro pedido.
+  const exposureFn = useServerFn(getAssetExposure);
+  const { data: exposure, isPending: profilePending } = useQuery({
+    queryKey: ["asset-exposure", assetId],
+    queryFn: () => exposureFn({ data: { assetId } }),
+    enabled: !!asset,
+  });
+  const domicile = exposure?.profile?.domicile ?? null;
 
   const yields = useMemo(() => {
     if (!asset) return null;
@@ -72,16 +94,16 @@ export function PositionDividends({
         : price > 0
           ? (Number(asset.current_price) || 0) / price
           : 0;
-    const wht = withholdingRateFor(asset).rate;
+    const wht = withholdingRateFor({ ...asset, domicile }).rate;
     const forwardPct = real?.forwardPct ?? (Number(asset.annual_yield) || null);
     return {
       real,
       forwardPct,
       onCost: real ? yieldOnCost(real.forwardDps, fx, Number(asset.average_price) || 0) : null,
-      net: forwardPct != null ? netYield(forwardPct, wht) : null,
+      net: forwardPct != null && !profilePending ? netYield(forwardPct, wht) : null,
       wht,
     };
-  }, [asset, assetDividends]);
+  }, [asset, assetDividends, domicile, profilePending]);
 
   return (
     <section>
@@ -158,14 +180,19 @@ export function PositionDividends({
           </div>
         </div>
       </div>
+      {divStats.unconfirmed > 0 && (
+        <p className="mt-2 text-xs text-muted-foreground">
+          Por confirmar: {privateEUR(divStats.unconfirmed, hidden)} (líquido). A data estimada já
+          passou; contam como recebidos quando importares o extrato.
+        </p>
+      )}
       {assetDividends.length > 0 && (
         <ul className="mt-2 max-h-40 space-y-1 overflow-y-auto text-xs text-muted-foreground">
           {assetDividends.map((d) => (
             <li key={d.id} className="flex justify-between">
               <span>{formatDatePt(d.payment_date ?? d.paid_at)}</span>
               <span>
-                {privateEUR(grossOf(d as never), hidden)}{" "}
-                {isReceived(d as never) ? "" : "(previsto)"}
+                {privateEUR(grossOf(d as never), hidden)} {PAYMENT_NOTE[paymentState(d)]}
               </span>
             </li>
           ))}
