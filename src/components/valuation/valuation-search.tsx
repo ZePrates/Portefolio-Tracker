@@ -142,7 +142,7 @@ export function ValuationSearch({
             type="button"
             onClick={() => pick(c.symbol)}
             className={cn(
-              "rounded-full border px-2.5 py-0.5 text-xs transition-colors hover:bg-accent",
+              "min-h-8 rounded-full border px-3 py-1 text-xs transition-colors hover:bg-accent sm:min-h-6 sm:px-2.5 sm:py-0.5",
               current === c.symbol ? "border-primary text-primary" : "border-border",
             )}
             title={c.label}

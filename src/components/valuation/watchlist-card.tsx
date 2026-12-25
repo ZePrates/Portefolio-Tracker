@@ -1,9 +1,18 @@
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { RefreshCw, Star, Target, TriangleAlert, X } from "lucide-react";
+import { RefreshCw, Star, Target, X } from "lucide-react";
 import { toast } from "sonner";
-import { Badge, Button, Card, EmptyState, IconButton, TextInput } from "@/components/ui-bits";
+import {
+  Badge,
+  Button,
+  Card,
+  EmptyState,
+  ErrorState,
+  IconButton,
+  TextInput,
+  useConfirm,
+} from "@/components/ui-bits";
 import { formatNumber, parseNumberPt } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { analyzeCompany, type CompanyAnalysis } from "@/lib/valuation/analyze";
@@ -11,7 +20,7 @@ import type { CompanyData } from "@/lib/valuation/types";
 import { getCompanyData } from "@/lib/valuation.functions";
 import { isBelowTarget, targetGap, type WatchlistEntry } from "@/lib/watchlist";
 import { removeFromWatchlist, setWatchlistTarget } from "@/lib/watchlist.functions";
-import { SimpleTable, VerdictBadge } from "@/components/valuation/bits";
+import { SimpleTable, VerdictBadge, WarningsTip } from "@/components/valuation/bits";
 import { money, pct, signedPct } from "@/components/valuation/format";
 import { useWatchlist } from "@/components/valuation/use-watchlist";
 
@@ -124,92 +133,133 @@ export function WatchlistCard({ onOpen }: { onOpen: (symbol: string) => void }) 
       }
     >
       {list.error ? (
-        <p className="text-sm text-destructive">{errMsg(list.error)}</p>
-      ) : (
-        <SimpleTable
-          firstColWide
-          head={[
-            "Empresa",
-            "Preço",
-            "Valor justo",
-            "Potencial",
-            "Veredito",
-            "Preço-alvo",
-            "Face ao alvo",
-            "",
-          ]}
-          rows={entries.map((e) => {
-            const r = rows[e.symbol];
-            const ok = r?.status === "ok" ? r : null;
-            const cur = ok?.data.market.currency ?? "";
-            const upside = ok?.analysis.composite.upside ?? null;
-            const gap = ok ? targetGap(ok.data.market.price, e.targetPrice) : null;
-            const warnings = ok?.analysis.flags.filter((f) => f.severity === "aviso") ?? [];
-            return [
-              <span key="n" className="block max-w-56">
-                <span className="block truncate font-medium">{e.name}</span>
-                <span className="text-xs text-muted-foreground">{e.symbol}</span>
-              </span>,
-              ok ? money(ok.data.market.price, cur) : r?.status === "pending" ? "…" : "—",
-              ok ? money(ok.analysis.composite.fairValue, cur) : "—",
-              ok ? (
-                <span
-                  key="u"
-                  className={cn(
-                    (upside ?? 0) >= 0.15 && "text-success",
-                    (upside ?? 0) <= -0.15 && "text-destructive",
-                  )}
-                >
-                  {signedPct(upside)}
-                </span>
-              ) : (
-                "—"
-              ),
-              ok ? (
-                <span key="v" className="inline-flex items-center gap-1.5">
-                  <VerdictBadge verdict={ok.analysis.composite.verdict} />
-                  {warnings.length > 0 && (
-                    <span
-                      className="inline-flex text-warning"
-                      title={warnings.map((f) => f.text).join("\n\n")}
-                    >
-                      <TriangleAlert aria-hidden className="h-3.5 w-3.5" />
-                      <span className="sr-only">Com alertas: abre a análise para ler</span>
-                    </span>
-                  )}
-                </span>
-              ) : r?.status === "error" ? (
-                <span
-                  key="e"
-                  className="inline-block max-w-56 whitespace-normal text-left text-xs text-destructive"
-                >
-                  {r.message}
-                </span>
-              ) : (
-                "—"
-              ),
-              <TargetInput key={`t-${e.symbol}-${e.targetPrice ?? ""}`} entry={e} currency={cur} />,
-              gap == null ? (
-                "—"
-              ) : gap < 0 ? (
-                <Badge key="g" tone="gain">
-                  <Target aria-hidden className="h-3 w-3" />
-                  {pct(-gap)} abaixo
-                </Badge>
-              ) : (
-                <span key="g" className="text-muted-foreground">
-                  {gap === 0 ? "No alvo" : `${pct(gap)} acima`}
-                </span>
-              ),
-              <span key="a" className="inline-flex items-center gap-1">
-                <Button size="sm" variant="ghost" onClick={() => onOpen(e.symbol)}>
-                  Abrir
-                </Button>
-                <RemoveButton entry={e} />
-              </span>,
-            ];
-          })}
+        <ErrorState
+          title="Não foi possível carregar a watchlist"
+          onRetry={() => void list.refetch()}
         />
+      ) : (
+        <>
+          <ul className="divide-y divide-border md:hidden">
+            {entries.map((e) => {
+              const r = rows[e.symbol];
+              const ok = r?.status === "ok" ? r : null;
+              const cur = ok?.data.market.currency ?? "";
+              const gap = ok ? targetGap(ok.data.market.price, e.targetPrice) : null;
+              return (
+                <li key={e.symbol} className="py-3 first:pt-0 last:pb-0">
+                  <div className="flex items-start justify-between gap-2">
+                    <button
+                      type="button"
+                      onClick={() => onOpen(e.symbol)}
+                      aria-label={`Abrir a avaliação de ${e.name}`}
+                      className="min-w-0 text-left"
+                    >
+                      <span className="block text-sm font-medium underline-offset-2 hover:underline">
+                        {e.name}
+                      </span>
+                      <span className="num block text-xs text-muted-foreground">
+                        {e.symbol}
+                        {ok && ` · ${money(ok.data.market.price, cur)}`}
+                      </span>
+                    </button>
+                    <RemoveButton entry={e} />
+                  </div>
+                  {ok && (
+                    <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-muted-foreground">
+                      <VerdictBadge verdict={ok.analysis.composite.verdict} />
+                      <span className="num">
+                        justo {money(ok.analysis.composite.fairValue, cur)} (
+                        {signedPct(ok.analysis.composite.upside)})
+                      </span>
+                    </div>
+                  )}
+                  {r?.status === "error" && (
+                    <p className="mt-1 text-xs text-destructive">{r.message}</p>
+                  )}
+                  <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                    Preço-alvo
+                    <TargetInput
+                      key={`m-${e.symbol}-${e.targetPrice ?? ""}`}
+                      entry={e}
+                      currency={cur}
+                    />
+                    {gap != null && <GapBadge gap={gap} />}
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+          <SimpleTable
+            className="hidden md:block"
+            firstColWide
+            head={[
+              "Empresa",
+              "Preço",
+              "Valor justo",
+              "Potencial",
+              "Veredito",
+              "Preço-alvo",
+              "Face ao alvo",
+              "",
+            ]}
+            rows={entries.map((e) => {
+              const r = rows[e.symbol];
+              const ok = r?.status === "ok" ? r : null;
+              const cur = ok?.data.market.currency ?? "";
+              const upside = ok?.analysis.composite.upside ?? null;
+              const gap = ok ? targetGap(ok.data.market.price, e.targetPrice) : null;
+              const warnings = ok?.analysis.flags.filter((f) => f.severity === "aviso") ?? [];
+              return [
+                <span key="n" className="block max-w-56">
+                  <span className="block truncate font-medium">{e.name}</span>
+                  <span className="text-xs text-muted-foreground">{e.symbol}</span>
+                </span>,
+                ok ? money(ok.data.market.price, cur) : r?.status === "pending" ? "…" : "—",
+                ok ? money(ok.analysis.composite.fairValue, cur) : "—",
+                ok ? (
+                  <span
+                    key="u"
+                    className={cn(
+                      (upside ?? 0) >= 0.15 && "text-success",
+                      (upside ?? 0) <= -0.15 && "text-destructive",
+                    )}
+                  >
+                    {signedPct(upside)}
+                  </span>
+                ) : (
+                  "—"
+                ),
+                ok ? (
+                  <span key="v" className="inline-flex items-center gap-1.5">
+                    <VerdictBadge verdict={ok.analysis.composite.verdict} />
+                    <WarningsTip name={e.name} texts={warnings.map((f) => f.text)} />
+                  </span>
+                ) : r?.status === "error" ? (
+                  <span
+                    key="e"
+                    className="inline-block max-w-56 whitespace-normal text-left text-xs text-destructive"
+                  >
+                    {r.message}
+                  </span>
+                ) : (
+                  "—"
+                ),
+                <TargetInput
+                  key={`t-${e.symbol}-${e.targetPrice ?? ""}`}
+                  entry={e}
+                  currency={cur}
+                />,
+                gap == null ? "—" : <GapBadge key="g" gap={gap} />,
+                <span key="a" className="inline-flex items-center gap-1">
+                  <Button size="sm" variant="ghost" onClick={() => onOpen(e.symbol)}>
+                    Abrir
+                  </Button>
+                  <RemoveButton entry={e} />
+                </span>,
+              ];
+            })}
+          />
+        </>
       )}
       {entries.length > 0 && (
         <p className="mt-3 text-xs text-muted-foreground">
@@ -218,6 +268,23 @@ export function WatchlistCard({ onOpen }: { onOpen: (symbol: string) => void }) 
         </p>
       )}
     </Card>
+  );
+}
+
+/** Distância do preço ao alvo: abaixo é o que se espera ver. */
+function GapBadge({ gap }: { gap: number }) {
+  if (gap >= 0) {
+    return (
+      <span className="text-muted-foreground">
+        {gap === 0 ? "No alvo" : `${pct(gap)} acima do alvo`}
+      </span>
+    );
+  }
+  return (
+    <Badge tone="gain">
+      <Target aria-hidden className="h-3 w-3" />
+      {pct(-gap)} abaixo do alvo
+    </Badge>
   );
 }
 
@@ -286,6 +353,19 @@ function TargetInput({ entry, currency }: { entry: WatchlistEntry; currency: str
 function RemoveButton({ entry }: { entry: WatchlistEntry }) {
   const qc = useQueryClient();
   const removeFn = useServerFn(removeFromWatchlist);
+  const confirm = useConfirm();
+  const ask = async () => {
+    // Sem alvo, basta voltar a adicionar; com alvo, perde-se o preço definido.
+    const ok =
+      entry.targetPrice == null ||
+      (await confirm({
+        title: `Retirar ${entry.name} da watchlist?`,
+        description: "O preço-alvo que definiste perde-se e o resumo das 9h deixa de avisar.",
+        confirmLabel: "Retirar",
+        destructive: true,
+      }));
+    if (ok) remove.mutate();
+  };
   const remove = useMutation({
     mutationFn: () => removeFn({ data: { symbol: entry.symbol } }),
     onSuccess: () => {
@@ -297,9 +377,9 @@ function RemoveButton({ entry }: { entry: WatchlistEntry }) {
   return (
     <IconButton
       label={`Retirar ${entry.name} da watchlist`}
-      onClick={() => remove.mutate()}
+      onClick={() => void ask()}
       disabled={remove.isPending}
-      className="h-8 w-8 sm:h-8 sm:w-8"
+      className="-mt-1 shrink-0 sm:h-8 sm:w-8 md:mt-0"
     >
       <X aria-hidden className="h-3.5 w-3.5" />
     </IconButton>

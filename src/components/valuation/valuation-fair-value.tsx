@@ -347,7 +347,7 @@ function MonteCarloBlock({ data, a }: { data: CompanyData; a: CompanyAnalysis })
         height={200}
         className="mt-3"
       >
-        <BarChart data={bars}>
+        <BarChart data={bars} margin={{ top: 20, right: 8, bottom: 0, left: 0 }}>
           <CartesianGrid {...GRID_PROPS} />
           <XAxis
             dataKey="x"
@@ -355,6 +355,8 @@ function MonteCarloBlock({ data, a }: { data: CompanyData; a: CompanyAnalysis })
             axisLine={AXIS_LINE}
             tickLine={false}
             tickFormatter={(v: number) => formatNumber(v, 0)}
+            interval="preserveStartEnd"
+            minTickGap={12}
           />
           <YAxis tick={AXIS_TICK} axisLine={false} tickLine={false} width={36} />
           <Tooltip
