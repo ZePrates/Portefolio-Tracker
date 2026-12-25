@@ -19,13 +19,13 @@ Aplicação pessoal para acompanhar, analisar e projetar uma carteira de investi
 | **Importar extrato XTB**                                               | Concilia movimentos com o valor real do broker e confirma dividendos e retenções; idempotente                                                                                                                                                                                                                                                                                                                                                                                   |
 | **Fecho do mês**                                                       | Passos da rotina mensal (extrato XTB, dividendos, Elementum e Scramble): os dois primeiros ficam feitos quando os dados chegam, os outros confirmam-se à mão                                                                                                                                                                                                                                                                                                                    |
 
-Uma tarefa diária (21:30 UTC, agendada no GitHub Actions: `.github/workflows/daily-snapshot.yml`) atualiza as cotações, guarda a fotografia da carteira e completa os fechos diários de cada posição em `/api/public/cron/daily-snapshot`.
+Uma tarefa diária (`/api/public/cron/daily-snapshot`) atualiza as cotações, completa os fechos diários de cada posição e guarda a fotografia da carteira. É agendada na Vercel (22:00 UTC, `crons` em `vite.config.ts`), com o GitHub Actions de reserva (21:30 UTC, `.github/workflows/daily-snapshot.yml`, que chega a atrasar horas). A fotografia fica com a data do último agendamento das 21:30 UTC, corra a tarefa à hora que correr, e repetir atualiza as mesmas linhas. Só o HTTP 200 é sucesso: 207 quer dizer que nada, ou só parte, ficou gravado.
 
 **Fechos diários (`asset_price_history`).** Um fecho por ativo e dia, na moeda da cotação (GBp já em GBP), vindo do Yahoo. A primeira sincronização guarda 400 dias; as seguintes só os dias em falta (revendo os últimos 5). Corre ao abrir a app, na tarefa diária e antes do resumo das 9h; nunca apaga fechos. Alimenta os minigráficos e as variações 1D/1S/1M/1A das tabelas, o mapa de calor do dashboard, o resumo das 9h, a comparação em base 100 (Desempenho) e o gráfico de preço da ficha de cada posição (que só pede ao Yahoo os intervalos mais longos do que o guardado).
 
 **FIRE realista.** O aporte usado é a média dos últimos 12 meses completos (compras menos vendas e dividendos, mais o capital P2P); o valor previsto só conta com menos de 6 meses de histórico. Se o retorno escolhido passar de 7 % real, as contas usam o histórico (5 % real) e o escolhido fica na tabela de cenários. O que está guardado não muda.
 
-**Cópia de segurança.** Aos domingos (20:17 UTC, `.github/workflows/backup.yml`) a app lê as tabelas, cifra-as com a `BACKUP_PASSPHRASE` (AES-256-GCM) e guarda o ficheiro no Vercel Blob privado `portefolio-backups`, fora do Supabase. Relê e confirma cada cópia e guarda as 12 mais recentes. Para recuperar: descarregar o `.ptbk` em _Vercel > Storage_ e correr `node scripts/abrir-copia.mjs <copia.ptbk> <saida.json>`; o JSON traz as linhas de cada tabela. Uma tabela nova tem de entrar em `src/lib/backup.ts` (há um teste que o exige). **Sem a frase-chave a cópia não abre:** guardá-la também num gestor de palavras-passe.
+**Cópia de segurança.** Aos domingos (20:17 UTC, `.github/workflows/backup.yml`) a app lê as tabelas e os relatórios do IRS guardados no bucket `tax-documents` (até 40 MB no total, dos anos mais recentes para os mais antigos), cifra tudo com a `BACKUP_PASSPHRASE` (AES-256-GCM) e guarda o ficheiro no Vercel Blob privado `portefolio-backups`, fora do Supabase. Relê e confirma cada cópia e guarda as 12 mais recentes. Para recuperar: descarregar o `.ptbk` em _Vercel > Storage_ e correr `node scripts/abrir-copia.mjs <copia.ptbk> <saida.json>`; o JSON traz as linhas de cada tabela e os relatórios saem para a pasta `<saida>-ficheiros`. Um HTTP 207 quer dizer que a cópia ficou guardada, mas sem algum desses ficheiros. Uma tabela nova tem de entrar em `src/lib/backup.ts` (há um teste que o exige). **Sem a frase-chave a cópia não abre:** guardá-la também num gestor de palavras-passe.
 
 > ⚠️ Os cálculos fiscais são uma ajuda ao preenchimento, não aconselhamento fiscal. Confirma sempre no Portal das Finanças.
 
@@ -33,7 +33,7 @@ Uma tarefa diária (21:30 UTC, agendada no GitHub Actions: `.github/workflows/da
 
 - **Frontend:** TanStack Start + TypeScript (strict), React Query, Recharts
 - **Backend:** Supabase (Postgres com RLS em todas as tabelas) via server functions com autenticação
-- **Alojamento:** Vercel (escalão Hobby, uso pessoal), publicado a partir deste repositório. O agendamento diário corre no GitHub Actions.
+- **Alojamento:** Vercel (escalão Hobby, uso pessoal), publicado a partir deste repositório. O snapshot diário e o resumo das 9h são agendados na Vercel, com o GitHub Actions de reserva; a cópia de segurança corre no GitHub Actions.
 - Começou no [Lovable](https://lovable.dev); deixou de depender dele (configuração do Vite, agendamento e armazenamento da sessão são agora deste repositório).
 
 ## Estrutura
@@ -104,7 +104,7 @@ Cada `push` ao `main` volta a publicar sozinho. Configuração única:
 
 O URL e a chave pública (`publishable`) do Supabase estão em `vite.config.ts` e não precisam de configuração.
 
-**2. GitHub** — _Settings > Secrets and variables > Actions_: variável `SITE_URL` (endereço da app, sem barra final) e segredo `CRON_SECRET` (o mesmo valor da Vercel). Para testar: _Actions > Snapshot diário > Run workflow_; só o HTTP 200 conta como sucesso.
+**2. GitHub** — _Settings > Secrets and variables > Actions_: variável `SITE_URL` (endereço da app, sem barra final) e segredo `CRON_SECRET` (o mesmo valor da Vercel). Para testar: _Actions > Snapshot diário > Run workflow_; só o HTTP 200 conta como sucesso. Este agendamento é a reserva do da Vercel.
 
 **3. Supabase** — _Authentication > URL Configuration_: pôr o endereço da app em _Site URL_ e nos _Redirect URLs_, senão o login e os emails de confirmação falham.
 
