@@ -62,7 +62,7 @@ export function EtfOverlapCard({
       title="Sobreposição entre ETFs"
       icon={<Layers aria-hidden className="h-4 w-4 text-primary" />}
       action={<Badge tone={status.tone}>{status.label}</Badge>}
-      description={`Parte de cada ETF que está nas mesmas empresas, com o mesmo peso, que o outro. Serve para saberes que empresas pesam em vários ETFs ao mesmo tempo: acima de ${exposurePct(OVERLAP_HIGH * 100)} têm mais de metade em comum.`}
+      description={`Parte de cada ETF que está nas mesmas empresas, com o mesmo peso, que o outro. Mostra que empresas pesam em vários ETFs ao mesmo tempo. «Muito parecidos»: acima de ${exposurePct(OVERLAP_HIGH * 100)}; «parecidos»: acima de ${exposurePct(OVERLAP_MEDIUM * 100)}.`}
     >
       {result.pairs.length === 0 ? (
         <p className="text-sm text-muted-foreground">
