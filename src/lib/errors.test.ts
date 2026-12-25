@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { dbError, dbErrorMessage } from "./errors";
+import { z } from "zod";
+import { dbError, dbErrorMessage, validationMessage } from "./errors";
 
 describe("dbErrorMessage", () => {
   it("traduz códigos Postgres conhecidos", () => {
@@ -21,5 +22,26 @@ describe("dbErrorMessage", () => {
     expect(e.message).toMatch(/regra de validação/);
     expect(spy).toHaveBeenCalled();
     spy.mockRestore();
+  });
+});
+
+describe("validationMessage", () => {
+  const fail = (run: () => unknown) => {
+    try {
+      run();
+    } catch (e) {
+      return e;
+    }
+    return null;
+  };
+  it("mostra a frase do validador, não o JSON do zod", () => {
+    const schema = z.object({ q: z.number().positive("A quantidade tem de ser positiva.") });
+    const error = fail(() => schema.parse({ q: -1 })) as Error;
+    expect(error.message).toContain('"code"');
+    expect(validationMessage(error)).toBe("A quantidade tem de ser positiva.");
+  });
+  it("não mexe nos outros erros", () => {
+    expect(validationMessage(new Error("Ativo não encontrado."))).toBeNull();
+    expect(validationMessage("x")).toBeNull();
   });
 });

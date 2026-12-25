@@ -10,6 +10,7 @@ import { dbError } from "@/lib/errors";
 import { assetCurrentValue, isOpenPosition, type Asset } from "@/lib/portfolio-types";
 import {
   buildMorningDigest,
+  digestSummaryLine,
   lastSessionChange,
   type DigestPosition,
   type DigestWatchItem,
@@ -119,7 +120,7 @@ export async function loadMorningDigest(
     async (w): Promise<DigestWatchItem> => {
       const history = await fetchYahooHistory(w.symbol, from, today);
       const session = history ? lastSessionChange(history.points, today) : null;
-      const factor = history?.currency === "ZAC" ? 0.01 : (history?.factor ?? 1);
+      const factor = history?.factor ?? 1;
       return {
         symbol: w.symbol,
         name: w.name,
@@ -148,4 +149,80 @@ export async function loadMorningDigest(
     })),
     lastSnapshotDate: snapRes.data?.[0]?.snapshot_date ?? null,
   });
+}
+
+export type DigestOutcome = "sent" | "already" | "no_devices" | "failed";
+
+/** Uma reserva sem resumo há mais tempo do que isto é de uma execução que morreu a meio. */
+const ABANDONED_MS = 15 * 60_000;
+
+/**
+ * Reserva o envio de hoje (uma linha por utilizador e dia em `notification_log`).
+ * Devolve false se já foi enviado ou se outro agendamento o está a enviar.
+ * Um erro da base de dados não conta como "já enviado": lança.
+ */
+async function reserveDigest(db: Db, userId: string, today: string, now: Date): Promise<boolean> {
+  const { error } = await db
+    .from("notification_log")
+    .insert({ user_id: userId, kind: "morning_digest", sent_on: today });
+  if (!error) return true;
+  if (error.code !== "23505") throw dbError(error);
+  // Retoma uma reserva abandonada; o filtro garante que só uma execução a apanha.
+  const { data, error: takeError } = await db
+    .from("notification_log")
+    .update({ created_at: now.toISOString() })
+    .eq("user_id", userId)
+    .eq("kind", "morning_digest")
+    .eq("sent_on", today)
+    .is("summary", null)
+    .lt("created_at", new Date(now.getTime() - ABANDONED_MS).toISOString())
+    .select("sent_on");
+  if (takeError) throw dbError(takeError);
+  return (data ?? []).length > 0;
+}
+
+/**
+ * Envia o resumo de hoje a um utilizador, no máximo uma vez. Se nada chegou a ser
+ * entregue (cotações, base de dados ou serviço de push em baixo), liberta a reserva
+ * para o agendamento seguinte voltar a tentar; antes, a primeira falha gastava o dia.
+ */
+export async function deliverMorningDigest(
+  db: Db,
+  userId: string,
+  today: string,
+  deps: {
+    load: (db: Db, userId: string, today: string) => Promise<MorningDigest>;
+    send: (digest: MorningDigest) => Promise<{ sent: number; removed: number; failed: number }>;
+    now?: Date;
+  },
+): Promise<DigestOutcome> {
+  if (!(await reserveDigest(db, userId, today, deps.now ?? new Date()))) return "already";
+  const release = () =>
+    db
+      .from("notification_log")
+      .delete()
+      .eq("user_id", userId)
+      .eq("kind", "morning_digest")
+      .eq("sent_on", today);
+  let digest: MorningDigest;
+  let sent: { sent: number; removed: number; failed: number };
+  try {
+    digest = await deps.load(db, userId, today);
+    sent = await deps.send(digest);
+  } catch (e) {
+    await release();
+    throw e;
+  }
+  if (sent.sent === 0 && sent.failed > 0) {
+    await release();
+    return "failed";
+  }
+  const { error } = await db
+    .from("notification_log")
+    .update({ summary: { line: digestSummaryLine(digest), ...sent } })
+    .eq("user_id", userId)
+    .eq("kind", "morning_digest")
+    .eq("sent_on", today);
+  if (error) console.error("[morning-digest] registo do envio:", error.code);
+  return sent.sent > 0 ? "sent" : "no_devices";
 }

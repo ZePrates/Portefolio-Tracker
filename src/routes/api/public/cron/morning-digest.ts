@@ -11,7 +11,7 @@ async function handleMorningDigest(request: Request): Promise<Response> {
   const denied = await authenticateCronRequest(request);
   if (denied) return denied;
 
-  const { lisbonClock, shouldSendDigest, digestNotification, digestSummaryLine } =
+  const { lisbonClock, shouldSendDigest, digestNotification } =
     await import("@/lib/morning-digest");
   const clock = lisbonClock(new Date());
   const gate = shouldSendDigest(clock);
@@ -34,56 +34,33 @@ async function handleMorningDigest(request: Request): Promise<Response> {
     );
   }
   const db = admin as unknown as import("@/lib/prices.server").PricesDb;
-  const { loadMorningDigest } = await import("@/lib/morning-digest.server");
+  const { loadMorningDigest, deliverMorningDigest } = await import("@/lib/morning-digest.server");
 
   const { data: subs, error } = await db.from("push_subscriptions").select("user_id");
-  if (error) return Response.json({ error: error.message }, { status: 500 });
+  if (error) {
+    // A resposta aparece nos registos do GitHub: o detalhe fica só nos da Vercel.
+    console.error("[morning-digest]", error.code, error.message);
+    return Response.json({ error: "Sem leitura das subscrições." }, { status: 500 });
+  }
   const userIds = [...new Set((subs ?? []).map((s) => s.user_id))];
 
-  const results: Array<Record<string, unknown>> = [];
-  let failures = 0;
+  const results: string[] = [];
   for (const userId of userIds) {
     try {
-      const { data: done } = await db
-        .from("notification_log")
-        .select("sent_on")
-        .eq("user_id", userId)
-        .eq("kind", "morning_digest")
-        .eq("sent_on", clock.date)
-        .maybeSingle();
-      if (done) {
-        results.push({ alreadySent: true });
-        continue;
-      }
-      // Reserva o dia antes de enviar: dois agendamentos em simultâneo não duplicam.
-      const { error: logErr } = await db.from("notification_log").insert({
-        user_id: userId,
-        kind: "morning_digest",
-        sent_on: clock.date,
-      });
-      if (logErr) {
-        results.push({ alreadySent: true });
-        continue;
-      }
-      const digest = await loadMorningDigest(db, userId, clock.date);
-      const sent = await sendPushToUser(db, userId, digestNotification(digest), vapid);
-      await db
-        .from("notification_log")
-        .update({ summary: { line: digestSummaryLine(digest), ...sent } })
-        .eq("user_id", userId)
-        .eq("kind", "morning_digest")
-        .eq("sent_on", clock.date);
-      if (sent.failed > 0 && sent.sent === 0) failures++;
-      results.push({ ...sent });
+      results.push(
+        await deliverMorningDigest(db, userId, clock.date, {
+          load: loadMorningDigest,
+          send: (digest) => sendPushToUser(db, userId, digestNotification(digest), vapid),
+        }),
+      );
     } catch (e) {
-      failures++;
       console.error("[morning-digest]", e instanceof Error ? e.message : e);
-      results.push({ error: "falhou" });
+      results.push("failed");
     }
   }
   return Response.json(
     { today: clock.date, users: userIds.length, results },
-    { status: failures > 0 ? 207 : 200 },
+    { status: results.includes("failed") ? 207 : 200 },
   );
 }
 

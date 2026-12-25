@@ -190,6 +190,7 @@ export const createDividend = createServerFn({ method: "POST" })
         fx_rate: z.number().positive().default(1),
         tax_amount: z.number().min(0).default(0),
       })
+      .refine((d) => d.tax_amount <= d.amount, "O imposto não pode ser maior do que o dividendo.")
       .parse(input),
   )
   .handler(async ({ data, context }) => {
@@ -362,13 +363,43 @@ async function tradeFx(
   return resolveTradeFx({ ...base, historicalRate });
 }
 
+/** O que determina o resultado do FIFO: se mudar entre a leitura e a escrita, repete-se. */
+function ledgerFingerprint(entries: LedgerEntry[]): string {
+  return entries
+    .map((e) => [e.id, e.type, e.quantity, e.price, e.fee, e.traded_at].join("|"))
+    .sort()
+    .join("\n");
+}
+
+const MAX_RECOMPUTE_PASSES = 4;
+
 /**
  * Recalcula toda a posição a partir do livro de movimentos (FIFO),
  * reescrevendo o P/L realizado de cada venda e os agregados do ativo.
  * Única fonte de verdade para `assets.quantity/invested_amount/realized_pl`.
+ *
+ * No fim volta a ler o livro: com duas gravações ao mesmo tempo (dois
+ * separadores, app e telemóvel), a mais lenta escrevia por cima os totais
+ * calculados sem o movimento da outra.
  */
 export async function recomputeAsset(supabase: SupabaseLike, assetId: string) {
-  const { asset, txs, entries } = await loadPosition(supabase, assetId);
+  let position = await loadPosition(supabase, assetId);
+  for (let pass = 1; ; pass++) {
+    const result = await writePosition(supabase, assetId, position);
+    const after = await loadPosition(supabase, assetId);
+    if (ledgerFingerprint(after.entries) === ledgerFingerprint(position.entries)) return result;
+    if (pass === MAX_RECOMPUTE_PASSES) {
+      throw new Error("A posição está a ser alterada noutro sítio. Tenta de novo.");
+    }
+    position = after;
+  }
+}
+
+async function writePosition(
+  supabase: SupabaseLike,
+  assetId: string,
+  { asset, txs, entries }: Awaited<ReturnType<typeof loadPosition>>,
+) {
   const replay = replayLedger(entries);
 
   // Só atualiza as vendas (normalmente poucas); em paralelo, não uma a uma.
@@ -420,8 +451,39 @@ export async function recomputeAsset(supabase: SupabaseLike, assetId: string) {
   return { quantity: closed ? 0 : quantity, closed, realizedPL: replay.realizedPL, replay };
 }
 
+/** Dois movimentos manuais iguais com menos do que isto entre eles são um envio repetido. */
+const DUPLICATE_WINDOW_MS = 20_000;
+
+/**
+ * Há outro movimento igual, gravado mesmo antes deste? Verifica-se depois de
+ * inserir: dois pedidos em simultâneo (duplo clique, reenvio da rede) passariam
+ * ambos numa verificação prévia. Fica o primeiro; o empate resolve-se pelo id.
+ */
+export function isRepeatedTrade(
+  mine: { id: string; created_at: string },
+  equal: { id: string; created_at: string }[],
+): boolean {
+  const at = Date.parse(mine.created_at);
+  return equal.some((o) => {
+    if (o.id === mine.id) return false;
+    const gap = at - Date.parse(o.created_at);
+    return gap >= 0 && gap <= DUPLICATE_WINDOW_MS && (gap > 0 || o.id < mine.id);
+  });
+}
+
+/** Desfaz uma gravação e volta a acertar os totais; o erro original é o que interessa mostrar. */
+async function undoAndRecompute(
+  supabase: SupabaseLike,
+  assetId: string,
+  undo: PromiseLike<{ error: { code?: string; message: string } | null }>,
+): Promise<void> {
+  const { error } = await undo;
+  if (error) console.error("[db] não foi possível desfazer o movimento:", error.code);
+  await recomputeAsset(supabase, assetId).catch(() => undefined);
+}
+
 /** Insere um movimento depois de validar o livro resultante; desfaz se o recálculo falhar. */
-async function insertTrade(
+export async function insertTrade(
   supabase: SupabaseLike,
   userId: string,
   type: "buy" | "sell",
@@ -463,16 +525,41 @@ async function insertTrade(
       notes: data.notes,
       premium_rate: data.premium_rate,
     })
-    .select("id")
+    .select("id, created_at, quantity, price_native, fee_native")
     .single();
   if (txError || !inserted) throw dbError(txError);
+
+  const { data: equal, error: equalError } = await supabase
+    .from("transactions")
+    .select("id, created_at")
+    .eq("asset_id", asset.id)
+    .eq("type", type)
+    .eq("source", "manual")
+    .eq("traded_at", data.traded_at)
+    .eq("quantity", inserted.quantity)
+    .eq("price_native", inserted.price_native ?? data.price_native)
+    .eq("fee_native", inserted.fee_native ?? data.fee_native);
+  if (!equalError && isRepeatedTrade(inserted, equal ?? [])) {
+    await undoAndRecompute(
+      supabase,
+      asset.id,
+      supabase.from("transactions").delete().eq("id", inserted.id),
+    );
+    throw new Error(
+      "Este movimento acabou de ser registado. Se for mesmo outro igual, espera 20 segundos.",
+    );
+  }
 
   try {
     const res = await recomputeAsset(supabase, asset.id);
     return { res, fx, preview, txId: inserted.id };
   } catch (e) {
     // Compensação: sem transações SQL no cliente, desfaz o movimento inserido.
-    await supabase.from("transactions").delete().eq("id", inserted.id);
+    await undoAndRecompute(
+      supabase,
+      asset.id,
+      supabase.from("transactions").delete().eq("id", inserted.id),
+    );
     throw e;
   }
 }
@@ -640,7 +727,11 @@ export const updateTransaction = createServerFn({ method: "POST" })
         fxSource: fx.source,
       };
     } catch (e) {
-      await context.supabase.from("transactions").update(previous).eq("id", data.id);
+      await undoAndRecompute(
+        context.supabase,
+        tx.asset_id,
+        context.supabase.from("transactions").update(previous).eq("id", data.id),
+      );
       throw e;
     }
   });
@@ -652,7 +743,7 @@ export const deleteTransaction = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const { data: tx, error: findError } = await context.supabase
       .from("transactions")
-      .select("id, asset_id")
+      .select("*")
       .eq("id", data.id)
       .single();
     if (findError || !tx) throw dbError(findError, "Movimento não encontrado.");
@@ -665,8 +756,18 @@ export const deleteTransaction = createServerFn({ method: "POST" })
     const { error } = await context.supabase.from("transactions").delete().eq("id", data.id);
     if (error) throw dbError(error);
 
-    const res = await recomputeAsset(context.supabase, tx.asset_id);
-    return { quantity: res.quantity, realizedPL: res.realizedPL };
+    try {
+      const res = await recomputeAsset(context.supabase, tx.asset_id);
+      return { quantity: res.quantity, realizedPL: res.realizedPL };
+    } catch (e) {
+      // Sem isto, o movimento desaparecia e o ativo ficava com os totais antigos.
+      await undoAndRecompute(
+        context.supabase,
+        tx.asset_id,
+        context.supabase.from("transactions").insert(tx),
+      );
+      throw e;
+    }
   });
 
 /** Simula uma venda (sem gravar) para pré-visualização antes da confirmação. */

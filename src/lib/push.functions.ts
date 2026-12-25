@@ -10,6 +10,7 @@ const subscriptionSchema = z.object({
     auth: z.string().min(8).max(100),
   }),
   userAgent: z.string().max(300).nullish(),
+  replaces: z.string().max(1000).nullish(),
 });
 
 /** Chave pública VAPID e dispositivos subscritos deste utilizador. */
@@ -28,6 +29,10 @@ export const savePushSubscription = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator((input) => subscriptionSchema.parse(input))
   .handler(async ({ data, context }) => {
+    const { isPushEndpoint } = await import("@/lib/push.server");
+    if (!isPushEndpoint(data.endpoint)) {
+      throw new Error("Este browser usa um serviço de notificações que a app não conhece.");
+    }
     const { error } = await context.supabase.from("push_subscriptions").upsert(
       [
         {
@@ -41,6 +46,14 @@ export const savePushSubscription = createServerFn({ method: "POST" })
       { onConflict: "endpoint" },
     );
     if (error) throw dbError(error);
+    if (data.replaces && data.replaces !== data.endpoint) {
+      const { error: oldError } = await context.supabase
+        .from("push_subscriptions")
+        .delete()
+        .eq("endpoint", data.replaces);
+      // A nova já está ativa: uma falha aqui não pode impedir a ativação.
+      if (oldError) console.error("[push] subscrição antiga não apagada:", oldError.code);
+    }
     return { ok: true };
   });
 
@@ -87,9 +100,11 @@ export const sendPushNow = createServerFn({ method: "POST" })
     const result = await sendPushToUser(sb, context.userId, payload, vapid);
     if (result.sent === 0) {
       throw new Error(
-        result.removed > 0
-          ? "A subscrição deste dispositivo expirou. Ativa as notificações de novo."
-          : "Não há dispositivos com notificações ativas.",
+        result.failed > 0
+          ? "O serviço de notificações não aceitou o envio. Tenta de novo daqui a pouco."
+          : result.removed > 0
+            ? "A subscrição deste dispositivo expirou. Ativa as notificações de novo."
+            : "Não há dispositivos com notificações ativas.",
       );
     }
     return result;

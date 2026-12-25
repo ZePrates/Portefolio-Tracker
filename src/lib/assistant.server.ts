@@ -237,8 +237,11 @@ export async function runAssistant(opts: {
       .map((b) => b.text)
       .join("\n")
       .trim();
+    const cut = text && json.stop_reason === "max_tokens";
     return {
-      answer: text || "Não consegui responder a essa pergunta.",
+      answer: cut
+        ? `${text}… (resposta cortada: pede uma parte de cada vez)`
+        : text || "Não consegui responder a essa pergunta.",
       toolsUsed: [...new Set(toolsUsed)],
     };
   }

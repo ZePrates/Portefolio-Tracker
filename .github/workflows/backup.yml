@@ -51,6 +51,7 @@ jobs:
           echo "HTTP $status"
           cat "$RUNNER_TEMP/resposta.json"; echo
           # Só o 200 conta: a cópia foi guardada, relida e confirmada.
+          # 207 = guardada, mas sem algum dos ficheiros do IRS (falhou ou passou o limite).
           if [ "$status" != "200" ]; then
             echo "::error::A cópia não terminou bem (HTTP $status)."
             exit 1

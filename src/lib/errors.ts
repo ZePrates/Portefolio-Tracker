@@ -24,6 +24,19 @@ export function dbErrorMessage(error: DbErrorLike | null | undefined, fallback?:
   return (error.code && MESSAGES[error.code]) || fallback || "Erro ao aceder à base de dados.";
 }
 
+/**
+ * Erro de validação (zod) → frase para o utilizador. O `message` do zod é a lista
+ * de problemas em JSON, e era isso que aparecia na notificação de erro.
+ */
+export function validationMessage(error: unknown): string | null {
+  if (!(error instanceof Error) || error.name !== "ZodError") return null;
+  const issues = (error as Error & { issues?: { message?: unknown }[] }).issues ?? [];
+  const messages = issues
+    .map((i) => i.message)
+    .filter((m): m is string => typeof m === "string" && m.length > 0);
+  return messages.length > 0 ? [...new Set(messages)].slice(0, 3).join(" ") : "Dados inválidos.";
+}
+
 /** Constrói o Error a lançar; regista o erro original no servidor. */
 export function dbError(error: DbErrorLike | null | undefined, fallback?: string): Error {
   if (error) console.error("[db]", error.code ?? "", error.message ?? "", error.details ?? "");

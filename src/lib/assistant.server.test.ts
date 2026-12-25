@@ -330,3 +330,16 @@ describe("checkRateLimit", () => {
     expect(checkRateLimit("u1", t + 60 * 60 * 1000 + 1)).toBe(true);
   });
 });
+
+describe("resposta cortada pelo limite de tokens", () => {
+  it("avisa que está incompleta", async () => {
+    const fetchImpl = vi.fn(async () =>
+      okJson({
+        stop_reason: "max_tokens",
+        content: [{ type: "text", text: "Tens ETFs, REITs e" }],
+      }),
+    ) as unknown as typeof fetch;
+    const r = await runAssistant({ ...base, tools: [], fetchImpl });
+    expect(r.answer).toMatch(/^Tens ETFs, REITs e… \(resposta cortada/);
+  });
+});
