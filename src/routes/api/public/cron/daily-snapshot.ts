@@ -31,24 +31,6 @@ async function handleDailySnapshot(request: Request): Promise<Response> {
   const { takeSnapshot } = await import("@/lib/snapshots.functions");
   const { syncPriceHistory } = await import("@/lib/price-history.server");
 
-  const { eveningSnapshotDone } = await import("@/lib/cron-snapshot");
-  const { todayLisbon } = await import("@/lib/dates");
-  const today = todayLisbon();
-
-  const readSnapshot = async (userId: string) => {
-    const { data, error } = await db
-      .from("portfolio_snapshots")
-      .select("id")
-      .eq("user_id", userId)
-      .eq("scope", "total")
-      .eq("snapshot_date", snapshotDate)
-      .maybeSingle();
-    if (error) throw new Error(error.message);
-    return data;
-  };
-  /** Utilizadores cuja fotografia desse dia já foi tirada à noite (execução de reserva). */
-  const done = new Set<string>();
-
   const result = await runDailySnapshots({
     listUserIds: async () => {
       const { data, error } = await db.from("assets").select("user_id").neq("status", "closed");
@@ -56,28 +38,21 @@ async function handleDailySnapshot(request: Request): Promise<Response> {
       return (data ?? []).map((r) => r.user_id);
     },
     refreshPrices: async (userId) => {
-      const { data: latest } = await db
-        .from("assets")
-        .select("price_updated_at")
-        .eq("user_id", userId)
-        .not("price_updated_at", "is", null)
-        .order("price_updated_at", { ascending: false })
-        .limit(1);
-      const already = eveningSnapshotDone({
-        snapshotDate,
-        today,
-        exists: (await readSnapshot(userId)) !== null,
-        latestPriceAt: latest?.[0]?.price_updated_at ?? null,
-      });
-      if (already) done.add(userId);
       const r = await refreshPrices(db, userId, { class: null, assetId: null });
       return { updated: r.updated, failed: r.failed };
     },
     takeSnapshot: async (userId) => {
-      if (done.has(userId)) return;
       await takeSnapshot(db, userId, snapshotDate);
-      // Sem esta leitura, uma fotografia que não gravou passava por execução bem-sucedida.
-      if (!(await readSnapshot(userId))) throw new Error("A fotografia do dia não ficou gravada.");
+      // Confirma pela leitura: uma execução que não gravou nada não pode dar 200.
+      const { data, error } = await db
+        .from("portfolio_snapshots")
+        .select("id")
+        .eq("user_id", userId)
+        .eq("scope", "total")
+        .eq("snapshot_date", snapshotDate)
+        .maybeSingle();
+      if (error) throw new Error(error.message);
+      if (!data) throw new Error("A fotografia do dia não ficou gravada.");
     },
     syncPriceHistory: (userId) => syncPriceHistory(db, userId),
   });
@@ -85,7 +60,7 @@ async function handleDailySnapshot(request: Request): Promise<Response> {
   // ficam só nos da Vercel.
   for (const f of result.failed) console.error("[daily-snapshot]", f.userId, f.error);
   return Response.json(
-    { ...result, failed: result.failed.length, alreadyTaken: done.size, snapshotDate },
+    { ...result, failed: result.failed.length, snapshotDate },
     { status: dailySnapshotStatus(result) },
   );
 }
