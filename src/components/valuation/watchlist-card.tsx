@@ -103,7 +103,7 @@ export function WatchlistCard({ onOpen }: { onOpen: (symbol: string) => void }) 
     return r?.status === "ok" && isBelowTarget(r.data.market.price, e.targetPrice);
   }).length;
 
-  if (!list.isLoading && entries.length === 0) {
+  if (list.isSuccess && entries.length === 0) {
     return (
       <EmptyState
         icon={<Star aria-hidden className="h-6 w-6 text-muted-foreground" />}

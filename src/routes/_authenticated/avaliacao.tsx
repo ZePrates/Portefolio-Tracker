@@ -2,7 +2,7 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { Building2, HeartPulse, Scale, UserCheck } from "lucide-react";
-import { Card, PageHeader } from "@/components/ui-bits";
+import { Card, ErrorState, PageHeader } from "@/components/ui-bits";
 import { tabSearch } from "@/lib/tab-search";
 import { getValuationCandidates } from "@/lib/valuation.functions";
 import { PortfolioRadar } from "@/components/valuation/portfolio-radar";
@@ -57,11 +57,18 @@ function AvaliacaoPage() {
         <ValuationView key={t} symbol={t} tab={tab} onTab={setTab} />
       ) : (
         <>
-          <PortfolioRadar
-            candidates={candidates.data ?? []}
-            loading={candidates.isLoading}
-            onOpen={open}
-          />
+          {candidates.isError ? (
+            <ErrorState
+              title="Não foi possível carregar as tuas ações e REITs"
+              onRetry={() => void candidates.refetch()}
+            />
+          ) : (
+            <PortfolioRadar
+              candidates={candidates.data ?? []}
+              loading={candidates.isLoading}
+              onOpen={open}
+            />
+          )}
           <WatchlistCard onOpen={open} />
           <HowItWorks />
         </>
