@@ -13,10 +13,15 @@ import { Badge } from "@/components/ui-bits";
 import { privateEUR } from "@/components/private-value";
 import { cn } from "@/lib/utils";
 
-function when(years: number | null, month: string | null): string {
+function When({ years, month }: { years: number | null; month: string | null }) {
   if (years === 0) return "Atingido";
   if (years == null || !month) return "Fora de alcance";
-  return `${formatMonthPt(month)} · ${formatNumber(years, 1)} anos`;
+  return (
+    <>
+      {formatMonthPt(month)}
+      <span className="block text-xs text-muted-foreground">{formatNumber(years, 1)} anos</span>
+    </>
+  );
 }
 
 /** "10a 5m · 2037" (ou "Atingido" / "Fora de alcance"). */
@@ -120,8 +125,9 @@ function LevelStep({
       <div className={cn("relative", isNext ? "h-8" : "hidden sm:block sm:h-8")}>
         {isNext && (
           <span
-            className="absolute bottom-1.5 -translate-x-1/2 whitespace-nowrap rounded-full bg-primary px-2 py-0.5 text-xs font-semibold text-primary-foreground shadow-sm"
-            style={{ left: `${Math.min(85, Math.max(15, stepPct))}%` }}
+            className="absolute bottom-1.5 whitespace-nowrap rounded-full bg-primary px-2 py-0.5 text-xs font-semibold text-primary-foreground shadow-sm"
+            // Desloca-se com a barra, mas nunca sai do degrau (nem do cartão).
+            style={{ left: `${stepPct}%`, transform: `translateX(-${stepPct}%)` }}
           >
             Hoje · {privateEUR(value, hidden)}
           </span>
@@ -328,20 +334,20 @@ export function FireLevels({ details, hidden }: { details: FireDetails; hidden: 
           Quando chegas ao número FIRE com as mesmas despesas e aportes, mas outro retorno.
         </p>
         <div className="mt-3 overflow-x-auto">
-          <table className="w-full min-w-[420px] text-sm">
+          <table className="w-full text-sm">
             <caption className="sr-only">Data do FIRE para vários retornos anuais</caption>
             <thead>
-              <tr className="border-b border-border text-left text-xs uppercase tracking-wider text-muted-foreground">
-                <th scope="col" className="py-2 pr-3 font-medium">
+              <tr className="border-b border-border text-left text-xs text-muted-foreground">
+                <th scope="col" className="py-2 pr-2 font-medium">
                   Cenário
                 </th>
-                <th scope="col" className="px-3 py-2 text-right font-medium">
+                <th scope="col" className="px-1.5 py-2 text-right sm:px-3 font-medium">
                   Real
                 </th>
-                <th scope="col" className="px-3 py-2 text-right font-medium">
+                <th scope="col" className="px-1.5 py-2 text-right sm:px-3 font-medium">
                   Nominal
                 </th>
-                <th scope="col" className="py-2 pl-3 text-right font-medium">
+                <th scope="col" className="py-2 pl-1.5 text-right sm:pl-3 font-medium">
                   FIRE
                 </th>
               </tr>
@@ -360,9 +366,15 @@ export function FireLevels({ details, hidden }: { details: FireDetails; hidden: 
                       </Badge>
                     )}
                   </th>
-                  <td className="num px-3 py-2 text-right">{formatPct(s.realReturnPct, 1)}</td>
-                  <td className="num px-3 py-2 text-right">{formatPct(s.nominalReturnPct, 1)}</td>
-                  <td className="num py-2 pl-3 text-right">{when(s.years, s.month)}</td>
+                  <td className="num px-1.5 py-2 text-right sm:px-3">
+                    {formatPct(s.realReturnPct, 1)}
+                  </td>
+                  <td className="num px-1.5 py-2 text-right sm:px-3">
+                    {formatPct(s.nominalReturnPct, 1)}
+                  </td>
+                  <td className="num whitespace-nowrap py-2 pl-1.5 text-right sm:pl-3">
+                    <When years={s.years} month={s.month} />
+                  </td>
                 </tr>
               ))}
             </tbody>
