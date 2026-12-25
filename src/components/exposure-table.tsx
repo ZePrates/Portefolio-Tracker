@@ -3,6 +3,7 @@ import { ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight, Search } fr
 import { Button, IconButton, SelectInput, TextInput } from "@/components/ui-bits";
 import { filterRows, paginate, type SortDir, type SortValue } from "@/lib/table";
 import { sortExposureRows } from "@/lib/exposure-display";
+import { formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 export interface ExposureColumn<T> {
@@ -22,6 +23,7 @@ export function ExposureTable<T>({
   searchText,
   pageSize = 50,
   verticalScroll = true,
+  defaultSort,
 }: {
   rows: T[];
   columns: ExposureColumn<T>[];
@@ -31,13 +33,15 @@ export function ExposureTable<T>({
   searchText?: (row: T) => string;
   pageSize?: number;
   verticalScroll?: boolean;
+  /** Coluna ordenada ao abrir (decrescente); por omissão, a última. */
+  defaultSort?: string;
 }) {
   const id = useId();
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(1);
   const [size, setSize] = useState(pageSize);
   const [sort, setSort] = useState<{ id: string; dir: SortDir }>({
-    id: columns.at(-1)?.id ?? "",
+    id: defaultSort ?? columns.at(-1)?.id ?? "",
     dir: "desc",
   });
   const processed = useMemo(() => {
@@ -61,7 +65,7 @@ export function ExposureTable<T>({
             <TextInput
               id={id}
               type="search"
-              placeholder="Pesquisar nome ou ticker…"
+              placeholder="Nome ou ticker…"
               className="pl-9"
               value={query}
               onChange={(e) => {
@@ -71,23 +75,25 @@ export function ExposureTable<T>({
             />
           </div>
           <span className="text-xs text-muted-foreground" aria-live="polite">
-            {processed.length.toLocaleString("pt-PT")} registos
+            {formatNumber(processed.length, 0)} {processed.length === 1 ? "registo" : "registos"}
           </span>
-          <SelectInput
-            className="w-auto sm:ml-auto"
-            aria-label={`Linhas por página — ${label}`}
-            value={size}
-            onChange={(e) => {
-              setSize(Number(e.target.value));
-              setPage(1);
-            }}
-          >
-            {[50, 100, 200].map((n) => (
-              <option key={n} value={n}>
-                {n} por página
-              </option>
-            ))}
-          </SelectInput>
+          {rows.length > 50 && (
+            <SelectInput
+              className="w-auto sm:ml-auto"
+              aria-label={`Linhas por página — ${label}`}
+              value={size}
+              onChange={(e) => {
+                setSize(Number(e.target.value));
+                setPage(1);
+              }}
+            >
+              {[50, 100, 200].map((n) => (
+                <option key={n} value={n}>
+                  {n} por página
+                </option>
+              ))}
+            </SelectInput>
+          )}
         </div>
       )}
       <div
@@ -100,7 +106,7 @@ export function ExposureTable<T>({
           <caption className="sr-only">{label}</caption>
           <thead className="sticky top-0 z-10 bg-card">
             <tr className="border-b border-border">
-              {columns.map((col) => (
+              {columns.map((col, i) => (
                 <th
                   key={col.id}
                   scope="col"
@@ -110,6 +116,7 @@ export function ExposureTable<T>({
                   className={cn(
                     "whitespace-nowrap px-3 py-2 text-left font-medium text-muted-foreground",
                     col.numeric && "text-right",
+                    i === 0 && "sticky left-0 z-10 bg-card",
                   )}
                 >
                   <Button
@@ -145,10 +152,15 @@ export function ExposureTable<T>({
                 key={rowKey(row)}
                 className="border-b border-border/50 last:border-0 hover:bg-accent/30"
               >
-                {columns.map((col) => (
+                {columns.map((col, i) => (
                   <td
                     key={col.id}
-                    className={cn("px-3 py-2.5", col.numeric && "num whitespace-nowrap text-right")}
+                    className={cn(
+                      "px-3 py-2.5",
+                      col.numeric && "num whitespace-nowrap text-right",
+                      // Ao deslizar para o lado, continua a ver-se de que linha se trata.
+                      i === 0 && "sticky left-0 bg-background",
+                    )}
                   >
                     {col.cell(row)}
                   </td>

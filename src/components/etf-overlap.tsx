@@ -5,11 +5,12 @@ import { privateExposureEUR } from "@/components/private-value";
 import type { AssetExposureMeta } from "@/lib/exposure.functions";
 import type { PositionInput } from "@/lib/exposure-types";
 import { exposurePct } from "@/lib/exposure-display";
+import { formatNumber } from "@/lib/format";
 import { OVERLAP_HIGH, OVERLAP_MEDIUM, portfolioOverlap, type OverlapLevel } from "@/lib/overlap";
 
-const LEVEL: Record<OverlapLevel, { tone: "loss" | "warn" | "neutral"; label: string }> = {
-  high: { tone: "loss", label: "Redundante" },
-  medium: { tone: "warn", label: "Alta" },
+const LEVEL: Record<OverlapLevel, { tone: "warn" | "neutral"; label: string }> = {
+  high: { tone: "warn", label: "Muito parecidos" },
+  medium: { tone: "neutral", label: "Parecidos" },
   low: { tone: "neutral", label: "Baixa" },
 };
 
@@ -40,20 +41,20 @@ export function EtfOverlapCard({
   );
   if (result.compared + result.skipped.length < 2) return null;
 
-  const redundant = result.pairs.filter((p) => p.level === "high").length;
+  const similar = result.pairs.filter((p) => p.level === "high").length;
   const relevant = result.pairs.filter((p) => p.level !== "low").length;
   const status =
-    redundant > 0
+    similar > 0
       ? {
-          tone: "loss" as const,
-          label: `${redundant} ${redundant === 1 ? "par redundante" : "pares redundantes"}`,
+          tone: "warn" as const,
+          label: `${similar} ${similar === 1 ? "par muito parecido" : "pares muito parecidos"}`,
         }
       : relevant > 0
         ? {
-            tone: "warn" as const,
-            label: `${relevant} ${relevant === 1 ? "par" : "pares"} com sobreposição alta`,
+            tone: "neutral" as const,
+            label: `${relevant} ${relevant === 1 ? "par parecido" : "pares parecidos"}`,
           }
-        : { tone: "gain" as const, label: "Sem sobreposição relevante" };
+        : { tone: "gain" as const, label: "ETFs bem diferentes entre si" };
   const shown = all ? result.pairs : result.pairs.slice(0, VISIBLE);
 
   return (
@@ -61,7 +62,7 @@ export function EtfOverlapCard({
       title="Sobreposição entre ETFs"
       icon={<Layers aria-hidden className="h-4 w-4 text-primary" />}
       action={<Badge tone={status.tone}>{status.label}</Badge>}
-      description={`Parte de cada ETF que está nas mesmas empresas, com o mesmo peso, que o outro. Acima de ${exposurePct(OVERLAP_HIGH * 100)} os dois são quase o mesmo investimento; acima de ${exposurePct(OVERLAP_MEDIUM * 100)} já reduzem a diversificação.`}
+      description={`Parte de cada ETF que está nas mesmas empresas, com o mesmo peso, que o outro. Serve para saberes que empresas pesam em vários ETFs ao mesmo tempo: acima de ${exposurePct(OVERLAP_HIGH * 100)} têm mais de metade em comum.`}
     >
       {result.pairs.length === 0 ? (
         <p className="text-sm text-muted-foreground">
@@ -73,31 +74,26 @@ export function EtfOverlapCard({
             const level = LEVEL[p.level];
             return (
               <li key={`${p.a}|${p.b}`}>
-                <div className="flex items-start justify-between gap-3 text-sm">
-                  <span className="min-w-0">
-                    <span className="font-medium">{p.aName}</span>
-                    <span className="text-muted-foreground"> e </span>
-                    <span className="font-medium">{p.bName}</span>
-                    <span className="block text-xs text-muted-foreground">
-                      {p.commonCount.toLocaleString("pt-PT")} empresas em comum ·{" "}
+                <div className="text-sm">
+                  <div className="flex items-start justify-between gap-3">
+                    <p className="min-w-0">
+                      <span className="block font-medium">{p.aName}</span>
+                      <span className="block font-medium">{p.bName}</span>
+                    </p>
+                    <span className="num shrink-0 font-medium">{exposurePct(p.overlap * 100)}</span>
+                  </div>
+                  <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+                    {p.level !== "low" && <Badge tone={level.tone}>{level.label}</Badge>}
+                    <span>
+                      {formatNumber(p.commonCount, 0)} empresas em comum ·{" "}
                       {privateExposureEUR(p.aValue, hidden)} e{" "}
                       {privateExposureEUR(p.bValue, hidden)}
                     </span>
-                  </span>
-                  <span className="flex shrink-0 items-center gap-2">
-                    {p.level !== "low" && <Badge tone={level.tone}>{level.label}</Badge>}
-                    <span className="num font-medium">{exposurePct(p.overlap * 100)}</span>
-                  </span>
+                  </p>
                 </div>
                 <div aria-hidden className="mt-2 h-2 overflow-hidden rounded-sm bg-secondary">
                   <div
-                    className={
-                      p.level === "high"
-                        ? "h-full bg-destructive"
-                        : p.level === "medium"
-                          ? "h-full bg-warning"
-                          : "h-full bg-primary"
-                    }
+                    className={p.level === "high" ? "h-full bg-warning" : "h-full bg-primary"}
                     style={{ width: `${Math.min(100, p.overlap * 100)}%` }}
                   />
                 </div>
