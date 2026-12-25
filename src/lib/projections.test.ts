@@ -1,3 +1,4 @@
+import { fireProgress } from "@/lib/fire";
 import { describe, expect, it } from "vitest";
 import { goalProjection, projectPortfolio } from "./projections";
 
@@ -94,5 +95,31 @@ describe("projections", () => {
     );
     expect(result.reached).toBe(false);
     expect(result.month).toBeNull();
+  });
+});
+
+describe("projeção e FIRE contra a fórmula fechada", () => {
+  it("valor futuro = V(1+i)^n + A((1+i)^n − 1)/i, e o FIRE chega no mesmo mês que o objetivo", () => {
+    for (const [v, a, r] of [
+      [23_000, 780, 5],
+      [0, 100, 9],
+      [50_000, 0, 3],
+    ] as const) {
+      const i = Math.pow(1 + r / 100, 1 / 12) - 1;
+      const f = Math.pow(1 + i, 240);
+      const input = { currentValue: v, monthlyContribution: a, annualReturnPct: r };
+      const p = projectPortfolio({ ...input, years: 20, startDate: "2026-12-01" });
+      expect(p.final.value).toBeCloseTo(v * f + (a * (f - 1)) / i, 4);
+      const settings = {
+        annualExpenses: 4_000,
+        safeWithdrawalRate: 4,
+        monthlyContribution: a,
+        expectedReturnPct: r,
+        inflationPct: 0,
+      };
+      const goal = goalProjection({ ...input, startDate: "2026-12-01", maxYears: 100 }, 100_000);
+      const fire = fireProgress(settings, v, 0, "2026-12-25");
+      expect(goal.date?.slice(0, 7) ?? null).toBe(fire.fireMonth);
+    }
   });
 });

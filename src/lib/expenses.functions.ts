@@ -4,6 +4,7 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware-ext
 import { replayLedger } from "@/lib/fifo";
 import { loadPosition, recomputeAsset } from "@/lib/portfolio.functions";
 import { dbError } from "@/lib/errors";
+import { tradeDate } from "@/lib/validation";
 
 /**
  * Despesas associadas a um ativo (ex.: armazenamento de metais).
@@ -40,7 +41,7 @@ export const createExpense = createServerFn({ method: "POST" })
         amount: z.number().positive("O valor tem de ser positivo."),
         currency: z.string().length(3).default("EUR"),
         fx_rate: z.number().positive().default(1),
-        incurred_at: z.string().min(1),
+        incurred_at: tradeDate,
         notes: z.string().nullable().default(null),
         /** Gramas deduzidos do cofre (taxa paga em espécie); 0 = paga em dinheiro. */
         grams_deducted: z.number().min(0).default(0),

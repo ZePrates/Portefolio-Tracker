@@ -27,7 +27,7 @@ function last12Months(dividends: DividendEvent[], now: Date): DividendEvent[] {
   cutoff.setFullYear(cutoff.getFullYear() - 1);
   const iso = cutoff.toISOString().slice(0, 10);
   return dividends
-    .filter((d) => d.date >= iso)
+    .filter((d) => d.date > iso)
     .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
 }
 
@@ -100,6 +100,21 @@ export function ttmDividends(dividends: DividendEvent[], now: Date = new Date())
 }
 
 /**
+ * Tira do início da janela o pagamento repetido do ciclo anterior. As ex-dates
+ * andam uns dias de ano para ano: com 26/12 e 24/12, um título trimestral tem
+ * cinco pagamentos em 365 dias e a soma dava mais 25 % de yield. Só sai se
+ * houver pagamentos a mais e o mais antigo e o último distarem quase um ano
+ * (um dividendo especial pelo meio não cumpre isto).
+ */
+function withoutRepeatedCycle(last12: DividendEvent[], perYear: number): DividendEvent[] {
+  const oldest = last12[0];
+  const latest = last12[last12.length - 1];
+  if (!oldest || !latest || last12.length <= perYear) return last12;
+  const span = (Date.parse(latest.date) - Date.parse(oldest.date)) / DAY_MS;
+  return span > 365 - 365 / perYear / 2 ? last12.slice(1) : last12;
+}
+
+/**
  * Estimativa do dividendo anual por ação:
  * - mudança de cadência (recente ≠ histórica) → dividendo mais recente × cadência atual,
  *   porque a soma dos últimos 12 meses mistura os dois regimes;
@@ -119,7 +134,9 @@ export function estimateAnnualDividend(
   const latest = last12[last12.length - 1];
   const historical = historicalPaymentsPerYear(dividends);
   const cadenceChanged = historical != null && historical !== perYear;
-  if (!cadenceChanged && last12.length >= perYear) return ttm;
+  if (!cadenceChanged && last12.length >= perYear) {
+    return withoutRepeatedCycle(last12, perYear).reduce((s, d) => s + d.amount, 0);
+  }
   if (!latest || !(latest.amount > 0)) return ttm;
   return latest.amount * perYear;
 }

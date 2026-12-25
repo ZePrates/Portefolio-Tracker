@@ -56,10 +56,18 @@ export interface SaleResult {
   remainingCost: number;
 }
 
+/**
+ * Ordem do livro: data e, no mesmo dia, as vendas no fim. Os movimentos não têm
+ * hora: uma compra registada depois da venda do mesmo dia fazia a venda parecer
+ * inválida. Em FIFO, pôr as compras primeiro não muda os lotes que a venda
+ * consome (as do próprio dia são sempre as últimas da fila).
+ */
 function sortLedger(entries: LedgerEntry[]): LedgerEntry[] {
   return [...entries].sort((a, b) => {
     const d = a.traded_at.localeCompare(b.traded_at);
     if (d !== 0) return d;
+    const sells = Number(a.type === "sell") - Number(b.type === "sell");
+    if (sells !== 0) return sells;
     return (a.created_at ?? "").localeCompare(b.created_at ?? "");
   });
 }

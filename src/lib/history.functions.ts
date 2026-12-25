@@ -3,6 +3,7 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware-ext
 import { addDaysISO, isoDateLisbon, todayLisbon } from "@/lib/dates";
 import { dbError } from "@/lib/errors";
 import {
+  failedSources,
   rebuildHistory,
   type DatedValue,
   type PriceHistory,
@@ -12,6 +13,8 @@ import {
 /** Pedidos ao Yahoo em simultâneo (a mesma ordem de grandeza da atualização de cotações). */
 const FETCH_CONCURRENCY = 8;
 const WRITE_CHUNK = 500;
+/** Um fecho guardado nos últimos dias mostra que o Yahoo serve o símbolo. */
+const SERVED_DAYS = 10;
 
 async function mapLimit<T, R>(items: T[], limit: number, fn: (item: T) => Promise<R>) {
   const out: R[] = new Array(items.length);
@@ -104,6 +107,26 @@ export const rebuildPortfolioHistory = createServerFn({ method: "POST" })
       const h = await fetchYahooHistory(`${c}EUR=X`, from, to);
       if (h) fx.set(c, h.points);
     });
+
+    // A reconstrução substitui o histórico. Se o Yahoo falhar um símbolo que
+    // costuma servir (há fechos recentes guardados) ou um câmbio, os dias ficavam
+    // gravados ao preço de compra por cima dos valores certos: mais vale não mexer.
+    const { data: served, error: servedError } = await sb
+      .from("asset_price_history")
+      .select("asset_id")
+      .gte("price_date", addDaysISO(today, -SERVED_DAYS));
+    if (servedError) throw dbError(servedError);
+    const failed = failedSources({
+      assets,
+      prices,
+      fx,
+      served: new Set((served ?? []).map((r) => r.asset_id)),
+    });
+    if (failed.length > 0) {
+      throw new Error(
+        `O Yahoo não devolveu os fechos de ${failed.join(", ")}. O histórico ficou como estava; tenta outra vez daqui a uns minutos.`,
+      );
+    }
 
     const result = rebuildHistory({
       assets,

@@ -5,8 +5,6 @@
  * ser testada sem rede nem base de dados.
  */
 
-import { todayLisbon } from "@/lib/dates";
-
 export interface DailySnapshotDeps {
   listUserIds: () => Promise<string[]>;
   refreshPrices: (userId: string) => Promise<{ updated: number; failed: string[] }>;
@@ -46,8 +44,8 @@ export async function runDailySnapshots(deps: DailySnapshotDeps): Promise<DailyS
       } catch {
         result.priceFailures += 1;
       }
-      await deps.takeSnapshot(userId);
-      result.ok += 1;
+      // Os fechos antes da fotografia: uma execução atrasada para o dia seguinte
+      // avalia a carteira com o fecho do dia a que a fotografia pertence.
       if (deps.syncPriceHistory) {
         try {
           const h = await deps.syncPriceHistory(userId);
@@ -57,6 +55,8 @@ export async function runDailySnapshots(deps: DailySnapshotDeps): Promise<DailyS
           result.historyFailures += 1;
         }
       }
+      await deps.takeSnapshot(userId);
+      result.ok += 1;
     } catch (e) {
       result.failed.push({ userId, error: e instanceof Error ? e.message : String(e) });
     }
@@ -69,17 +69,19 @@ export async function runDailySnapshots(deps: DailySnapshotDeps): Promise<DailyS
  * A chave publicável (sb_publishable_) está sujeita ao RLS: as leituras vêm
  * vazias e a tarefa acabaria "com sucesso" sem fazer nada.
  */
-/** Horas de atraso aceites: uma execução até às 06:00 ainda pertence ao dia anterior. */
-export const CRON_LATE_HOURS = 6;
+/** Hora do agendamento (`.github/workflows/daily-snapshot.yml`), em minutos UTC. */
+export const CRON_SLOT_UTC_MINUTES = 21 * 60 + 30;
 
 /**
- * Data da fotografia da tarefa diária. O agendamento é às 21:30 UTC, mas o
- * GitHub atrasa-o com frequência para depois da meia-noite (ex.: 01:10), e a
- * fotografia de 26/10 ficava gravada como 27/10 e o dia 26 em falta.
- * A data é a de Lisboa CRON_LATE_HOURS horas antes da execução.
+ * Data da fotografia da tarefa diária: o dia do último agendamento das 21:30
+ * UTC. O GitHub já o atrasou mais de 9 horas (o de 07/12/2026 correu a 08/12 às
+ * 07:14 UTC) e, com um limite fixo de horas, a fotografia ficava no dia
+ * seguinte. Uma execução manual a meio do dia refaz a do dia anterior, com os
+ * fechos desse dia (ver `takeSnapshot`), e não grava preços a meio da sessão.
+ * Às 21:30 UTC a data de Lisboa é a mesma, no inverno e no verão.
  */
 export function cronSnapshotDate(now: Date = new Date()): string {
-  return todayLisbon(new Date(now.getTime() - CRON_LATE_HOURS * 3_600_000));
+  return new Date(now.getTime() - CRON_SLOT_UTC_MINUTES * 60_000).toISOString().slice(0, 10);
 }
 
 export function serviceKeyProblem(key: string | undefined): string | null {

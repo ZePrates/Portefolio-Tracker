@@ -31,7 +31,7 @@ function shiftMonth(month: string, delta: number): string {
 }
 
 /** Primeiro dia da janela usada na média do aporte real. */
-export function contributionWindowStart(today: string): string {
+function contributionWindowStart(today: string): string {
   return `${shiftMonth(today.slice(0, 7), -CONTRIBUTION_WINDOW_MONTHS)}-01`;
 }
 
@@ -39,7 +39,8 @@ export function contributionWindowStart(today: string): string {
  * Aporte médio real: dinheiro novo por mês nos últimos 12 meses completos (o mês
  * em curso fica de fora por estar incompleto). Os fluxos já trazem o sinal:
  * positivo = entra, negativo = sai (vendas, dividendos, levantamentos).
- * Meses sem compras contam como zero. Null com menos de 6 meses de histórico.
+ * Meses sem compras contam como zero, também no início da janela quando já havia
+ * movimentos antes dela. Null com menos de 6 meses de histórico.
  */
 export function averageMonthlyContribution(
   flows: readonly { date: string; amount: number }[],
@@ -49,7 +50,9 @@ export function averageMonthlyContribution(
   const start = contributionWindowStart(today);
   const inWindow = flows.filter((f) => f.date >= start && f.date < end);
   if (inWindow.length === 0) return null;
-  const first = inWindow.reduce((m, f) => (f.date < m ? f.date : m), end).slice(0, 7);
+  const first = flows.some((f) => f.date < start)
+    ? start.slice(0, 7)
+    : inWindow.reduce((m, f) => (f.date < m ? f.date : m), end).slice(0, 7);
   let months = 0;
   for (let m = first; m < end.slice(0, 7); m = shiftMonth(m, 1)) months++;
   if (months < CONTRIBUTION_MIN_MONTHS) return null;
