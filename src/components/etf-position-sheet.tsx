@@ -209,13 +209,13 @@ export function EtfSheetContent({
               <span className="num inline-flex items-center gap-1 text-xs text-muted-foreground">
                 {isin}
                 <IconButton label="Copiar ISIN" onClick={() => void copy()}>
-                  <Copy className="h-3.5 w-3.5" />
+                  <Copy aria-hidden className="h-3.5 w-3.5" />
                 </IconButton>
               </span>
             )}
           </div>
           <Button size="sm" variant="outline" loading={syncing} onClick={onSync}>
-            <RefreshCw className="h-3.5 w-3.5" />
+            <RefreshCw aria-hidden className="h-3.5 w-3.5" />
             Sincronizar com gestoras
           </Button>
         </div>
@@ -396,7 +396,7 @@ export function EtfSheetContent({
       {d.holdingsStatus === "full" && (
         <section className="space-y-3 border-t border-border pt-5">
           <h3 className="flex items-center gap-2 font-semibold">
-            <ArrowUpRight className="h-4 w-4 text-primary" />
+            <ArrowUpRight aria-hidden className="h-4 w-4 text-primary" />
             Sobreposição com outros ETFs
           </h3>
           {portfolioPending ? (

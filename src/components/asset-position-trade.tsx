@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
@@ -11,8 +11,10 @@ import { Button, Field, TextInput } from "@/components/ui-bits";
 import { validateExpenseAmount, validateTradeForm } from "@/lib/trade-form";
 import { todayLisbon } from "@/lib/dates";
 import { privateEUR, privateMoney } from "@/components/private-value";
+import { privateQuantity } from "@/components/private-quantity";
 import { Row } from "@/components/asset-position-bits";
-import { pnlTone as tone } from "@/lib/utils";
+import { cn, decimalInput, pnlTone as tone } from "@/lib/utils";
+import { useUnsavedChanges } from "@/components/ui/close-request";
 
 interface Preview {
   available: number;
@@ -29,6 +31,12 @@ function num(s: string): number {
 }
 
 const today = () => todayLisbon();
+
+/** Em duas colunas num ecrã de 360 px, a data não cabe com o tamanho normal. */
+const DATE_INPUT = "max-sm:px-2.5 max-sm:text-sm";
+
+/** O servidor aceita preço 0 (ex.: ações oferecidas), mas vazio era gravado como 0 sem avisar. */
+const missing = (raw: string, message: string) => (raw.trim() === "" ? message : undefined);
 
 /**
  * Comprar, vender e (metais) registar a taxa de armazenamento. Montar com
@@ -68,33 +76,45 @@ export function TradePanel({
 
   const [quantity, setQuantity] = useState("");
   const [price, setPrice] = useState(() =>
-    String(asset.current_price_native ?? asset.current_price ?? "").replace(".", ","),
+    decimalInput(Number(asset.current_price_native ?? asset.current_price ?? Number.NaN)),
   );
   const [fee, setFee] = useState("");
   const [date, setDate] = useState(today);
-  const [preview, setPreview] = useState<Preview | null>(null);
+  // Com a chave dos campos a que diz respeito: um resumo antigo nunca serve para confirmar.
+  const [preview, setPreview] = useState<(Preview & { key: string }) | null>(null);
   const [previewError, setPreviewError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  // Trava imediata: `saving` só chega ao botão no desenho seguinte.
+  const busy = useRef(false);
 
   const currency = asset.native_currency || "EUR";
 
   const [touched, setTouched] = useState<Record<string, boolean>>({});
   const touch = (k: string) => () => setTouched((t) => ({ ...t, [k]: true }));
-  const tradeErrors = useMemo(
-    () => validateTradeForm({ quantity, price, fee, date }, today()),
-    [quantity, price, fee, date],
-  );
+  const tradeErrors = useMemo(() => {
+    const errors = validateTradeForm({ quantity, price, fee, date }, today());
+    const noPrice = missing(price, "Indica o preço.");
+    return noPrice ? { ...errors, price: noPrice } : errors;
+  }, [quantity, price, fee, date]);
+  const tradeValid = Object.keys(tradeErrors).length === 0;
   const expenseError = useMemo(() => validateExpenseAmount(expenseAmount), [expenseAmount]);
   const tradeErr = (k: "quantity" | "price" | "fee" | "date") =>
     touched["trade_" + k] ? tradeErrors[k] : undefined;
 
+  useUnsavedChanges(
+    mode !== "view" &&
+      [quantity, fee, metalPaid, expenseAmount, expenseGrams, expensePerGram, expenseNotes].some(
+        (v) => v.trim() !== "",
+      ),
+  );
+
   // Pré-visualização em tempo real da venda
+  const previewKey = [quantity, price, fee, date].join("|");
   useEffect(() => {
     if (mode !== "sell") return;
-    const q = num(quantity);
-    if (q <= 0) {
+    setPreviewError(null);
+    if (!tradeValid) {
       setPreview(null);
-      setPreviewError(null);
       return;
     }
     let cancelled = false;
@@ -103,16 +123,13 @@ export function TradePanel({
         const res = (await previewFn({
           data: {
             assetId: asset.id,
-            quantity: q,
+            quantity: num(quantity),
             price_native: num(price),
             fee_native: num(fee),
             traded_at: date,
           },
         })) as Preview;
-        if (!cancelled) {
-          setPreview(res);
-          setPreviewError(null);
-        }
+        if (!cancelled) setPreview({ ...res, key: previewKey });
       } catch (e) {
         if (!cancelled) {
           setPreview(null);
@@ -124,7 +141,10 @@ export function TradePanel({
       cancelled = true;
       clearTimeout(t);
     };
-  }, [mode, quantity, price, fee, date, asset.id]);
+    // `previewFn` é estável; `previewKey` resume os campos.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mode, previewKey, tradeValid, asset.id]);
+  const previewReady = preview?.key === previewKey;
 
   /** Compra de metal tal como aparece no extrato: valor pago, gramas e ágio. */
   const metalSplit = (() => {
@@ -135,15 +155,27 @@ export function TradePanel({
     }
   })();
 
+  /** Erros da compra de metal junto ao campo (a conta spot + ágio valida o resto). */
+  const metalErrors: Record<string, string | undefined> = {
+    metal_paid: missing(metalPaid, "Indica o valor pago."),
+    metal_grams: missing(quantity, "Indica os gramas recebidos."),
+    metal_date: !date
+      ? "Indica a data."
+      : date > today()
+        ? "A data não pode ser futura."
+        : undefined,
+  };
+  const metalErr = (k: string) => (touched[k] ? metalErrors[k] : undefined);
+  const metalSplitError =
+    typeof metalSplit === "string" && touched["metal_paid"] && touched["metal_grams"]
+      ? metalSplit
+      : null;
+
   const confirmMetalBuy = async () => {
-    if (typeof metalSplit === "string") {
-      toast.error(metalSplit);
-      return;
-    }
-    if (!date || date > today()) {
-      toast.error("Data inválida.");
-      return;
-    }
+    setTouched((t) => ({ ...t, metal_paid: true, metal_grams: true, metal_date: true }));
+    if (typeof metalSplit === "string" || Object.values(metalErrors).some(Boolean)) return;
+    if (busy.current) return;
+    busy.current = true;
     setSaving(true);
     try {
       await buyFn({
@@ -159,12 +191,14 @@ export function TradePanel({
       });
       toast.success("Compra registada.");
       setMode("view");
+      setTouched({});
       setQuantity("");
       setMetalPaid("");
       await onChanged();
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Operação falhou.");
     } finally {
+      busy.current = false;
       setSaving(false);
     }
   };
@@ -179,7 +213,9 @@ export function TradePanel({
       trade_fee: true,
       trade_date: true,
     }));
-    if (Object.keys(tradeErrors).length > 0) return;
+    if (!tradeValid || (mode === "sell" && !previewReady)) return;
+    if (busy.current) return;
+    busy.current = true;
     setSaving(true);
     try {
       const payload = {
@@ -196,18 +232,45 @@ export function TradePanel({
       } else {
         const res = (await sellFn({ data: payload })) as { realizedPL: number; closed: boolean };
         toast.success(
-          `Venda registada. ${res.realizedPL >= 0 ? "Lucro" : "Prejuízo"} realizado: ${formatEUR(res.realizedPL, false)}${res.closed ? " · posição fechada" : ""}`,
+          `Venda registada.${
+            hidden
+              ? ""
+              : ` ${res.realizedPL >= 0 ? "Lucro" : "Prejuízo"} realizado: ${formatEUR(res.realizedPL)}`
+          }${res.closed ? " · posição fechada" : ""}`,
         );
       }
       setMode("view");
+      setTouched({});
       setQuantity("");
       setFee("");
       await onChanged();
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Operação falhou.");
     } finally {
+      busy.current = false;
       setSaving(false);
     }
+  };
+
+  const expenseDateError = !date
+    ? "Indica a data."
+    : date > today()
+      ? "A data não pode ser futura."
+      : undefined;
+
+  /** Sair do formulário sem gravar: o que foi escrito não reaparece noutra operação. */
+  const cancel = () => {
+    setMode("view");
+    setTouched({});
+    setQuantity("");
+    setFee("");
+    setMetalPaid("");
+    setExpenseAmount("");
+    setExpenseNotes("");
+    setExpenseGrams("");
+    setExpensePerGram("");
+    setPreview(null);
+    setPreviewError(null);
   };
 
   const saveExpense = async () => {
@@ -216,10 +279,13 @@ export function TradePanel({
     const ppg = num(expensePerGram);
     setTouched((t) => ({ ...t, expense_amount: true }));
     if (expenseError) return;
+    if (expenseDateError) return;
     if (g < 0) {
       toast.error("Os gramas não podem ser negativos.");
       return;
     }
+    if (busy.current) return;
+    busy.current = true;
     setSaving(true);
     try {
       await createExpenseFn({
@@ -240,12 +306,14 @@ export function TradePanel({
       setExpenseNotes("");
       setExpenseGrams("");
       setExpensePerGram("");
+      setTouched({});
       setMode("view");
       await queryClient.invalidateQueries({ queryKey: ["expenses", asset.id] });
       if (g > 0) await onChanged();
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Não foi possível registar a despesa.");
     } finally {
+      busy.current = false;
       setSaving(false);
     }
   };
@@ -271,7 +339,14 @@ export function TradePanel({
       )}
     </div>
   ) : mode === "expense" ? (
-    <div className="space-y-3 rounded-xl border border-border bg-background/50 p-4">
+    <form
+      noValidate
+      onSubmit={(e) => {
+        e.preventDefault();
+        void saveExpense();
+      }}
+      className="space-y-3 rounded-xl border border-border bg-background/50 p-4"
+    >
       <p className="text-sm font-medium">Nova taxa de armazenamento</p>
       <p className="text-xs text-muted-foreground">
         Se a custódia cobra em metal (ex.: Elementum), indica os gramas deduzidos: saem do cofre sem
@@ -280,7 +355,9 @@ export function TradePanel({
       <div className="grid grid-cols-2 gap-3">
         <Field label="Gramas deduzidos">
           <TextInput
+            autoFocus
             inputMode="decimal"
+            autoComplete="off"
             value={expenseGrams}
             onChange={(e) => setExpenseGrams(e.target.value)}
             placeholder="0,00"
@@ -306,10 +383,16 @@ export function TradePanel({
             placeholder="0,00"
           />
         </Field>
-        <Field label="Data">
-          <TextInput type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+        <Field label="Data" error={expenseDateError}>
+          <TextInput
+            type="date"
+            value={date}
+            max={today()}
+            onChange={(e) => setDate(e.target.value)}
+            className={DATE_INPUT}
+          />
         </Field>
-        <Field label="Notas">
+        <Field label="Notas" className="col-span-2">
           <TextInput
             value={expenseNotes}
             onChange={(e) => setExpenseNotes(e.target.value)}
@@ -317,39 +400,51 @@ export function TradePanel({
           />
         </Field>
       </div>
-      <div className="flex gap-2">
-        <Button onClick={saveExpense} disabled={saving}>
-          Registar taxa
-        </Button>
-        <Button variant="outline" onClick={() => setMode("view")}>
+      <div className="flex justify-end gap-2">
+        <Button variant="outline" type="button" onClick={cancel} disabled={saving}>
           Cancelar
         </Button>
+        <Button type="submit" loading={saving}>
+          Registar taxa
+        </Button>
       </div>
-    </div>
+    </form>
   ) : (
-    <div className="space-y-3 rounded-xl border border-border bg-background/50 p-4">
+    <form
+      noValidate
+      onSubmit={(e) => {
+        e.preventDefault();
+        void confirm();
+      }}
+      className="space-y-3 rounded-xl border border-border bg-background/50 p-4"
+    >
       <p className="text-sm font-medium">
         {mode === "buy" ? "Nova compra" : "Nova venda"}
         {mode === "sell" && (
           <span className="ml-2 text-xs text-muted-foreground">
-            disponível: {formatQuantity(available)}
+            disponível: {privateQuantity(available, hidden)}
           </span>
         )}
       </p>
       {isMetal && mode === "buy" ? (
         <>
           <div className="grid grid-cols-2 gap-3">
-            <Field label="Valor pago (EUR)">
+            <Field label="Valor pago (EUR)" error={metalErr("metal_paid")}>
               <TextInput
+                autoFocus
                 inputMode="decimal"
+                autoComplete="off"
+                onBlur={touch("metal_paid")}
                 value={metalPaid}
                 onChange={(e) => setMetalPaid(e.target.value)}
                 placeholder="0,00"
               />
             </Field>
-            <Field label="Gramas recebidos">
+            <Field label="Gramas recebidos" error={metalErr("metal_grams")}>
               <TextInput
                 inputMode="decimal"
+                autoComplete="off"
+                onBlur={touch("metal_grams")}
                 value={quantity}
                 onChange={(e) => setQuantity(e.target.value)}
                 placeholder="0,00"
@@ -363,15 +458,22 @@ export function TradePanel({
                 placeholder="8,75"
               />
             </Field>
-            <Field label="Data">
+            <Field label="Data" error={metalErr("metal_date")}>
               <TextInput
                 type="date"
                 value={date}
                 max={today()}
                 onChange={(e) => setDate(e.target.value)}
+                onBlur={touch("metal_date")}
+                className={DATE_INPUT}
               />
             </Field>
           </div>
+          {metalSplitError && !metalErrors["metal_paid"] && !metalErrors["metal_grams"] && (
+            <p role="alert" className="text-xs text-destructive">
+              {metalSplitError}
+            </p>
+          )}
           {typeof metalSplit !== "string" && (
             <p className="text-xs text-muted-foreground">
               {formatNumber(metalSplit.paidPerGram, 4)} €/g pago = spot{" "}
@@ -383,7 +485,9 @@ export function TradePanel({
         <div className="grid grid-cols-2 gap-3">
           <Field label={isMetal ? "Gramas" : "Quantidade"} error={tradeErr("quantity")}>
             <TextInput
+              autoFocus
               inputMode="decimal"
+              autoComplete="off"
               value={quantity}
               onChange={(e) => setQuantity(e.target.value)}
               onBlur={touch("trade_quantity")}
@@ -420,19 +524,42 @@ export function TradePanel({
               max={today()}
               onChange={(e) => setDate(e.target.value)}
               onBlur={touch("trade_date")}
+              className={DATE_INPUT}
             />
           </Field>
         </div>
       )}
 
+      {mode === "buy" && !isMetal && tradeValid && (
+        <div className="rounded-lg border border-border bg-card p-3 text-sm">
+          <Row
+            label="Total da compra"
+            value={privateMoney(num(quantity) * num(price) + num(fee), currency, hidden)}
+          />
+          <p className="mt-1 text-xs text-muted-foreground">
+            {formatQuantity(num(quantity))} × {formatNumber(num(price), 4)} {currency}
+            {num(fee) > 0 ? ` + comissão ${formatNumber(num(fee))} ${currency}` : ""}
+            {currency !== "EUR" ? `. Em euros, conta o câmbio de ${formatDatePt(date)}.` : ""}
+          </p>
+        </div>
+      )}
+
       {mode === "sell" && previewError && (
-        <p className="text-sm text-destructive">{previewError}</p>
+        <p role="alert" className="text-sm text-destructive">
+          {previewError}
+        </p>
       )}
 
       {mode === "sell" && preview && (
-        <div className="space-y-1 rounded-lg border border-border bg-card p-3 text-sm">
-          <Row label="Quantidade disponível" value={String(Number(preview.available.toFixed(6)))} />
-          <Row label="Quantidade a vender" value={String(num(quantity))} />
+        <div
+          aria-busy={!previewReady}
+          className={cn(
+            "space-y-1 rounded-lg border border-border bg-card p-3 text-sm transition-opacity",
+            !previewReady && "opacity-50",
+          )}
+        >
+          <Row label="Quantidade disponível" value={privateQuantity(preview.available, hidden)} />
+          <Row label="Quantidade a vender" value={formatQuantity(num(quantity))} />
           <Row
             label={`Preço de venda (${currency})`}
             value={privateMoney(num(price), currency, hidden)}
@@ -447,7 +574,7 @@ export function TradePanel({
           />
           <Row
             label="Quantidade restante"
-            value={String(Number(preview.remainingQuantity.toFixed(6)))}
+            value={privateQuantity(preview.remainingQuantity, hidden)}
           />
           <p className="pt-1 text-xs text-muted-foreground">
             Lotes consumidos:{" "}
@@ -462,13 +589,13 @@ export function TradePanel({
       )}
 
       <div className="flex justify-end gap-2">
-        <Button variant="outline" onClick={() => setMode("view")}>
+        <Button variant="outline" type="button" onClick={cancel} disabled={saving}>
           Cancelar
         </Button>
-        <Button onClick={confirm} disabled={saving || (mode === "sell" && !preview)}>
+        <Button type="submit" loading={saving} disabled={mode === "sell" && !previewReady}>
           {saving ? "A registar…" : mode === "buy" ? "Confirmar compra" : "Confirmar venda"}
         </Button>
       </div>
-    </div>
+    </form>
   );
 }
