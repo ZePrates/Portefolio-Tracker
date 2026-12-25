@@ -19,7 +19,20 @@ export interface Quote {
   annualYield?: number | null;
   /** Frequência de dividendos inferida dos pagamentos recentes ("Mensal", "Trimestral", …). */
   dividendFrequency?: string | null;
+  /** Hora da cotação na fonte (ISO). */
+  quotedAt?: string | null;
+  /** Fecho anterior na mesma fonte e unidade, para detetar cotações absurdas. */
+  previousClose?: number | null;
 }
+
+/**
+ * Um preço 3× acima ou abaixo do fecho anterior da própria fonte é erro da
+ * cotação, não mercado. Os desdobramentos não caem aqui: o Yahoo ajusta os
+ * fechos antigos ao novo número de ações.
+ */
+export const MAX_QUOTE_JUMP = 3;
+/** A partir daqui a cotação está parada (mais do que um fim de semana com feriados). */
+export const STALLED_QUOTE_DAYS = 7;
 
 export interface PriceablePosition {
   id: string;
@@ -92,10 +105,23 @@ export function planPriceUpdate(
   if (!isValidPrice(fxRate))
     return { ok: false, error: `Sem taxa de câmbio ${quote.currency}→EUR.` };
 
+  if (isValidPrice(quote.previousClose)) {
+    const jump = quote.price / quote.previousClose;
+    if (jump > MAX_QUOTE_JUMP || jump < 1 / MAX_QUOTE_JUMP)
+      return {
+        ok: false,
+        error: "Cotação anómala face ao fecho anterior; mantive o último preço.",
+      };
+  }
+
   const quantity = Number(asset.quantity ?? 0);
   if (quantity < 0) return { ok: false, error: "Quantidade negativa." };
 
   const iso = now.toISOString();
+  // Título suspenso ou retirado da bolsa: o Yahoo repete o último preço. Fica com
+  // a data dessa cotação, para os avisos de preço desatualizado o apanharem.
+  const quotedMs = quote.quotedAt ? Date.parse(quote.quotedAt) : Number.NaN;
+  const stalled = now.getTime() - quotedMs > STALLED_QUOTE_DAYS * 86_400_000;
   const priceEur = quote.price * fxRate;
   const patch: PricePatch = {
     current_price: priceEur,
@@ -103,7 +129,7 @@ export function planPriceUpdate(
     native_currency: quote.currency,
     current_value: positionValueEUR(quantity, quote.price, fxRate),
     price_source: quote.source,
-    price_updated_at: iso,
+    price_updated_at: stalled ? new Date(quotedMs).toISOString() : iso,
     fx_rate: fxRate,
     fx_updated_at: iso,
   };

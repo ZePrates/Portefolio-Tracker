@@ -102,6 +102,8 @@ export async function refreshPrices(supabase: PricesDb, userId: string, data: Pr
         price,
         currency,
         source: `yahoo:${symbol}`,
+        quotedAt: q.quotedAt,
+        previousClose: q.previousClose == null ? null : q.previousClose * factor,
         annualYield: real ? real.forwardPct : annualYieldPercent(dividends, price),
         dividendFrequency: real?.frequency ?? frequencyLabel(inferPaymentsPerYear(dividends)),
       };
