@@ -8,8 +8,8 @@ import { exposurePct } from "@/lib/exposure-display";
 import { formatNumber } from "@/lib/format";
 import { OVERLAP_HIGH, OVERLAP_MEDIUM, portfolioOverlap, type OverlapLevel } from "@/lib/overlap";
 
-const LEVEL: Record<OverlapLevel, { tone: "warn" | "neutral"; label: string }> = {
-  high: { tone: "warn", label: "Muito parecidos" },
+const LEVEL: Record<OverlapLevel, { tone: "neutral"; label: string }> = {
+  high: { tone: "neutral", label: "Muito parecidos" },
   medium: { tone: "neutral", label: "Parecidos" },
   low: { tone: "neutral", label: "Baixa" },
 };
@@ -46,7 +46,7 @@ export function EtfOverlapCard({
   const status =
     similar > 0
       ? {
-          tone: "warn" as const,
+          tone: "neutral" as const,
           label: `${similar} ${similar === 1 ? "par muito parecido" : "pares muito parecidos"}`,
         }
       : relevant > 0
@@ -62,7 +62,7 @@ export function EtfOverlapCard({
       title="Sobreposição entre ETFs"
       icon={<Layers aria-hidden className="h-4 w-4 text-primary" />}
       action={<Badge tone={status.tone}>{status.label}</Badge>}
-      description={`Parte de cada ETF que está nas mesmas empresas, com o mesmo peso, que o outro. Mostra que empresas pesam em vários ETFs ao mesmo tempo. «Muito parecidos»: acima de ${exposurePct(OVERLAP_HIGH * 100)}; «parecidos»: acima de ${exposurePct(OVERLAP_MEDIUM * 100)}.`}
+      description={`Parte de cada ETF que está nas mesmas empresas, com o mesmo peso, que o outro. Acima de ${exposurePct(OVERLAP_HIGH * 100)} («muito parecidos»), mais de metade está nas mesmas empresas; acima de ${exposurePct(OVERLAP_MEDIUM * 100)}, são «parecidos». É informação, não um erro: podes ter ambos de propósito.`}
     >
       {result.pairs.length === 0 ? (
         <p className="text-sm text-muted-foreground">
@@ -93,7 +93,7 @@ export function EtfOverlapCard({
                 </div>
                 <div aria-hidden className="mt-2 h-2 overflow-hidden rounded-sm bg-secondary">
                   <div
-                    className={p.level === "high" ? "h-full bg-warning" : "h-full bg-primary"}
+                    className="h-full bg-primary"
                     style={{ width: `${Math.min(100, p.overlap * 100)}%` }}
                   />
                 </div>
