@@ -1,12 +1,15 @@
 import { createCipheriv, createDecipheriv, randomBytes, scryptSync } from "node:crypto";
 import { gunzipSync, gzipSync } from "node:zlib";
 import {
+  BACKUP_MAX_FILE_BYTES,
   BACKUP_PREFIX,
   BACKUP_REQUIRED,
   BACKUP_TABLES,
   backupPathname,
   backupsToDelete,
+  filesToBackup,
   type BackupContent,
+  type BackupFile,
 } from "@/lib/backup";
 
 /**
@@ -74,6 +77,35 @@ export async function readAllTables(readPage: ReadPage): Promise<BackupContent["
 }
 
 /**
+ * Lê os ficheiros do IRS até ao limite de tamanho. Um ficheiro que falhe ou não
+ * caiba não impede a cópia do resto: conta-se em `skipped`, e a tarefa avisa.
+ */
+export async function readFiles(
+  paths: readonly string[],
+  readFile: (path: string) => Promise<Buffer>,
+  maxBytes = BACKUP_MAX_FILE_BYTES,
+): Promise<{ files: BackupFile[]; skipped: number }> {
+  const files: BackupFile[] = [];
+  let total = 0;
+  let skipped = 0;
+  for (const path of paths) {
+    try {
+      const data = await readFile(path);
+      if (total + data.length > maxBytes) {
+        skipped++;
+        continue;
+      }
+      total += data.length;
+      files.push({ path, data: data.toString("base64") });
+    } catch (e) {
+      console.error("[backup] ficheiro não lido:", e instanceof Error ? e.message : e);
+      skipped++;
+    }
+  }
+  return { files, skipped };
+}
+
+/**
  * Faz a cópia, volta a lê-la do armazenamento e confirma que abre e tem as mesmas
  * linhas. Só depois apaga as mais antigas.
  */
@@ -82,14 +114,22 @@ export async function runBackup(input: {
   now: string;
   passphrase: string;
   readPage: ReadPage;
+  readFile: (path: string) => Promise<Buffer>;
   store: BackupStore;
-}): Promise<{ date: string; bytes: number; deleted: number }> {
+}): Promise<{
+  date: string;
+  bytes: number;
+  deleted: number;
+  files: number;
+  filesSkipped: number;
+}> {
   const { store, passphrase } = input;
-  const content: BackupContent = {
-    version: 1,
-    createdAt: input.now,
-    tables: await readAllTables(input.readPage),
-  };
+  const tables = await readAllTables(input.readPage);
+  const { files, skipped } = await readFiles(
+    filesToBackup(tables["tax_documents"] ?? []),
+    input.readFile,
+  );
+  const content: BackupContent = { version: 1, createdAt: input.now, tables, files };
   const file = encryptBackup(content, passphrase);
   const pathname = backupPathname(input.date);
   await store.put(pathname, file);
@@ -103,10 +143,19 @@ export async function runBackup(input: {
       throw new Error(`A cópia guardada está incompleta (${table}).`);
     }
   }
+  if (saved.files?.length !== files.length) {
+    throw new Error("A cópia guardada está incompleta (ficheiros).");
+  }
 
   const old = backupsToDelete(await store.list(BACKUP_PREFIX));
   if (old.length > 0) await store.remove(old);
-  return { date: input.date, bytes: file.length, deleted: old.length };
+  return {
+    date: input.date,
+    bytes: file.length,
+    deleted: old.length,
+    files: files.length,
+    filesSkipped: skipped,
+  };
 }
 
 /** Armazenamento privado na Vercel (fora do Supabase), com as credenciais do deployment. */
