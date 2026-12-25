@@ -64,7 +64,7 @@ export function HistoryImportCard() {
     >
       <label
         htmlFor={inputId}
-        className="flex cursor-pointer items-center justify-center rounded-xl border-2 border-dashed border-border px-6 py-6 text-center text-sm font-medium transition-colors hover:bg-accent/40"
+        className="flex cursor-pointer items-center justify-center rounded-xl border-2 border-dashed border-border px-6 py-6 text-center text-sm font-medium transition-colors focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ring hover:bg-accent/40"
       >
         {fileName ?? "Escolher CSV"}
         <input
@@ -98,7 +98,9 @@ export function HistoryImportCard() {
             </ul>
           )}
           <Button onClick={() => void save()} loading={saving} disabled={rows.length === 0}>
-            Importar {rows.length} meses
+            {rows.length === 0
+              ? "Sem meses para importar"
+              : `Importar ${rows.length} ${rows.length === 1 ? "mês" : "meses"}`}
           </Button>
         </div>
       )}
