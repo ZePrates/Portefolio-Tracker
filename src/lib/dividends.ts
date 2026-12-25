@@ -516,6 +516,7 @@ export function yieldOnCost(receivedLast12m: number, investedCost: number): numb
   return (receivedLast12m / investedCost) * 100;
 }
 
+/** Últimos 12 meses até hoje, sem o mesmo dia do ano passado (seriam 366 dias). */
 export function receivedLast12Months(
   rows: DividendRecord[],
   today = todayISO(),
@@ -525,7 +526,7 @@ export function receivedLast12Months(
   d.setUTCFullYear(d.getUTCFullYear() - 1);
   const cutoff = d.toISOString().slice(0, 10);
   return rows
-    .filter((r) => isReceived(r, today) && (r.payment_date ?? r.paid_at) >= cutoff)
+    .filter((r) => isReceived(r, today) && (r.payment_date ?? r.paid_at) > cutoff)
     .reduce((s, r) => s + amountOf(r, basis), 0);
 }
 

@@ -350,6 +350,19 @@ describe("convenção bruto vs líquido (F7)", () => {
     expect(receivedLast12Months(rows, TODAY, "gross")).toBe(10);
   });
 
+  it("a janela de 12 meses não inclui o mesmo dia do ano anterior", () => {
+    const at = (payment_date: string): DividendRecord => ({
+      asset_id: "a",
+      asset_name: "A",
+      amount: 1,
+      paid_at: payment_date,
+      payment_date,
+      status: "received",
+    });
+    const paid = [at("2025-09-05"), at("2025-09-06"), at("2026-09-05")];
+    expect(receivedLast12Months(paid, "2026-09-05")).toBe(2);
+  });
+
   it("taxOf devolve a retenção (bruto − líquido) quando não está guardada", () => {
     expect(taxOf(rows[0]!)).toBeCloseTo(1.5);
   });
