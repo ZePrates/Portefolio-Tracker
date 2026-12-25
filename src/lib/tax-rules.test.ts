@@ -24,9 +24,14 @@ describe("holdingExclusion (art. 43.º, n.º 5)", () => {
     expect(holdingExclusion("2025-01-01", "2025-12-31")).toEqual({ years: 0, excludedPct: 0 });
   });
   it("29 de fevereiro: aniversário em ano comum é 28/02", () => {
-    expect(holdingExclusion("2020-02-29", "2022-02-28").excludedPct).toBe(0);
-    expect(holdingExclusion("2020-02-29", "2022-03-01").excludedPct).toBe(0.1);
+    expect(holdingExclusion("2024-02-29", "2026-02-28").excludedPct).toBe(0);
+    expect(holdingExclusion("2024-02-29", "2026-03-01").excludedPct).toBe(0.1);
     expect(holdingExclusion("2020-02-29", "2025-02-28").excludedPct).toBe(0.2);
+  });
+
+  it("vendas antes de 2024 não têm exclusão (Lei 31/2024)", () => {
+    expect(holdingExclusion("2010-01-01", "2023-12-31").excludedPct).toBe(0);
+    expect(holdingExclusion("2010-01-01", "2024-07-01").excludedPct).toBe(0.3);
   });
 });
 

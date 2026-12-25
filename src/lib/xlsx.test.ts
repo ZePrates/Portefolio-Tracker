@@ -21,6 +21,27 @@ describe("readXlsx", () => {
     });
   });
 
+  it("linhas e textos vazios não desalinham os dados", () => {
+    const bytes = buildXlsx({
+      Folha: '<row r="1"/><row r="2" spans="1:2"><c r="A2"><v>7</v></c></row>',
+    });
+    expect(readXlsx(bytes)["Folha"]).toEqual([[], ["7"]]);
+  });
+
+  it("não rebenta com colunas impossíveis nem com caracteres inválidos", () => {
+    const bytes = buildXlsx({
+      Folha:
+        '<row r="1"><c r="A1" t="inlineStr"><is><t>a&#x110000;</t></is></c><c r="ZZZZZZ1"><v>1</v></c></row>',
+    });
+    expect(readXlsx(bytes)["Folha"]).toEqual([["a&#x110000;"]]);
+  });
+
+  it("recusa um ficheiro que se expande demais (zip bomb)", () => {
+    const bomb = buildXlsx({ Folha: " ".repeat(80_000_001) });
+    expect(bomb.length).toBeLessThan(1_000_000);
+    expect(() => readXlsx(bomb)).toThrow(/demasiado grande/);
+  });
+
   it("recusa ficheiros que não são Excel", () => {
     expect(() => readXlsx(new Uint8Array([1, 2, 3]))).toThrow(/Excel/);
   });

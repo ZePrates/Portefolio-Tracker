@@ -5,6 +5,7 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware-ext
 import type { Database } from "@/integrations/supabase/external-types";
 import { todayLisbon } from "@/lib/dates";
 import { dbError } from "@/lib/errors";
+import { takeSnapshot } from "@/lib/snapshots.functions";
 import {
   parseScrambleCsv,
   planScrambleImport,
@@ -194,61 +195,76 @@ export const commitScrambleImport = createServerFn({ method: "POST" })
     }
 
     const { from, to } = parsed.period;
-    if (parsed.kind === "cash") {
-      const del = await sb
-        .from("p2p_cash_movements")
-        .delete()
-        .eq("asset_id", asset.id)
-        .gte("occurred_on", from)
-        .lte("occurred_on", to);
-      if (del.error) throw dbError(del.error);
-      if (parsed.cash.length > 0) {
-        const ins = await sb.from("p2p_cash_movements").insert(
-          parsed.cash.map((r) => ({
-            user_id: userId,
-            asset_id: asset.id,
-            occurred_on: r.date,
-            seq: r.seq,
-            type: r.type,
-            label: r.label.slice(0, 200),
-            description: r.description.slice(0, 500),
-            amount: r.amount,
-            balance: r.balance,
-          })),
-        );
-        if (ins.error) throw dbError(ins.error);
-      }
-    } else {
-      const del = await sb
-        .from("p2p_round_movements")
-        .delete()
-        .eq("asset_id", asset.id)
-        .gte("occurred_on", from)
-        .lte("occurred_on", to);
-      if (del.error) throw dbError(del.error);
-      if (parsed.rounds.length > 0) {
-        const ins = await sb.from("p2p_round_movements").insert(
-          parsed.rounds.map((r) => ({
-            user_id: userId,
-            asset_id: asset.id,
-            occurred_on: r.date,
-            seq: r.seq,
-            round_key: r.roundKey,
-            opening_principal: r.openingPrincipal,
-            invested: r.invested,
-            principal_repaid: r.principalRepaid,
-            interest_received: r.interestReceived,
-            closing_principal: r.closingPrincipal,
-          })),
-        );
-        if (ins.error) throw dbError(ins.error);
-      }
+    const base = { user_id: userId, asset_id: asset.id };
+    const table = parsed.kind === "cash" ? "p2p_cash_movements" : "p2p_round_movements";
+    // Primeiro entram os novos (um só INSERT) e só depois saem os antigos: se
+    // alguma coisa falhar pelo caminho, os movimentos que já lá estavam ficam.
+    const ins =
+      parsed.kind === "cash"
+        ? await sb
+            .from("p2p_cash_movements")
+            .insert(
+              parsed.cash.map((r) => ({
+                ...base,
+                occurred_on: r.date,
+                seq: r.seq,
+                type: r.type,
+                label: r.label.slice(0, 200),
+                description: r.description.slice(0, 500),
+                amount: r.amount,
+                balance: r.balance,
+              })),
+            )
+            .select("created_at")
+        : await sb
+            .from("p2p_round_movements")
+            .insert(
+              parsed.rounds.map((r) => ({
+                ...base,
+                occurred_on: r.date,
+                seq: r.seq,
+                round_key: r.roundKey,
+                opening_principal: r.openingPrincipal,
+                invested: r.invested,
+                principal_repaid: r.principalRepaid,
+                interest_received: r.interestReceived,
+                closing_principal: r.closingPrincipal,
+              })),
+            )
+            .select("created_at");
+    if (ins.error) throw dbError(ins.error);
+    // Num só INSERT, todas as linhas têm o mesmo created_at (now() da transação).
+    const insertedAt = ins.data?.[0]?.created_at;
+    if (!insertedAt) throw new Error("A importação não gravou nenhum movimento.");
+    const del = await sb
+      .from(table)
+      .delete()
+      .eq("asset_id", asset.id)
+      .gte("occurred_on", from)
+      .lte("occurred_on", to)
+      .lt("created_at", insertedAt);
+    if (del.error) {
+      // Sem apagar os antigos ficavam a dobrar: desfaz a inserção.
+      await sb.from(table).delete().eq("asset_id", asset.id).eq("created_at", insertedAt);
+      throw dbError(del.error);
     }
 
     const summary = await syncScrambleAsset(sb, asset.id, groupOf(asset.p2p_group));
+    // O desempenho lê o capital investido das fotografias: sem a de hoje, um
+    // depósito acabado de importar contava como ganho. Uma falha aqui não anula
+    // a importação, mas quem importa tem de o saber.
+    let warning: string | null = null;
+    try {
+      await takeSnapshot(sb, userId, todayLisbon());
+    } catch (e) {
+      console.error("[snapshot] falhou depois da importação da Scramble:", e);
+      warning =
+        "Movimentos importados, mas a fotografia de hoje não foi gravada: o desempenho pode mostrar os depósitos como ganho até atualizares as cotações.";
+    }
     return {
       kind: parsed.kind,
       rows: parsed.kind === "cash" ? parsed.cash.length : parsed.rounds.length,
       totalValue: summary.totalValue,
+      warning,
     };
   });

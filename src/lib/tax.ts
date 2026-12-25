@@ -87,21 +87,119 @@ const SUFFIX_COUNTRY: Readonly<Record<string, string>> = {
   IR: "IE",
 };
 
+/**
+ * Limite da retenção sobre dividendos de carteira nas convenções de Portugal
+ * (fração 0..1). Fonte: PwC, Guia Fiscal 2026 (convenções, 19/01/2026) e tabela
+ * das CDT da AT (Hong Kong). Suécia e Finlândia denunciaram a convenção; a da
+ * Austrália ainda não está em vigor.
+ */
+const TREATY_DIVIDEND_LIMIT: Readonly<Record<string, number>> = {
+  US: 0.15,
+  CA: 0.15,
+  GB: 0.15,
+  IE: 0.15,
+  DE: 0.15,
+  FR: 0.15,
+  NL: 0.1,
+  BE: 0.15,
+  LU: 0.15,
+  ES: 0.15,
+  IT: 0.15,
+  CH: 0.15,
+  AT: 0.15,
+  DK: 0.1,
+  NO: 0.15,
+  PL: 0.15,
+  JP: 0.1,
+  HK: 0.1,
+  SG: 0.1,
+};
+
+/** Taxa máxima da convenção para dividendos; null sem convenção (ou fora da tabela). */
+export function treatyDividendLimit(country: string | null | undefined): number | null {
+  return country ? (TREATY_DIVIDEND_LIMIT[country] ?? null) : null;
+}
+
+/** Nome do país nos perfis (Yahoo, em inglês) → código ISO-2. */
+const COUNTRY_CODE: Readonly<Record<string, string>> = {
+  "UNITED STATES": "US",
+  "UNITED STATES OF AMERICA": "US",
+  USA: "US",
+  CANADA: "CA",
+  "UNITED KINGDOM": "GB",
+  UK: "GB",
+  "GREAT BRITAIN": "GB",
+  IRELAND: "IE",
+  GERMANY: "DE",
+  FRANCE: "FR",
+  NETHERLANDS: "NL",
+  "THE NETHERLANDS": "NL",
+  BELGIUM: "BE",
+  LUXEMBOURG: "LU",
+  SPAIN: "ES",
+  ITALY: "IT",
+  PORTUGAL: "PT",
+  SWITZERLAND: "CH",
+  AUSTRIA: "AT",
+  DENMARK: "DK",
+  SWEDEN: "SE",
+  NORWAY: "NO",
+  FINLAND: "FI",
+  POLAND: "PL",
+  GREECE: "GR",
+  ICELAND: "IS",
+  MALTA: "MT",
+  CYPRUS: "CY",
+  ESTONIA: "EE",
+  "CZECH REPUBLIC": "CZ",
+  CZECHIA: "CZ",
+  HUNGARY: "HU",
+  JAPAN: "JP",
+  AUSTRALIA: "AU",
+  "HONG KONG": "HK",
+  SINGAPORE: "SG",
+  CHINA: "CN",
+  TAIWAN: "TW",
+  "SOUTH KOREA": "KR",
+  INDIA: "IN",
+  BRAZIL: "BR",
+  MEXICO: "MX",
+  ISRAEL: "IL",
+  BERMUDA: "BM",
+  "CAYMAN ISLANDS": "KY",
+  JERSEY: "JE",
+  GUERNSEY: "GG",
+};
+
+/** Código ISO-2 de um país indicado pelo código ou pelo nome; null se não for reconhecido. */
+export function countryCode(value: string | null | undefined): string | null {
+  const v = value?.trim().toUpperCase();
+  if (!v) return null;
+  return COUNTRY_CODE[v] ?? (/^[A-Z]{2}$/.test(v) ? v : null);
+}
+
 export interface TaxableAsset {
   class: string;
   isin?: string | null;
   ticker?: string | null;
   withholding_rate?: number | null;
-  /** Domicílio conhecido (ex.: asset_profiles.domicile_country). */
+  /** Domicílio conhecido, em código ou nome (ex.: asset_profiles.domicile_country). */
   domicile?: string | null;
 }
 
-/** País de domicílio do emitente: ISIN → perfil → sufixo do ticker → EUA (sem sufixo). */
+/**
+ * País de domicílio do emitente: ISIN → perfil → sufixo do ticker → EUA (sem
+ * sufixo). Exceção: uma ação com ISIN dos EUA e perfil de outro país é um ADR
+ * (ex.: Novo Nordisk) e o dividendo tem origem no país da empresa.
+ */
 export function domicileOf(asset: TaxableAsset): string | null {
   const isin = asset.isin?.trim().toUpperCase();
-  if (isin && /^[A-Z]{2}/.test(isin)) return isin.slice(0, 2);
-  const dom = asset.domicile?.trim().toUpperCase();
-  if (dom && /^[A-Z]{2}$/.test(dom)) return dom;
+  const profile = countryCode(asset.domicile);
+  if (isin && /^[A-Z]{2}/.test(isin)) {
+    const country = isin.slice(0, 2);
+    return country === "US" && asset.class !== "etf" && profile ? profile : country;
+  }
+  if (profile) return profile;
   const ticker = asset.ticker?.trim().toUpperCase();
   if (!ticker) return null;
   const dot = ticker.lastIndexOf(".");
