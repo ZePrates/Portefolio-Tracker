@@ -143,3 +143,33 @@ describe("frequencyLabel", () => {
     expect(frequencyLabel(null)).toBeNull();
   });
 });
+
+describe("ex-dates que andam uns dias de ano para ano", () => {
+  const now = new Date("2026-12-25T12:00:00Z");
+  const q = (dates: string[], amount = 1) => dates.map((date) => ({ date, amount }));
+
+  it("trimestral com cinco pagamentos em 365 dias conta quatro", () => {
+    const d = q([
+      "2025-09-25",
+      "2025-12-26",
+      "2026-03-26",
+      "2026-06-25",
+      "2026-09-24",
+      "2026-12-24",
+    ]);
+    // Antes: 5 × 1 = 5 (mais 25 % de yield).
+    expect(estimateAnnualDividend(d, now)).toBeCloseTo(4, 10);
+  });
+
+  it("um dividendo especial pelo meio continua a contar", () => {
+    const d = [
+      ...q(["2025-10-15", "2026-01-15", "2026-04-15", "2026-07-15", "2026-10-15"]),
+      { date: "2026-05-20", amount: 3 },
+    ];
+    expect(estimateAnnualDividend(d, now)).toBeCloseTo(7, 10);
+  });
+
+  it("o pagamento de há exatamente um ano não entra nos 12 meses", () => {
+    expect(ttmDividends(q(["2025-12-25", "2026-12-25"]), now)).toBe(1);
+  });
+});
