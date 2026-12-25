@@ -25,13 +25,17 @@ self.addEventListener("push", (event) => {
 
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
-  const url = new URL(event.notification.data?.url || "/", self.location.origin).href;
+  // Só abre páginas da app: "//outro.site" também começa por "/".
+  const target = new URL(event.notification.data?.url || "/", self.location.origin);
+  const url = target.origin === self.location.origin ? target.href : self.location.origin;
   event.waitUntil(
     self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((wins) => {
       for (const w of wins) {
         if (new URL(w.url).origin === self.location.origin && "focus" in w) {
-          w.navigate(url);
-          return w.focus();
+          // Uma janela que o worker ainda não controla recusa navigate(): foca-a na mesma.
+          return Promise.resolve(w.navigate(url))
+            .catch(() => undefined)
+            .then(() => w.focus());
         }
       }
       return self.clients.openWindow(url);
