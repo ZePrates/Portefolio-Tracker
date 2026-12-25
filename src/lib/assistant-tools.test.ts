@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { assistantTools, type AssistantSupabase } from "./assistant-tools";
 
 const read = (p: string) => readFileSync(p, "utf8");
 
@@ -44,5 +45,30 @@ describe("isolamento da IA", () => {
   it("o browser nunca importa módulos .server", () => {
     expect(read("src/components/assistant-panel.tsx")).not.toMatch(/\.server"/);
     expect(read("src/lib/assistant-ui.ts")).not.toMatch(/\.server"/);
+  });
+});
+
+describe("fotografias com mais de 1000 dias", () => {
+  it("o último ponto é o mais recente, não o da milésima linha", async () => {
+    const all = Array.from({ length: 1040 }, (_, i) => ({
+      snapshot_date: new Date(Date.UTC(2024, 1, 19 + i)).toISOString().slice(0, 10),
+      market_value: 100 + i,
+      invested_amount: 100,
+    }));
+    const q = {
+      select: () => q,
+      eq: () => q,
+      order: () => q,
+      limit: (n: number) => Promise.resolve({ data: all.slice(0, n), error: null }),
+      range: (from: number, to: number) =>
+        Promise.resolve({ data: all.slice(from, Math.min(to + 1, from + 1000)), error: null }),
+    };
+    const tool = assistantTools.find((t) => t.name === "snapshots")!;
+    const r = (await tool.execute({ from: () => q } as unknown as AssistantSupabase, {})) as {
+      points: number;
+      last: { date: string };
+    };
+    expect(r.points).toBe(1040);
+    expect(r.last.date).toBe(all[1039]!.snapshot_date);
   });
 });

@@ -26,3 +26,10 @@ describe("historyToSend", () => {
     expect(historyToSend(msgs, 2)).toHaveLength(2);
   });
 });
+
+describe("tamanho do histórico", () => {
+  it("corta as respostas longas: uma acima do limite fazia falhar todas as perguntas seguintes", () => {
+    const [turn] = historyToSend([{ id: 1, role: "assistant", content: "a".repeat(5000) }]);
+    expect(turn!.content).toHaveLength(4000);
+  });
+});

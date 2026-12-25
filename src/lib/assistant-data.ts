@@ -11,6 +11,9 @@ export interface ChatTurn {
   content: string;
 }
 
+/** Tamanho máximo de cada mensagem do histórico (limite que o servidor aceita). */
+export const MAX_TURN_CHARS = 4000;
+
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
 export function round(n: number | null | undefined, decimals = 2): number | null {
