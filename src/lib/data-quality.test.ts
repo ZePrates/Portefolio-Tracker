@@ -140,3 +140,63 @@ describe("dataQualityAlerts", () => {
     expect(codes(base({ assets: [p2p] }))).toEqual([]);
   });
 });
+
+describe("composição antiga, fechos suspeitos e metais", () => {
+  const etf = asset({ id: "e", class: "etf", isin: "IE00BK5BQT80" });
+  const etfInput = (p: Partial<DqInput>) =>
+    base({ assets: [etf], holdingsCoverage: new Map([["e", 1]]), ...p });
+
+  it("avisa quando a composição do ETF tem mais de 60 dias", () => {
+    const at = (d: string) => codes(etfInput({ holdingsAsOf: new Map([["e", d]]) }));
+    expect(at("2025-12-31")).toEqual(["etf_stale_composition"]);
+    expect(at("2026-08-31")).toEqual([]);
+    expect(at("2026-08-08")).toEqual([]);
+    const [alert] = dataQualityAlerts(etfInput({ holdingsAsOf: new Map([["e", "2025-12-31"]]) }));
+    // Sem "há N dias": a mensagem é a chave de "dispensar" e mudaria todos os dias.
+    expect(alert!.message).toContain("31/12/2025");
+  });
+
+  it("assinala um fecho isolado recente e esquece os antigos", () => {
+    const closes = (spikeAt: number) => {
+      const list = Array.from({ length: 80 }, (_, i) => ({
+        date: new Date(Date.parse("2026-07-19T00:00:00Z") + i * 86_400_000)
+          .toISOString()
+          .slice(0, 10),
+        close: 100 * (i % 2 ? 1.005 : 1) * (i === spikeAt ? 1.08 : 1),
+      }));
+      return new Map([["e", list]]);
+    };
+    expect(codes(etfInput({ closes: closes(70) }))).toEqual(["suspect_close"]);
+    expect(codes(etfInput({ closes: closes(20) }))).toEqual([]);
+  });
+
+  it("metal: as gramas guardadas têm de bater com compras menos taxas em gramas", () => {
+    const metal = (quantity: number) =>
+      base({
+        assets: [asset({ id: "m", class: "metal", ticker: null, quantity })],
+        transactions: [
+          { id: "b", asset_id: "m", type: "buy", quantity: 100, price: 1, traded_at: "2026-01-01" },
+          {
+            id: "f",
+            asset_id: "m",
+            type: "storage",
+            quantity: 2,
+            price: 0,
+            traded_at: "2026-02-01",
+          },
+        ],
+      });
+    expect(codes(metal(98))).toEqual([]);
+    expect(codes(metal(100))).toEqual(["ledger_mismatch"]);
+  });
+
+  it("um dividendo ainda por pagar não pede confirmação da data", () => {
+    const div = (status: string) =>
+      base({
+        assets: [asset({ id: "a", withholding_rate: 0 })],
+        dividends: [{ asset_id: "a", amount: 5, status, payment_date_estimated: true }],
+      });
+    expect(codes(div("scheduled"))).toEqual([]);
+    expect(codes(div("received"))).toEqual(["estimated_payment_dates"]);
+  });
+});

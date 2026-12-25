@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
+  addDays,
   heatmapTiles,
+  isolatedSpikes,
   priceTrend,
   priceTrends,
   storedSeries,
@@ -140,5 +142,38 @@ describe("storedSeries", () => {
       ),
     ).toBeNull();
     expect(storedSeries([row("2026-12-17", 15)], "2026-12-17", "2026-12-18")).toBeNull();
+  });
+});
+
+describe("isolatedSpikes", () => {
+  /** 60 fechos com ±0,6 % por dia e, por cima, as alterações pedidas. */
+  const series = (changes: Record<number, number> = {}) => {
+    let close = 100;
+    return Array.from({ length: 60 }, (_, i) => {
+      close *= 1 + (i % 2 ? 0.006 : -0.006);
+      return {
+        date: addDays("2026-10-01", i),
+        close: close * (1 + (changes[i] ?? 0)),
+      };
+    });
+  };
+
+  it("assinala um fecho errado: +8 % num dia, desfeito no seguinte", () => {
+    const [spike, ...rest] = isolatedSpikes(series({ 50: 0.08 }));
+    expect(rest).toEqual([]);
+    expect(spike!.date).toBe(addDays("2026-10-01", 50));
+    expect(spike!.changePct).toBeGreaterThan(7);
+  });
+
+  it("não assinala o último fecho, um degrau que fica, nem oscilações normais", () => {
+    expect(isolatedSpikes(series())).toEqual([]);
+    expect(isolatedSpikes(series({ 59: 0.08 }))).toEqual([]);
+    const step = Object.fromEntries(Array.from({ length: 10 }, (_, k) => [50 + k, 0.08]));
+    expect(isolatedSpikes(series(step))).toEqual([]);
+    expect(isolatedSpikes(series({ 50: -0.035 }))).toEqual([]);
+  });
+
+  it("sem histórico para saber o que é normal, não assinala nada", () => {
+    expect(isolatedSpikes(series({ 50: 0.08 }).slice(40))).toEqual([]);
   });
 });
