@@ -18,70 +18,91 @@ export interface PortfolioSnapshotRow {
   source: string;
 }
 
-/**
- * Guarda uma fotografia (carteira total + cada classe presente) do dia de
- * hoje. Idempotente por dia: chamar duas vezes no mesmo dia atualiza a
- * mesma linha em vez de duplicar (UNIQUE (user_id, snapshot_date, scope)).
- * Best-effort — nunca lança: uma falha ao gravar a fotografia não deve
- * impedir a atualização de preços que a despoletou.
- */
-export async function takeSnapshot(
+type SnapshotRow = Database["public"]["Tables"]["portfolio_snapshots"]["Insert"];
+
+/** Linhas da fotografia com as cotações guardadas nos ativos (as de agora). */
+async function currentSnapshotRows(
   supabase: SB,
   userId: string,
-  /** Data da fotografia; por omissão, hoje em Lisboa. */
-  date?: string,
-): Promise<void> {
-  try {
-    const { data } = await supabase
-      .from("assets")
-      .select("class, quantity, invested_amount, current_value, status")
-      .eq("user_id", userId)
-      .neq("status", "closed");
-    const assets = (data ?? []) as Pick<
-      Asset,
-      "class" | "quantity" | "invested_amount" | "current_value" | "status"
-    >[];
-    const open = assets.filter((a) => isOpenPosition(a as Asset));
-    if (open.length === 0) return;
+  date: string,
+): Promise<SnapshotRow[]> {
+  const { data, error } = await supabase
+    .from("assets")
+    .select("class, quantity, invested_amount, current_value, status")
+    .eq("user_id", userId)
+    .neq("status", "closed");
+  if (error) throw new Error(error.message);
+  const assets = (data ?? []) as Pick<
+    Asset,
+    "class" | "quantity" | "invested_amount" | "current_value" | "status"
+  >[];
+  const open = assets.filter((a) => isOpenPosition(a as Asset));
+  if (open.length === 0) return [];
 
-    const today = date ?? todayLisbon();
-    const byClass = new Map<string, { invested: number; value: number }>();
-    let totalInvested = 0;
-    let totalValue = 0;
-    for (const a of open) {
-      const invested = Number(a.invested_amount) || 0;
-      const value = assetCurrentValue(a as Asset);
-      totalInvested += invested;
-      totalValue += value;
-      const c = byClass.get(a.class) ?? { invested: 0, value: 0 };
+  const byScope = new Map<string, { invested: number; value: number }>([
+    ["total", { invested: 0, value: 0 }],
+  ]);
+  for (const a of open) {
+    const invested = Number(a.invested_amount) || 0;
+    const value = assetCurrentValue(a as Asset);
+    for (const scope of ["total", `class:${a.class}`]) {
+      const c = byScope.get(scope) ?? { invested: 0, value: 0 };
       c.invested += invested;
       c.value += value;
-      byClass.set(a.class, c);
+      byScope.set(scope, c);
     }
+  }
+  return [...byScope.entries()].map(([scope, v]) => ({
+    user_id: userId,
+    snapshot_date: date,
+    scope,
+    invested_amount: v.invested,
+    market_value: v.value,
+    source: "app",
+  }));
+}
 
-    const rows = [
-      {
-        user_id: userId,
-        snapshot_date: today,
-        scope: "total",
-        invested_amount: totalInvested,
-        market_value: totalValue,
-        source: "app",
-      },
-      ...[...byClass.entries()].map(([cls, v]) => ({
-        user_id: userId,
-        snapshot_date: today,
-        scope: `class:${cls}`,
-        invested_amount: v.invested,
-        market_value: v.value,
-        source: "app",
-      })),
-    ];
-    await supabase
-      .from("portfolio_snapshots")
-      .upsert(rows, { onConflict: "user_id,snapshot_date,scope" });
-  } catch {
-    // Best-effort: nunca deve impedir a atualização de preços em curso.
+/**
+ * Guarda uma fotografia (carteira total + cada classe presente). Idempotente
+ * por dia: chamar duas vezes no mesmo dia atualiza as mesmas linhas em vez de
+ * duplicar (UNIQUE (user_id, snapshot_date, scope)). Uma data anterior a hoje é
+ * avaliada com os fechos desse dia, não com as cotações de agora.
+ * Lança se não conseguir ler ou gravar.
+ */
+async function saveSnapshot(supabase: SB, userId: string, date: string): Promise<void> {
+  let rows: SnapshotRow[];
+  if (date < todayLisbon()) {
+    const { closeSnapshotRows } = await import("@/lib/snapshots.server");
+    rows = (await closeSnapshotRows(supabase, userId, date)).map((r) => ({
+      user_id: userId,
+      snapshot_date: r.date,
+      scope: r.scope,
+      invested_amount: r.invested,
+      market_value: r.value,
+      source: "app",
+    }));
+  } else {
+    rows = await currentSnapshotRows(supabase, userId, date);
+  }
+  if (rows.length === 0) return;
+  const { error } = await supabase
+    .from("portfolio_snapshots")
+    .upsert(rows, { onConflict: "user_id,snapshot_date,scope" });
+  if (error) throw new Error(error.message);
+}
+
+/**
+ * Fotografia do dia. Com `date` (tarefa diária) uma falha é lançada: antes era
+ * engolida e a tarefa respondia 200 sem ter gravado nada. Sem `date` é
+ * best-effort — a falha fica no registo e não impede a atualização de preços
+ * que a despoletou.
+ */
+export async function takeSnapshot(supabase: SB, userId: string, date?: string): Promise<void> {
+  if (date) return saveSnapshot(supabase, userId, date);
+  try {
+    await saveSnapshot(supabase, userId, todayLisbon());
+  } catch (e) {
+    console.error("[snapshot] não foi possível gravar a fotografia de hoje:", e);
   }
 }
 
@@ -158,8 +179,16 @@ export const ensureDailySnapshot = createServerFn({ method: "POST" })
         // Sem cotações novas, a fotografia usa as últimas guardadas.
       }
     }
-    if (plan.snapshot) await takeSnapshot(context.supabase as unknown as SB, context.userId);
-    return { created: plan.snapshot, pricesUpdated, date: today };
+    let created = false;
+    if (plan.snapshot) {
+      try {
+        await saveSnapshot(context.supabase as unknown as SB, context.userId, today);
+        created = true;
+      } catch (e) {
+        console.error("[snapshot] não foi possível gravar a fotografia de hoje:", e);
+      }
+    }
+    return { created, pricesUpdated, date: today };
   });
 
 const historySchema = z.object({

@@ -114,7 +114,9 @@ export function rebuildHistory(input: {
   const assets = new Map(input.assets.map((a) => [a.id, a]));
   const txs = input.transactions
     .filter((t) => (t.type === "buy" || t.type === "sell") && assets.has(t.assetId))
-    .sort(byDate);
+    // No mesmo dia, compras antes das vendas (como no FIFO): ao contrário, comprar
+    // e vender no mesmo dia deixava as unidades para sempre na reconstrução.
+    .sort((a, b) => byDate(a, b) || Number(a.type === "sell") - Number(b.type === "sell"));
   const deductions = [...(input.gramDeductions ?? [])].sort(byDate);
   const p2p = (input.p2pCash ?? [])
     .filter((m) => assets.get(m.assetId)?.class === "p2p")
@@ -246,4 +248,101 @@ export function rebuildHistory(input: {
     atCost: [...atCost].sort(),
     missingFx: [...missingFx].sort(),
   };
+}
+
+/**
+ * Símbolos e câmbios que falharam mas costumam existir: os ativos com fechos
+ * recentes guardados (`served`) e as moedas dos preços recebidos. Um símbolo que
+ * o Yahoo nunca serviu não conta: esse fica ao preço de compra, como sempre.
+ */
+export function failedSources(input: {
+  assets: RebuildAsset[];
+  prices: Map<string, PriceHistory>;
+  fx: Map<string, DatedValue[]>;
+  served: ReadonlySet<string>;
+}): string[] {
+  const names = input.assets
+    .filter((a) => a.symbol && !input.prices.has(a.symbol) && input.served.has(a.id))
+    .map((a) => a.name);
+  const currencies = [...input.prices.values()]
+    .map((p) => p.currency.toUpperCase())
+    .filter((c) => c !== "EUR" && !input.fx.has(c))
+    .map((c) => `câmbio ${c}/EUR`);
+  return [...new Set([...names, ...currencies])].sort();
+}
+
+export interface CloseAsset extends RebuildAsset {
+  /** Estado guardado, para o que não tem livro de movimentos ou fecho. */
+  quantity: number;
+  invested: number;
+  /** Valor atual (P2P sem extrato). */
+  value: number;
+  /** Preço atual por unidade em EUR (metais: recompra por grama). */
+  unitPriceEur: number;
+}
+
+/**
+ * Fotografia de um dia já passado, com o que se detinha nesse dia e os fechos
+ * desse dia (`closes`, por ativo). É a mesma conta da reconstrução. Um ativo sem
+ * fecho ou câmbio recentes fica ao preço atual, em vez de ao preço de compra.
+ */
+export function snapshotAtClose(input: {
+  assets: CloseAsset[];
+  transactions: RebuildTransaction[];
+  gramDeductions: RebuildGramDeduction[];
+  p2pCash: RebuildP2pCash[];
+  closes: Map<string, PriceHistory>;
+  fx: Map<string, DatedValue[]>;
+  date: string;
+}): RebuildRow[] {
+  const { date } = input;
+  const withTrades = new Set(input.transactions.map((t) => t.assetId));
+  const withCash = new Set(input.p2pCash.map((m) => m.assetId));
+  const transactions = [...input.transactions];
+  const p2pCash = [...input.p2pCash];
+  const prices = new Map<string, PriceHistory>();
+  const hasUntil = (points: DatedValue[] | undefined) => !!points?.some((p) => p.date <= date);
+
+  for (const a of input.assets) {
+    if (a.class === "p2p") {
+      if (!withCash.has(a.id) && (a.invested > 0 || a.value > 0)) {
+        p2pCash.push({ assetId: a.id, date, type: "deposit", amount: a.invested });
+        p2pCash.push({ assetId: a.id, date, type: "bonus_noncash", amount: a.value - a.invested });
+      }
+      continue;
+    }
+    if (!withTrades.has(a.id) && a.quantity > 0) {
+      transactions.push({
+        assetId: a.id,
+        type: "buy",
+        date,
+        quantity: a.quantity,
+        total: a.invested,
+        realizedPl: null,
+      });
+    }
+    const h = input.closes.get(a.id);
+    const currency = h?.currency.toUpperCase();
+    const usable =
+      h && hasUntil(h.points) && (currency === "EUR" || hasUntil(input.fx.get(currency!)));
+    // O preço dos metais entra por onça e sem desconto, como o dos futuros.
+    const perUnit =
+      a.class === "metal"
+        ? (a.unitPriceEur * TROY_OUNCE_GRAMS) / (1 - (a.buybackDiscount ?? 0))
+        : a.unitPriceEur;
+    prices.set(
+      a.id,
+      usable ? h : { currency: "EUR", factor: 1, points: [{ date: "0000-01-01", value: perUnit }] },
+    );
+  }
+
+  return rebuildHistory({
+    assets: input.assets.map((a) => ({ ...a, symbol: a.class === "p2p" ? null : a.id })),
+    transactions,
+    gramDeductions: input.gramDeductions,
+    p2pCash,
+    prices,
+    fx: input.fx,
+    to: date,
+  }).rows.filter((r) => r.date === date);
 }
