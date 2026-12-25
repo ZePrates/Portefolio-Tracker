@@ -186,6 +186,8 @@ function ImportarPage() {
   // Linhas que não se leram; os avisos do cálculo (sem número de linha) vão à parte.
   const unreadable = (preview.data?.errors ?? []).filter((e) => e.line > 0);
   const notices = (preview.data?.errors ?? []).filter((e) => e.line === 0);
+  // Entram como novos, mas trazem um aviso (ex.: igual a um movimento manual de dias próximos).
+  const doubtful = (plan?.trades ?? []).filter((t) => t.action === "insert" && t.reason);
   const attention = plan
     ? plan.summary.unmatched + plan.summary.blocked + plan.summary.dividend_unmatched
     : 0;
@@ -518,6 +520,7 @@ function ImportarPage() {
               plan.summary.blocked > 0 ||
               unreadable.length > 0 ||
               notices.length > 0 ||
+              doubtful.length > 0 ||
               plan.unmatchedSymbols.length > 0 ||
               preview.data.transfers) && (
               <div
@@ -554,6 +557,16 @@ function ImportarPage() {
                         "movimentos bloqueados porque deixariam",
                       )}{" "}
                       o histórico do ativo inválido (ex.: vender mais do que se detém).
+                    </li>
+                  )}
+                  {doubtful.length > 0 && (
+                    <li>
+                      Confirma antes de importar:{" "}
+                      <strong className="text-foreground">
+                        {[...new Set(doubtful.map((t) => t.trade.symbol))].join(", ")}
+                      </strong>
+                      . Pode já estar registado à mão com outra data (o motivo está em cada
+                      movimento, na lista abaixo).
                     </li>
                   )}
                   {notices.map((n) => (
