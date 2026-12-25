@@ -16,6 +16,10 @@ Inspirada nas ferramentas do Holygrail AI (Lucrar.pt), com **implementação pr�
 | `src/lib/valuation/damodaran-data.ts`        | Tabelas do Damodaran (jan/2026): 94 indústrias dos EUA e 178 países                                           |
 | `src/components/valuation/`                  | Interface (separadores Resumo, Valor justo, Saúde, Gestão, REIT, Macro, Demonstrações, Notícias)              |
 
+Do valor da empresa para o acionista comum tira-se, além da dívida líquida, os **interesses minoritários e as ações preferenciais** (frequentes em REITs e bancos). O EV de mercado soma-os com o mesmo critério, por isso, com a cap rate ou o múltiplo implícitos no preço, qualquer modelo devolve o preço.
+
+Os **últimos 12 meses** só se usam quando as linhas são todas do mesmo trimestre e não são mais antigas do que as contas anuais; sem o resultado operacional de 12 meses, aplica-se a margem do último ano à receita.
+
 Todos os valores monetários chegam na **moeda da cotação**: as contas de uma ADR (ex.: TSM, em TWD) são convertidas ao câmbio do dia, e as ações implícitas são capitalização ÷ preço (resolve rácios de ADR e cotações em GBp).
 
 ## Tipo de empresa e pesos
@@ -33,16 +37,16 @@ Um modelo sai do valor justo, com o motivo à vista, quando não dá valor posit
 ## Modelos
 
 - **WACC**: rE = rf + βL × ERP + CRP. O beta é o da indústria do Damodaran sem dívida (βU), ajustado à dívida da empresa (Hamada: βL = βU × (1 + (1 − t) × D/E)); nos bancos usa-se o beta médio da indústria. rD = rf + spread do rating sintético (cobertura de juros → rating, tabela do Damodaran) + spread do país fora dos EUA. rf: Treasury a 10 anos (USD) ou curva AAA do BCE (EUR).
-- **DCF (FCFF)**: 10 anos; receita a crescer à taxa da fase 1 nos anos 1–5 e a abrandar até ao crescimento perpétuo nos anos 6–10; margem a convergir para a margem-alvo; imposto efetivo → marginal; reinvestimento = Δ receita ÷ (vendas/capital); valor terminal de Gordon com reinvestimento g/ROIC. Três cenários (25/50/25), **DCF invertido** (crescimento implícito no preço), sensibilidade WACC × g e **Monte Carlo** de 2 000 simulações com semente fixa.
+- **DCF (FCFF)**: 10 anos; receita a crescer à taxa da fase 1 nos anos 1–5 e a abrandar até ao crescimento perpétuo nos anos 6–10; margem a convergir para a margem-alvo; imposto efetivo → marginal; reinvestimento = Δ receita ÷ (vendas/capital); valor terminal de Gordon com reinvestimento g/ROIC. Os fluxos descontam-se no fim de cada ano (não a meio). Três cenários (25/50/25; com a receita a cair, o pessimista cai mais e o otimista menos), **DCF invertido** (crescimento implícito no preço), sensibilidade WACC × g e **Monte Carlo** de 2 000 simulações com semente fixa.
 - **Múltiplos**: P/E, P/E futuro, EV/EBITDA, EV/EBIT, EV/Vendas e P/VC; mediana dos pares sem negativos nem extremos (P/E > 80, EV/EBIT > 60…), nunca o múltiplo da própria empresa. Com menos de 3 pares válidos usa-se a indústria do Damodaran. Pares do Finnhub (com `FINNHUB_API_KEY`) ou sugeridos pelo Yahoo e filtrados pelo setor.
 - **DDM**: duas fases (5 anos + Gordon), três cenários e **PVGO** (parte do preço que paga crescimento).
 - **EVA / EP / MVA**: histórico do ROIC face ao WACC, valor das operações atuais (CI + EVA/WACC) e avaliação com o ROIC a convergir para WACC + 30 % do diferencial.
-- **Bancos**: P/VC justificado (ROE − g)/(kₑ − g) e modelo de retorno em excesso.
+- **Bancos**: P/VC justificado (ROE − g)/(kₑ − g) e modelo de retorno em excesso, sobre o capital próprio comum (sem preferenciais).
 - **REITs**: FFO pela definição da NAREIT (as imparidades de imóveis voltam a somar, porque não saem da caixa), AFFO (capex de manutenção estimado em 10 % das amortizações; fica o mais baixo entre o AFFO pelo FFO e o AFFO pelo fluxo de caixa operacional, porque o FFO volta a somar todas as imparidades — também as de investimentos que não são imóveis — e as rendas lineares ainda por receber), P/FFO, P/AFFO, cap rate implícita, NAV com o NOI aproximado pelo EBITDA normalizado, e nota de 0 a 10 (valorização, payout do AFFO, dívida/EBITDA, juros, crescimento do FFO). O AFFO e o NOI do valor justo ajustam-se ao crescimento da receita esperado pelos analistas para o ano em curso (entre −30 % e +15 %). Nos múltiplos dos REITs conta só o EV/EBITDA: o valor contabilístico (imóveis ao custo) não compara REITs entre si.
 
 ## Saúde financeira e gestão
 
-- **Altman Z** (original para indústria; Z'' para serviços) e zonas; não se aplica a bancos nem REITs.
+- **Altman Z** (original para indústria; Z'' para serviços, transporte e comércio, mesmo dentro do setor «Industrials») e zonas; não se aplica a bancos nem REITs.
 - **Piotroski F** com os 9 critérios explicados, nos anos disponíveis.
 - **Beneish M** (8 índices; acima de −1,78 há sinais a vigiar — penaliza o crescimento rápido).
 - **Equilíbrio financeiro** (FM = NFM + TL): tesouraria líquida pelo método direto (caixa − dívida de curto prazo), para que receitas diferidas não pareçam dívida bancária.
@@ -84,6 +88,8 @@ Com qualquer um destes avisos de fiabilidade, a página marca o **potencial como
 
 ## Limites conhecidos
 
+- O balanço (dívida, caixa, preferenciais) é o do último ano fiscal, mesmo quando a receita é a de 12 meses.
+- As tabelas do Damodaran são de janeiro de 2026; o autor publica novas todos os janeiros.
 - O Yahoo publica 4 anos de contas; médias e tendências usam esse histórico.
 - O radar usa a indústria do Damodaran nos múltiplos (sem pares) para não sobrecarregar o Yahoo: o valor pode diferir um pouco da ficha completa.
 - Fora do USD e do EUR, a taxa sem risco usa o Treasury dos EUA (editável nos pressupostos).

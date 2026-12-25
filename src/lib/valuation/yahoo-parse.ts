@@ -79,6 +79,8 @@ export const TIMESERIES_KEYS = [
   "CurrentLiabilities",
   "TotalLiabilitiesNetMinorityInterest",
   "StockholdersEquity",
+  "CommonStockEquity",
+  "PreferredStockEquity",
   "RetainedEarnings",
   "CashCashEquivalentsAndShortTermInvestments",
   "CashAndCashEquivalents",
@@ -130,7 +132,7 @@ interface TsEntry {
 export function parseTimeseries(json: unknown, maxYears = 4): ParsedTimeseries {
   const result = (obj(obj(json)["timeseries"])["result"] as unknown[] | undefined) ?? [];
   const annualRaw = new Map<string, Map<string, number>>();
-  const trailing: Record<string, number | null> = {};
+  const trailingRaw = new Map<string, TsEntry>();
   const currencies = new Map<string, number>();
   for (const item of result) {
     const it = obj(item);
@@ -150,7 +152,7 @@ export function parseTimeseries(json: unknown, maxYears = 4): ParsedTimeseries {
     } else if (type.startsWith("trailing")) {
       const key = type.slice("trailing".length);
       const last = [...entries].sort((a, b) => (a.asOfDate! < b.asOfDate! ? -1 : 1)).pop();
-      trailing[key] = last ? last.reportedValue!.raw! : null;
+      if (last) trailingRaw.set(key, last);
     }
   }
   // Anos: os da receita ou do ativo (as linhas principais), mais recentes no fim.
@@ -164,6 +166,18 @@ export function parseTimeseries(json: unknown, maxYears = 4): ParsedTimeseries {
   periods = periods.slice(-maxYears);
   const annual: Record<string, (number | null)[]> = {};
   for (const [key, m] of annualRaw) annual[key] = periods.map((p) => m.get(p) ?? null);
+  // Os 12 meses só servem se todas as linhas forem do mesmo trimestre e não
+  // forem mais antigas do que as contas anuais: misturá-las dava margens falsas.
+  const trailing: Record<string, number | null> = {};
+  const lastYear = periods[periods.length - 1] ?? "";
+  const ttmDate =
+    trailingRaw.get("TotalRevenue")?.asOfDate ??
+    [...trailingRaw.values()]
+      .map((e) => e.asOfDate!)
+      .sort()
+      .pop();
+  for (const [key, e] of trailingRaw)
+    trailing[key] = e.asOfDate === ttmDate && ttmDate! >= lastYear ? e.reportedValue!.raw! : null;
   const currency = [...currencies.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
   return { periods, annual, trailing, currency };
 }
@@ -184,6 +198,15 @@ export function buildStatements(ts: ParsedTimeseries, fx: number): AnnualStateme
     return out;
   };
   const money = (...keys: string[]) => pick(...keys).map((v) => (isNum(v) ? v * fx : null));
+  // Preferenciais: a linha própria ou, sem ela, capital próprio total − comum.
+  const totalEquity = money("StockholdersEquity");
+  const commonEquity = money("CommonStockEquity");
+  const preferredEquity = money("PreferredStockEquity").map((v, i) => {
+    if (isNum(v)) return Math.max(0, v);
+    const total = totalEquity[i];
+    const common = commonEquity[i];
+    return isNum(total) && isNum(common) ? Math.max(0, total - common) : null;
+  });
   return {
     periods: ts.periods,
     revenue: money("TotalRevenue"),
@@ -205,7 +228,8 @@ export function buildStatements(ts: ParsedTimeseries, fx: number): AnnualStateme
     currentAssets: money("CurrentAssets"),
     currentLiabilities: money("CurrentLiabilities"),
     totalLiabilities: money("TotalLiabilitiesNetMinorityInterest"),
-    equity: money("StockholdersEquity"),
+    equity: totalEquity,
+    preferredEquity,
     retainedEarnings: money("RetainedEarnings"),
     cash: money("CashCashEquivalentsAndShortTermInvestments", "CashAndCashEquivalents"),
     totalDebt: money("TotalDebt"),
