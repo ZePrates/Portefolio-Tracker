@@ -70,6 +70,32 @@ describe("periodChange", () => {
   });
 });
 
+describe("periodChange com P2P", () => {
+  it("um depósito na Scramble não conta como ganho", () => {
+    const p2p = (date: string, value: number, invested: number): SnapshotLike => ({
+      ...snap(date, value, invested),
+      scope: "class:p2p",
+    });
+    const r = periodChange({
+      ...base,
+      isAll: false,
+      range: periodRange("month", TODAY),
+      currentValue: 1_140,
+      snapshots: [
+        snap("2026-09-30", 1_000),
+        p2p("2026-09-30", 200, 200),
+        snap("2026-10-05", 1_110),
+        p2p("2026-10-05", 300, 300),
+        snap(TODAY, 1_120),
+        p2p(TODAY, 300, 300),
+      ],
+    });
+    // 1140 − 1000 − 100 de depósito = 40; (1110−100)/1000 × 1140/1110 − 1 = 3,73 %.
+    expect(r?.amount).toBeCloseTo(40);
+    expect(r?.pct).toBeCloseTo((1.01 * (1140 / 1110) - 1) * 100, 6);
+  });
+});
+
 describe("heroSeries", () => {
   it("inclui a fotografia de partida e ignora valores nulos", () => {
     const rows = [
