@@ -183,6 +183,9 @@ function ImportarPage() {
       plan.summary.dividend_confirm
     : 0;
 
+  // Linhas que não se leram; os avisos do cálculo (sem número de linha) vão à parte.
+  const unreadable = (preview.data?.errors ?? []).filter((e) => e.line > 0);
+  const notices = (preview.data?.errors ?? []).filter((e) => e.line === 0);
   const attention = plan
     ? plan.summary.unmatched + plan.summary.blocked + plan.summary.dividend_unmatched
     : 0;
@@ -513,7 +516,8 @@ function ImportarPage() {
 
             {(plan.summary.unmatched > 0 ||
               plan.summary.blocked > 0 ||
-              preview.data.errors.length > 0 ||
+              unreadable.length > 0 ||
+              notices.length > 0 ||
               plan.unmatchedSymbols.length > 0 ||
               preview.data.transfers) && (
               <div
@@ -552,10 +556,15 @@ function ImportarPage() {
                       o histórico do ativo inválido (ex.: vender mais do que se detém).
                     </li>
                   )}
-                  {preview.data.errors.length > 0 && (
+                  {notices.map((n) => (
+                    <li key={n.message} className="[overflow-wrap:anywhere]">
+                      {n.message}
+                    </li>
+                  ))}
+                  {unreadable.length > 0 && (
                     <li>
                       {plural(
-                        preview.data.errors.length,
+                        unreadable.length,
                         "linha não pôde ser lida e fica",
                         "linhas não puderam ser lidas e ficam",
                       )}{" "}
@@ -566,16 +575,15 @@ function ImportarPage() {
               </div>
             )}
 
-            {preview.data.errors.length > 0 && (
-              <details className="mt-4 text-sm" open={preview.data.errors.length <= 5}>
+            {unreadable.length > 0 && (
+              <details className="mt-4 text-sm" open={unreadable.length <= 5}>
                 <summary className="cursor-pointer font-medium">
-                  {plural(preview.data.errors.length, "linha por ler", "linhas por ler")}
+                  {plural(unreadable.length, "linha por ler", "linhas por ler")}
                 </summary>
                 <ul className="mt-2 max-h-64 list-inside list-disc space-y-0.5 overflow-y-auto text-muted-foreground">
-                  {preview.data.errors.map((e, i) => (
+                  {unreadable.map((e, i) => (
                     <li key={i} className="[overflow-wrap:anywhere]">
-                      {e.line > 0 && `Linha ${e.line} · `}
-                      {e.message}
+                      Linha {e.line} · {e.message}
                     </li>
                   ))}
                 </ul>
