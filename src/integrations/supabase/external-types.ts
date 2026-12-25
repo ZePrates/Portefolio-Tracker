@@ -163,9 +163,7 @@ type ExtraTables = {
 };
 
 type ExternalTables = {
-  [
-    Name in keyof GeneratedDatabase["public"]["Tables"]
-  ]: Name extends keyof ExtraColumns
+  [Name in keyof GeneratedDatabase["public"]["Tables"]]: Name extends keyof ExtraColumns
     ? Omit<GeneratedDatabase["public"]["Tables"][Name], "Row" | "Insert" | "Update"> & {
         Row: GeneratedDatabase["public"]["Tables"][Name]["Row"] & ExtraColumns[Name];
         Insert: GeneratedDatabase["public"]["Tables"][Name]["Insert"] & Partial<ExtraColumns[Name]>;
