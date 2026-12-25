@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
 import { Button, Card, Field, TextArea, TextInput } from "@/components/ui-bits";
+import { usePrivateMode } from "@/components/private-mode";
 import { saveTaxYearSettings } from "@/lib/tax.functions";
 import { parseNumberPt } from "@/lib/format";
 import type { TaxYearSettings } from "@/integrations/supabase/external-types";
@@ -22,6 +23,9 @@ export function TaxYearOptionsPanel({
   settings: TaxYearSettings | null;
   onSaved: () => void;
 }) {
+  const { hidden } = usePrivateMode();
+  // Modo privado: os montantes ficam mascarados (os campos continuam editáveis).
+  const moneyMask = hidden ? "[-webkit-text-security:disc]" : undefined;
   const save = useServerFn(saveTaxYearSettings);
   const [income, setIncome] = useState(toText(settings?.taxable_income));
   const [rate, setRate] = useState(
@@ -81,6 +85,7 @@ export function TaxYearOptionsPanel({
             autoComplete="off"
             value={income}
             onChange={(e) => setIncome(e.target.value)}
+            className={moneyMask}
             placeholder="ex.: 45 000"
           />
         </Field>
@@ -103,6 +108,7 @@ export function TaxYearOptionsPanel({
             autoComplete="off"
             value={manual}
             onChange={(e) => setManual(e.target.value)}
+            className={moneyMask}
             placeholder="0,00"
           />
         </Field>

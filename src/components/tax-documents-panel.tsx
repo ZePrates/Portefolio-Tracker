@@ -4,8 +4,19 @@ import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
 import { FileText, Pencil, Plus, Trash2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
-import { Badge, Button, Card, Field, SelectInput, TextArea, TextInput } from "@/components/ui-bits";
-import { privateEUR } from "@/components/private-value";
+import {
+  Badge,
+  Button,
+  Card,
+  ErrorState,
+  Field,
+  SelectInput,
+  TextArea,
+  TextInput,
+  useConfirm,
+} from "@/components/ui-bits";
+import { Skeleton } from "@/components/ui/skeleton";
+import { privateEUR, privateSignedEUR } from "@/components/private-value";
 import { deleteTaxDocument, listTaxDocuments, saveTaxDocument } from "@/lib/tax.functions";
 import { formatDatePt, parseNumberPt } from "@/lib/format";
 import {
@@ -14,6 +25,7 @@ import {
   taxDocPath,
   validateTaxFile,
   type AppSourceTotals,
+  type ReconciliationRow,
   type TaxDocSource,
 } from "@/lib/tax-rules";
 import type { TaxDocument } from "@/integrations/supabase/external-types";
@@ -50,14 +62,20 @@ export function TaxDocumentsPanel({
   hidden,
   documents,
   onChanged,
+  loading = false,
+  error = false,
 }: {
   year: number;
   appTotals: AppSourceTotals;
   hidden: boolean;
   documents: TaxDocument[];
   onChanged: () => void;
+  loading?: boolean;
+  /** Falhou a leitura: não dizer "ainda não guardaste" quando não se sabe. */
+  error?: boolean;
 }) {
   const remove = useServerFn(deleteTaxDocument);
+  const confirm = useConfirm();
   const [editing, setEditing] = useState<TaxDocument | "new" | null>(null);
 
   const open = async (doc: TaxDocument) => {
@@ -70,10 +88,15 @@ export function TaxDocumentsPanel({
   };
 
   const del = async (doc: TaxDocument) => {
-    if (
-      !window.confirm(`Apagar o relatório "${doc.title || SOURCE_LABEL[doc.source]}" e o ficheiro?`)
-    )
-      return;
+    const ok = await confirm({
+      title: "Apagar este relatório?",
+      description: `${doc.title || SOURCE_LABEL[doc.source]} (${doc.tax_year}): apaga os totais${
+        doc.file_name ? ` e o ficheiro ${doc.file_name}` : ""
+      }. Não dá para anular.`,
+      confirmLabel: "Apagar",
+      destructive: true,
+    });
+    if (!ok) return;
     try {
       await remove({ data: { id: doc.id } });
       toast.success("Relatório apagado.");
@@ -85,8 +108,8 @@ export function TaxDocumentsPanel({
 
   return (
     <section aria-labelledby="irs-docs" className="space-y-3">
-      <div className="flex items-center justify-between gap-3">
-        <h2 id="irs-docs" className="text-base font-semibold">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 id="irs-docs" className="scroll-mt-20 text-base font-semibold">
           Relatórios oficiais {year}
         </h2>
         {editing == null && (
@@ -109,7 +132,11 @@ export function TaxDocumentsPanel({
         />
       )}
 
-      {documents.length === 0 ? (
+      {error ? (
+        <ErrorState title="Não foi possível carregar os relatórios" onRetry={onChanged} />
+      ) : loading ? (
+        <Skeleton className="h-28 w-full" />
+      ) : documents.length === 0 ? (
         <p className="rounded-xl border border-dashed border-border bg-card/50 px-4 py-8 text-center text-sm text-muted-foreground">
           Ainda não guardaste relatórios oficiais de {year} (XTB, Scramble, …).
         </p>
@@ -157,53 +184,57 @@ export function TaxDocumentsPanel({
                     </Button>
                   </div>
                 </div>
-                {rows.length > 0 && (
-                  <div className="mt-3 overflow-x-auto">
-                    <table className="w-full min-w-[32rem] text-sm">
-                      <caption className="sr-only">Oficial vs. app</caption>
-                      <thead className="text-xs text-muted-foreground">
-                        <tr>
-                          <th className="py-1 text-left font-medium">Oficial vs. app</th>
-                          <th className="py-1 text-right font-medium">Oficial</th>
-                          <th className="py-1 text-right font-medium">App</th>
-                          <th className="py-1 text-right font-medium">Diferença</th>
-                          <th className="py-1 text-right font-medium">Estado</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-border">
-                        {rows.map((r) => (
-                          <tr key={r.label}>
-                            <td className="py-1.5">{r.label}</td>
-                            <td className="num py-1.5 text-right">
-                              {privateEUR(r.official, hidden)}
-                            </td>
-                            <td className="num py-1.5 text-right">
-                              {r.app == null ? "—" : privateEUR(r.app, hidden)}
-                            </td>
-                            <td className="num py-1.5 text-right">
-                              {r.diff == null ? "—" : privateEUR(r.diff, hidden)}
-                            </td>
-                            <td className="py-1.5 text-right">
-                              {r.status === "confere" ? (
-                                <Badge tone="gain">confere</Badge>
-                              ) : r.status === "diverge" ? (
-                                <Badge tone="loss">diverge</Badge>
-                              ) : (
-                                <Badge>sem comparação</Badge>
-                              )}
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                )}
+                {rows.length > 0 && <ReconciliationList rows={rows} hidden={hidden} />}
               </li>
             );
           })}
         </ul>
       )}
     </section>
+  );
+}
+
+const STATUS: Record<
+  ReconciliationRow["status"],
+  { tone: "gain" | "loss" | "neutral"; label: string }
+> = {
+  confere: { tone: "gain", label: "confere" },
+  diverge: { tone: "loss", label: "diverge" },
+  "sem-comparacao": { tone: "neutral", label: "sem comparação" },
+};
+
+/** Oficial contra app, campo a campo: o estado fica sempre à vista, também no telemóvel. */
+function ReconciliationList({ rows, hidden }: { rows: ReconciliationRow[]; hidden: boolean }) {
+  return (
+    <ul
+      aria-label="Valores oficiais comparados com os da app"
+      className="mt-3 divide-y divide-border border-t border-border"
+    >
+      {rows.map((r) => (
+        <li
+          key={r.label}
+          className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-1 py-2 text-sm sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_auto] sm:items-center"
+        >
+          <span>{r.label}</span>
+          <span className="justify-self-end sm:order-last sm:w-32 sm:text-right">
+            <Badge tone={STATUS[r.status].tone}>{STATUS[r.status].label}</Badge>
+          </span>
+          <span className="num col-span-2 flex flex-wrap gap-x-4 text-xs text-muted-foreground sm:col-span-1 sm:justify-end sm:text-sm">
+            <span>
+              oficial <span className="text-foreground">{privateEUR(r.official, hidden)}</span>
+            </span>
+            {r.app != null && (
+              <span>
+                app <span className="text-foreground">{privateEUR(r.app, hidden)}</span>
+              </span>
+            )}
+            {r.status === "diverge" && r.diff != null && (
+              <span className="text-destructive">diferença {privateSignedEUR(r.diff, hidden)}</span>
+            )}
+          </span>
+        </li>
+      ))}
+    </ul>
   );
 }
 
