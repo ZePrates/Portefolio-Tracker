@@ -6,7 +6,7 @@
 
 import { formatDatePt } from "@/lib/format";
 import type { TaxReport } from "@/lib/tax-report";
-import type { ReconciliationRow } from "@/lib/tax-rules";
+import { holdingExclusionApplies, type ReconciliationRow } from "@/lib/tax-rules";
 
 export interface CsvTaxDocument {
   source: string;
@@ -41,6 +41,11 @@ function numberPt(n: number, decimals: number, fixed: boolean): string {
   return s.replace(".", ",");
 }
 
+/** Texto que o Excel executaria como fórmula ("=…", "+…", "@…") sai com um apóstrofo. */
+function safeText(s: string): string {
+  return /^[=+\-@\t\r]/.test(s) && s.length > 1 ? `'${s}` : s;
+}
+
 export function formatCsvCell(
   value: string | number | null | undefined,
   type: CsvType = "text",
@@ -59,7 +64,7 @@ export function formatCsvCell(
       return s === "—" ? "" : s;
     }
     default:
-      return String(value);
+      return safeText(String(value));
   }
 }
 
@@ -131,6 +136,10 @@ function taxReportBodyCsv(report: TaxReport): string {
     { header: "País", value: (r) => r.country ?? "" },
     { header: "Ativo", value: (r) => r.assetName },
     { header: "ISIN", value: (r) => r.isin ?? "" },
+    {
+      header: "Admitido à negociação / OIC aberto",
+      value: (r) => (holdingExclusionApplies(r.assetClass) ? "Sim" : "Não"),
+    },
     { header: "Data aquisição", value: (r) => r.acquisitionDate, type: "date" },
     { header: "Data realização", value: (r) => r.realizationDate, type: "date" },
     { header: "Quantidade", value: (r) => r.quantity, type: "number" },
@@ -151,11 +160,25 @@ function taxReportBodyCsv(report: TaxReport): string {
       { header: "Ativo", value: (r) => r.assetName },
       { header: "Bruto (EUR)", value: (r) => r.gross, type: "money" },
       { header: "Imposto retido (EUR)", value: (r) => r.taxWithheld, type: "money" },
+      { header: "Crédito máximo (EUR)", value: (r) => r.creditableTax, type: "money" },
       { header: "Líquido (EUR)", value: (r) => r.net, type: "money" },
     ],
     { bom: false },
   );
-  const base = `${gains}\r\nDividendos ${report.year}\r\n${divs}`;
+  let base = `${gains}\r\nDividendos ${report.year}\r\n${divs}`;
+  if (report.unconfirmedDividends.length > 0) {
+    const pending = toCsvPt(
+      report.unconfirmedDividends,
+      [
+        { header: "Ativo", value: (r) => r.assetName },
+        { header: "Ex-date", value: (r) => r.exDate, type: "date" },
+        { header: "Pagamento estimado", value: (r) => r.paymentDate, type: "date" },
+        { header: "Bruto estimado (EUR)", value: (r) => r.gross, type: "money" },
+      ],
+      { bom: false },
+    );
+    base += `\r\nDividendos por confirmar (fora dos totais)\r\n${pending}`;
+  }
   if (report.interest.length === 0) return base;
   const interest = toCsvPt(
     report.interest,

@@ -18,6 +18,13 @@ describe("formatCsvCell", () => {
 });
 
 describe("toCsvPt", () => {
+  it("texto que o Excel leria como fórmula fica neutralizado; números negativos não mudam", () => {
+    expect(formatCsvCell("=HYPERLINK(1)")).toBe("'=HYPERLINK(1)");
+    expect(formatCsvCell("@SUM(1)")).toBe("'@SUM(1)");
+    expect(formatCsvCell("—")).toBe("—");
+    expect(formatCsvCell(-1.5, "money")).toBe("-1,50");
+  });
+
   it("separador ';', CRLF, BOM e aspas quando necessário", () => {
     const csv = toCsvPt(
       [{ a: 'Texto; com "aspas"', b: 1.5 }],
