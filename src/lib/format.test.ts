@@ -8,11 +8,13 @@ import {
   formatEUR,
   formatEURCompact,
   formatMonthPt,
+  formatMoney,
   formatNumber,
   formatPct,
   formatPercent,
   formatPp,
   formatQuantity,
+  formatSignedEUR,
   parseNumberPt,
   parseNumberOr,
   sectorNamePt,
@@ -185,5 +187,31 @@ describe("formatDurationPt", () => {
     expect(formatDurationPt(0)).toBe("agora");
     expect(formatDurationPt(null)).toBe("—");
     expect(formatDurationPt(-3)).toBe("—");
+  });
+});
+
+describe("zero sem sinal", () => {
+  it("resíduos que arredondam a zero não mostram −0,00 nem +0,00", () => {
+    for (const v of [-0.001, 0.001, -0, 0]) {
+      const texts = [
+        formatEUR(v),
+        formatSignedEUR(v),
+        formatMoney(v, "USD"),
+        formatPercent(v),
+        formatPct(v),
+        formatPp(v),
+        formatNumber(v),
+        formatQuantity(v, 2),
+        formatCompact(v),
+        formatEURCompact(v),
+      ];
+      for (const t of texts) expect(t).not.toMatch(/[-+]/);
+    }
+  });
+
+  it("a partir de meio cêntimo o sinal mantém-se", () => {
+    expect(formatPercent(-0.006)).toContain("-0,01");
+    expect(formatPercent(0.006)).toContain("+0,01");
+    expect(formatEUR(-0.006)).toContain("-0,01");
   });
 });
