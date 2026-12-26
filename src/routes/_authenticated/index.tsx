@@ -24,7 +24,7 @@ import { getAllocation, getFireProgress } from "@/lib/goals.functions";
 import { DashboardHero, DashboardHeroSkeleton } from "@/components/dashboard-hero";
 import { heroSeries, periodChange } from "@/lib/dashboard-period";
 import { listAssets, listDividends, listTransactions } from "@/lib/portfolio.functions";
-import { getExposure } from "@/lib/exposure.functions";
+import { getExposureSummary } from "@/lib/exposure.functions";
 import { getScramble } from "@/lib/scramble.functions";
 import { scramblePassiveIncome } from "@/lib/scramble";
 import { updateAllPrices } from "@/lib/prices.functions";
@@ -225,7 +225,7 @@ function DashboardPage() {
   const fetchAssets = useServerFn(listAssets);
   const fetchDividends = useServerFn(listDividends);
   const fetchTransactions = useServerFn(listTransactions);
-  const fetchExposure = useServerFn(getExposure);
+  const fetchExposure = useServerFn(getExposureSummary);
   const fetchFire = useServerFn(getFireProgress);
   const fetchAlerts = useServerFn(getDataQualityAlerts);
   const fetchSnapshots = useServerFn(listPortfolioSnapshots);
@@ -297,11 +297,11 @@ function DashboardPage() {
     queryFn: () => fetchDividends(),
   });
   const { data: txRaw } = useQuery({
-    queryKey: ["transactions", "all"],
+    queryKey: ["transactions"],
     queryFn: () => fetchTransactions({ data: { assetId: null } }),
   });
   const { data: exposureRaw } = useQuery({
-    queryKey: ["exposure"],
+    queryKey: ["exposure", "summary"],
     queryFn: () => fetchExposure(),
   });
   const { data: fire } = useQuery({ queryKey: ["fire"], queryFn: () => fetchFire() });

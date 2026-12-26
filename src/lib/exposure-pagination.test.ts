@@ -13,6 +13,7 @@ describe("complete holdings pagination", () => {
       [1000, 1999],
       [2000, 2999],
       [3000, 3999],
+      [4000, 4999],
     ]);
     expect(result).toEqual(source);
   });
@@ -23,7 +24,15 @@ describe("complete holdings pagination", () => {
       return { data: from === 0 ? Array.from({ length: 1000 }, (_, i) => i) : [], error: null };
     });
     expect(rows).toHaveLength(1000);
-    expect(ranges).toEqual([0, 1000]);
+    expect(ranges).toEqual([0, 1000, 2000, 3000, 4000]);
+  });
+  it("keeps every row in order past the first parallel batch", async () => {
+    const source = Array.from({ length: 7200 }, (_, id) => id);
+    const rows = await readExposurePages(async (from, to) => ({
+      data: source.slice(from, to + 1),
+      error: null,
+    }));
+    expect(rows).toEqual(source);
   });
   it("does not return silently truncated data when a later page fails", async () => {
     await expect(
