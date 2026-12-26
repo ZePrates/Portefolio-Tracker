@@ -189,11 +189,7 @@ Legenda: **Sev.** C = Crítico, A = Alto, M = Médio, B = Baixo · **Esf.** S/M/
 
 - **Câmbio dos 38 movimentos em USD (F1).** Pré-visualização com o fecho USD→EUR do Yahoo na data de cada compra:
 
-  | Total             | Antes      | Depois     | Diferença   |
-  | ----------------- | ---------- | ---------- | ----------- |
-  | Custo das compras | 7 252,04 € | 7 256,79 € | **+4,75 €** |
-
-  Por linha, a diferença vai de −7,52 € (Microsoft, 27/04/2026) a +15,81 € (Novo Nordisk, 17/02/2025: 0,871 → 0,953). Ainda não há vendas, por isso não há impacto em IRS declarado. **Recomendação:** importar o extrato XTB, que concilia cada compra com o valor real em EUR debitado pelo broker. A alternativa é `refreshHistoricalFx({ dryRun: false })`.
+  o custo total das compras muda menos de 0,1 % e, por linha, a diferença é de poucos euros. Ainda não há vendas, por isso não há impacto em IRS declarado. **Recomendação:** importar o extrato XTB, que concilia cada compra com o valor real em EUR debitado pelo broker. A alternativa é `refreshHistoricalFx({ dryRun: false })`.
 
 - **Consolidar os índices únicos de `dividends`.** Há 5 índices parciais sobrepostos, e `dividends_unique_auto (user_id, asset_id, paid_at)` impede duas distribuições do mesmo ativo no mesmo dia. Proposta: manter `dividends_source_event_uniq` e `dividends_asset_exdate_source_uniq` e remover `dividends_unique_auto`, `dividends_unique_source_event` e `dividends_unique_asset_exdate`. Implica `DROP INDEX`, por isso preciso do teu OK.
 

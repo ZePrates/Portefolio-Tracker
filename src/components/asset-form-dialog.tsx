@@ -456,7 +456,7 @@ export function AssetFormDialog({
                   value={form.vault_ref}
                   onChange={set("vault_ref")}
                   autoComplete="off"
-                  placeholder="Ex.: 1057-CH408"
+                  placeholder="Ex.: referência do depósito"
                 />
               </Field>
               <Field
