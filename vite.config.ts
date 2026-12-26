@@ -3,7 +3,6 @@ import { tanstackStart } from "@tanstack/react-start/plugin/vite";
 import viteReact from "@vitejs/plugin-react";
 import { nitro } from "nitro/vite";
 import { defineConfig, loadEnv } from "vite";
-import tsConfigPaths from "vite-tsconfig-paths";
 
 // Projeto Supabase externo (azekwmamjovoguauncrg). Estes valores são PÚBLICOS
 // (chave publishable/anon — segura para commit; a RLS protege os dados) e ficam
@@ -55,7 +54,6 @@ export default defineConfig(({ command, mode }) => {
     server: { host: "::", port: 8080 },
     plugins: [
       tailwindcss(),
-      tsConfigPaths({ projects: ["./tsconfig.json"] }),
       tanstackStart({
         // Redireciona a entrada de servidor do TanStack Start para src/server.ts
         // (o nosso invólucro de erros de SSR). O nitro constrói a partir daqui.
