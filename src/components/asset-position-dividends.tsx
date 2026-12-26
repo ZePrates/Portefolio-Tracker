@@ -16,7 +16,7 @@ import {
 } from "@/lib/dividends";
 import { formatDatePt, formatPct, formatQuantity } from "@/lib/format";
 import { netYield, realYield, yieldOnCost } from "@/lib/real-yield";
-import { withholdingRateFor } from "@/lib/tax";
+import { treatyDividendLimit, withholdingRateFor } from "@/lib/tax";
 import { todayLisbon } from "@/lib/dates";
 import { privateEUR } from "@/components/private-value";
 import { privateQuantity } from "@/components/private-quantity";
@@ -94,13 +94,16 @@ export function PositionDividends({
         : price > 0
           ? (Number(asset.current_price) || 0) / price
           : 0;
-    const wht = withholdingRateFor({ ...asset, domicile }).rate;
+    const { rate: wht, country } = withholdingRateFor({ ...asset, domicile });
     const forwardPct = real?.forwardPct ?? (Number(asset.annual_yield) || null);
     return {
       real,
       forwardPct,
       onCost: real ? yieldOnCost(real.forwardDps, fx, Number(asset.average_price) || 0) : null,
-      net: forwardPct != null && !profilePending ? netYield(forwardPct, wht) : null,
+      net:
+        forwardPct != null && !profilePending
+          ? netYield(forwardPct, wht, treatyDividendLimit(country))
+          : null,
       wht,
     };
   }, [asset, assetDividends, domicile, profilePending]);

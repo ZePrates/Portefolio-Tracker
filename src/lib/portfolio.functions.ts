@@ -121,11 +121,12 @@ export const updateAsset = createServerFn({ method: "POST" })
     // reajusta-o ao mesmo spot para o valor não ficar desatualizado até à
     // próxima atualização de preços.
     if (patch.buyback_discount !== undefined && patch.current_price === undefined) {
-      const { data: cur } = await context.supabase
+      const { data: cur, error: curError } = await context.supabase
         .from("assets")
         .select("class, current_price, buyback_discount")
         .eq("id", data.id)
         .single();
+      if (curError) throw dbError(curError);
       if (cur?.class === "metal") {
         const spot = spotFromBuyback(
           Number(cur.current_price),
@@ -691,6 +692,13 @@ export const updateTransaction = createServerFn({ method: "POST" })
       ),
     );
 
+    // Compra de metal: o ágio está na comissão, por isso a taxa acompanha os novos valores.
+    const spotCost = data.quantity * price;
+    const premiumRate =
+      tx.premium_rate == null || !(spotCost > 0) || fee >= spotCost
+        ? tx.premium_rate
+        : fee / spotCost;
+
     const previous = {
       quantity: tx.quantity,
       price: tx.price,
@@ -701,10 +709,12 @@ export const updateTransaction = createServerFn({ method: "POST" })
       fx_source: tx.fx_source,
       traded_at: tx.traded_at,
       total: tx.total,
+      premium_rate: tx.premium_rate,
     };
     const { error } = await context.supabase
       .from("transactions")
       .update({
+        premium_rate: premiumRate,
         quantity: data.quantity,
         price,
         price_native: data.price_native,

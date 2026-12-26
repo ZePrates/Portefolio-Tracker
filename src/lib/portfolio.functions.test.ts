@@ -176,6 +176,20 @@ describe("editar e apagar movimentos", () => {
     expect(txs(db)[0]).toEqual(before);
   });
 
+  it("numa compra de metal, a taxa de ágio acompanha a comissão editada", async () => {
+    const db = newDb({ class: "metal" });
+    await callFn(buyAsset, trade({ fee_native: 19, premium_rate: 0.19 }), db);
+    const edit = {
+      id: txs(db)[0]!["id"],
+      quantity: 10,
+      price_native: 10,
+      fee_native: 9,
+      traded_at: "2025-01-10",
+    };
+    await callFn(updateTransaction, edit, db);
+    expect(txs(db)[0]!["premium_rate"]).toBeCloseTo(0.09, 9);
+  });
+
   it("recusa apagar uma compra de que depende uma venda posterior", async () => {
     const db = newDb();
     await callFn(buyAsset, trade(), db);

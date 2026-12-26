@@ -99,10 +99,12 @@ async function loadTradesByAsset(
 async function loadDomiciles(supabase: SB, assetIds: string[]): Promise<Map<string, string>> {
   const map = new Map<string, string>();
   if (assetIds.length === 0) return map;
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from("asset_profiles")
     .select("asset_id, domicile_country")
     .in("asset_id", assetIds);
+  // Sem o país, a retenção sairia errada e ficava gravada.
+  if (error) throw dbError(error);
   for (const p of data ?? []) if (p.domicile_country) map.set(p.asset_id, p.domicile_country);
   return map;
 }

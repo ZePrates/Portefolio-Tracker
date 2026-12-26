@@ -231,6 +231,12 @@ describe("yield sobre o custo e líquido", () => {
   it("líquido em Portugal: a carga é a maior entre 28% e a retenção estrangeira", () => {
     expect(netYield(4, 0.15)).toBeCloseTo(2.88, 6); // EUA: 4% × 0,72
     expect(netYield(4, 0)).toBeCloseTo(2.88, 6); // ETF irlandês
-    expect(netYield(4, 0.35)).toBeCloseTo(2.6, 6); // Suíça 35%: fica a retenção
+    expect(netYield(4, 0.35)).toBeCloseTo(2.6, 6); // sem convenção conhecida: fica a retenção
+  });
+
+  it("líquido em Portugal: o crédito não passa da taxa da convenção", () => {
+    expect(netYield(4, 0.15, 0.15)).toBeCloseTo(2.88, 6); // EUA: igual
+    expect(netYield(4, 0.27, 0.1)).toBeCloseTo(2.2, 6); // Dinamarca: 27% + (28% − 10%)
+    expect(netYield(4, 0, 0.15)).toBeCloseTo(2.88, 6);
   });
 });

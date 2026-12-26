@@ -59,37 +59,10 @@ export async function getRateOnDate(
   const key = `${cur}@${date}`;
   if (cache.has(key)) return cache.get(key) ?? null;
 
-  const start = Math.floor(new Date(`${date}T00:00:00Z`).getTime() / 1000) - 7 * 86400;
-  const end = Math.floor(new Date(`${date}T00:00:00Z`).getTime() / 1000) + 86400;
-  const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(
-    `${cur}EUR=X`,
-  )}?interval=1d&period1=${start}&period2=${end}`;
-  let rate: number | null = null;
-  try {
-    const res = await fetchWithTimeout(url, {
-      headers: { "User-Agent": "Mozilla/5.0", Accept: "application/json" },
-    });
-    if (res.ok) {
-      const json = (await res.json()) as {
-        chart?: {
-          result?: Array<{
-            timestamp?: number[];
-            indicators?: { quote?: Array<{ close?: Array<number | null> }> };
-          }>;
-        };
-      };
-      const closes = json.chart?.result?.[0]?.indicators?.quote?.[0]?.close ?? [];
-      for (let i = closes.length - 1; i >= 0; i -= 1) {
-        const c = closes[i];
-        if (typeof c === "number" && Number.isFinite(c) && c > 0) {
-          rate = c;
-          break;
-        }
-      }
-    }
-  } catch {
-    rate = null;
-  }
+  // As barras do câmbio vêm com a hora 23:00 UTC da véspera (hora de verão): ler a
+  // última do intervalo dava o fecho do dia seguinte. Escolhe-se pela data da barra.
+  const history = await fetchYahooHistory(`${cur}EUR=X`, date, date);
+  const rate = history?.points.filter((p) => p.date <= date).at(-1)?.value ?? null;
   cache.set(key, rate);
   return rate;
 }

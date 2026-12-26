@@ -1,5 +1,5 @@
 /** Lógica pura de custo FIFO — testável isoladamente. */
-import { formatDatePt } from "@/lib/format";
+import { formatDatePt, formatQuantity } from "@/lib/format";
 
 export interface LedgerEntry {
   /** Id da transação (a compra é o lote). */
@@ -153,7 +153,9 @@ export function applySale(lots: FifoLot[], quantity: number, price: number, fee 
   const held = totalQuantity(working);
   if (quantity <= 0) throw new Error("A quantidade vendida tem de ser positiva.");
   if (quantity > held + 1e-9) {
-    throw new Error(`Não podes vender ${quantity} unidades: só tens ${Number(held.toFixed(6))}.`);
+    throw new Error(
+      `Não podes vender ${formatQuantity(quantity)} unidades: só tens ${formatQuantity(held)}.`,
+    );
   }
   const breakdown = consume(working, quantity);
   const costBasis = breakdown.reduce((s, b) => s + b.cost, 0);
