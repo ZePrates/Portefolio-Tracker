@@ -12,6 +12,7 @@ import { AssistantPanel } from "@/components/assistant-panel";
 import { ALL_NAV } from "@/components/nav-config";
 import { isConnectionError } from "@/lib/connection";
 import { todayLisbon } from "@/lib/dates";
+import { whenHydrated } from "@/lib/hydration";
 import { listAssets } from "@/lib/portfolio.functions";
 import { ensureDailySnapshot } from "@/lib/snapshots.functions";
 import { syncPriceHistoryFn } from "@/lib/price-history.functions";
@@ -59,7 +60,10 @@ export const Route = createFileRoute("/_authenticated")({
     // Falha de rede ao renovar a sessão: não é preciso voltar a entrar, só tentar de novo.
     if (error && isConnectionError(error)) throw error;
     const user = data.session?.user;
-    if (error || !user) throw redirect({ to: "/auth" });
+    if (error || !user) {
+      await whenHydrated();
+      throw redirect({ to: "/auth" });
+    }
     // Usados em quase todas as páginas: pedem-se já, enquanto o código da página carrega.
     if (!context.queryClient.getQueryState(["assets"])) {
       void context.queryClient.prefetchQuery({

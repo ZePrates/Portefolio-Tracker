@@ -1,7 +1,8 @@
-import { useSyncExternalStore } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import { onlineManager } from "@tanstack/react-query";
 import { ChartColumn, WifiOff } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
+import { markHydrated, SERVER_SKELETON_ID } from "@/lib/hydration";
 
 function Mark({ className }: { className: string }) {
   return (
@@ -17,8 +18,9 @@ function Mark({ className }: { className: string }) {
  * (desktop), da barra de topo (telemóvel) e do primeiro cartão.
  */
 export function AppLoading() {
+  useEffect(markHydrated, []);
   return (
-    <div className="min-h-screen bg-background" aria-busy="true">
+    <div id={SERVER_SKELETON_ID} className="min-h-screen bg-background" aria-busy="true">
       <p role="status" className="sr-only">
         A carregar…
       </p>
