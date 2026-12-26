@@ -17,14 +17,15 @@ Aplicação pessoal para acompanhar, analisar e projetar uma carteira de investi
 | **Objetivos**                                                          | Separadores _FIRE_ (patamares, Coast FIRE), _Alocação_ (alvos e rebalanceamento por aportes, sem vender), _Projeções_ (a partir do objetivo FIRE) e _Simular compra_                                                                                                                                                                                                                                                                                                            |
 | **Resumo fiscal (IRS)**                                                | Mais-valias por lote (Anexo G), dividendos e juros (Anexos J e E), estimativa de imposto e simulação de englobamento                                                                                                                                                                                                                                                                                                                                                            |
 | **Importar extrato XTB**                                               | Concilia movimentos com o valor real do broker e confirma dividendos e retenções; idempotente                                                                                                                                                                                                                                                                                                                                                                                   |
+| **Fecho do mês**                                                       | Passos da rotina mensal (extrato XTB, dividendos, Elementum e Scramble): os dois primeiros ficam feitos quando os dados chegam, os outros confirmam-se à mão                                                                                                                                                                                                                                                                                                                    |
 
-Uma tarefa diária (21:30 UTC, agendada no GitHub Actions: `.github/workflows/daily-snapshot.yml`) atualiza as cotações, guarda a fotografia da carteira e completa os fechos diários de cada posição em `/api/public/cron/daily-snapshot`.
+Uma tarefa diária (`/api/public/cron/daily-snapshot`) atualiza as cotações, completa os fechos diários de cada posição e guarda a fotografia da carteira. É agendada na Vercel (22:00 UTC, `crons` em `vite.config.ts`), com o GitHub Actions de reserva (21:30 UTC, `.github/workflows/daily-snapshot.yml`, que chega a atrasar horas). A fotografia fica com a data do último agendamento das 21:30 UTC, corra a tarefa à hora que correr, e repetir atualiza as mesmas linhas. Só o HTTP 200 é sucesso: 207 quer dizer que nada, ou só parte, ficou gravado.
 
 **Fechos diários (`asset_price_history`).** Um fecho por ativo e dia, na moeda da cotação (GBp já em GBP), vindo do Yahoo. A primeira sincronização guarda 400 dias; as seguintes só os dias em falta (revendo os últimos 5). Corre ao abrir a app, na tarefa diária e antes do resumo das 9h; nunca apaga fechos. Alimenta os minigráficos e as variações 1D/1S/1M/1A das tabelas, o mapa de calor do dashboard, o resumo das 9h, a comparação em base 100 (Desempenho) e o gráfico de preço da ficha de cada posição (que só pede ao Yahoo os intervalos mais longos do que o guardado).
 
 **FIRE realista.** O aporte usado é a média dos últimos 12 meses completos (compras menos vendas e dividendos, mais o capital P2P); o valor previsto só conta com menos de 6 meses de histórico. Se o retorno escolhido passar de 7 % real, as contas usam o histórico (5 % real) e o escolhido fica na tabela de cenários. O que está guardado não muda.
 
-**Cópia de segurança.** Aos domingos (20:17 UTC, `.github/workflows/backup.yml`) a app lê as tabelas, cifra-as com a `BACKUP_PASSPHRASE` (AES-256-GCM) e guarda o ficheiro no Vercel Blob privado `portefolio-backups`, fora do Supabase. Relê e confirma cada cópia e guarda as 12 mais recentes. Para recuperar: descarregar o `.ptbk` em _Vercel > Storage_ e correr `node scripts/abrir-copia.mjs <copia.ptbk> <saida.json>`; o JSON traz as linhas de cada tabela. Uma tabela nova tem de entrar em `src/lib/backup.ts` (há um teste que o exige). **Sem a frase-chave a cópia não abre:** guardá-la também num gestor de palavras-passe.
+**Cópia de segurança.** Aos domingos (20:17 UTC, `.github/workflows/backup.yml`) a app lê as tabelas e os relatórios do IRS guardados no bucket `tax-documents` (até 40 MB no total, dos anos mais recentes para os mais antigos), cifra tudo com a `BACKUP_PASSPHRASE` (AES-256-GCM) e guarda o ficheiro no Vercel Blob privado `portefolio-backups`, fora do Supabase. Relê e confirma cada cópia e guarda as 12 mais recentes. Para recuperar: descarregar o `.ptbk` em _Vercel > Storage_ e correr `node scripts/abrir-copia.mjs <copia.ptbk> <saida.json>`; o JSON traz as linhas de cada tabela e os relatórios saem para a pasta `<saida>-ficheiros`. Um HTTP 207 quer dizer que a cópia ficou guardada, mas sem algum desses ficheiros. Uma tabela nova tem de entrar em `src/lib/backup.ts` (há um teste que o exige). **Sem a frase-chave a cópia não abre:** guardá-la também num gestor de palavras-passe.
 
 > ⚠️ Os cálculos fiscais são uma ajuda ao preenchimento, não aconselhamento fiscal. Confirma sempre no Portal das Finanças.
 
@@ -32,7 +33,7 @@ Uma tarefa diária (21:30 UTC, agendada no GitHub Actions: `.github/workflows/da
 
 - **Frontend:** TanStack Start + TypeScript (strict), React Query, Recharts
 - **Backend:** Supabase (Postgres com RLS em todas as tabelas) via server functions com autenticação
-- **Alojamento:** Vercel (escalão Hobby, uso pessoal), publicado a partir deste repositório. O agendamento diário corre no GitHub Actions.
+- **Alojamento:** Vercel (escalão Hobby, uso pessoal), publicado a partir deste repositório. O snapshot diário e o resumo das 9h são agendados na Vercel, com o GitHub Actions de reserva; a cópia de segurança corre no GitHub Actions.
 - Começou no [Lovable](https://lovable.dev); deixou de depender dele (configuração do Vite, agendamento e armazenamento da sessão são agora deste repositório).
 
 ## Estrutura
@@ -79,7 +80,7 @@ bun audit             # vulnerabilidades das dependências
 
 ## Auditoria
 
-O relatório da auditoria de código, dados e funcionalidade está em [docs/AUDITORIA-CODIGO.md](docs/AUDITORIA-CODIGO.md).
+O relatório da auditoria de código, dados e funcionalidade está em [docs/AUDITORIA-CODIGO.md](docs/AUDITORIA-CODIGO.md) (07/10/2026) e em [docs/AUDITORIA-2026-10-30.md](docs/AUDITORIA-2026-10-30.md).
 
 ## Publicação (Vercel + GitHub Actions)
 
@@ -87,23 +88,23 @@ Cada `push` ao `main` volta a publicar sozinho. Configuração única:
 
 **1. Vercel** — _Add New > Project_, importar este repositório. O Nitro deteta a Vercel e gera o formato certo (Node 22); o _Build Command_ é `bun run build` e o _Install Command_ `bun install --frozen-lockfile` (se a Vercel não detetar o Bun sozinha). Em _Settings > Environment Variables_ (Production e Preview):
 
-| Variável                                 | Para quê                                                                                                                                                       |
-| ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `EXTERNAL_SUPABASE_SERVICE_KEY`          | Chave de serviço do Supabase (`sb_secret_…`), usada pelas duas tarefas agendadas: snapshot diário e resumo das 9h. **Segredo: nunca no repositório.**          |
-| `CRON_SECRET`                            | Segredo que autentica os pedidos dos agendamentos (gera um valor longo e aleatório).                                                                           |
-| `CRON_SECRET_PREVIOUS`                   | Opcional. O valor antigo do `CRON_SECRET` enquanto se roda o segredo; são aceites os dois.                                                                     |
-| `BACKUP_PASSPHRASE`                      | Frase-chave (mínimo 16 caracteres) que cifra a cópia de segurança semanal. **Segredo**; guardar também fora da Vercel. Sem ela a cópia falha e o GitHub avisa. |
-| `FINNHUB_API_KEY`                        | Opcional. Chave gratuita do [Finnhub](https://finnhub.io) para o cartão "Próximos resultados".                                                                 |
-| `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` | Opcional. Par de chaves das notificações push (resumo das 9h): `npx web-push generate-vapid-keys`. **A privada é segredo** (marcar como _Sensitive_).          |
-| `VAPID_SUBJECT`                          | Opcional. Contacto VAPID; por omissão o endereço de produção.                                                                                                  |
-| `ANTHROPIC_API_KEY`                      | Opcional. Liga o assistente de perguntas (botão flutuante, Ctrl/⌘+J) à API paga da Anthropic; sem ela usa o AI Gateway da Vercel, sem chave, pelo token OIDC.  |
-| `ANTHROPIC_WORKSPACE_ID`                 | Opcional. Só se a chave da API não estiver associada a um workspace da consola.                                                                                |
-| `AI_GATEWAY_API_KEY`                     | Opcional. Só para usar o AI Gateway fora da Vercel.                                                                                                            |
-| `ASSISTANT_MODEL`                        | Opcional. Modelo do assistente; por omissão `anthropic/claude-haiku-5.5` no Gateway e `claude-haiku-5-5` na API da Anthropic.                                  |
+| Variável                                 | Para quê                                                                                                                                                                  |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `EXTERNAL_SUPABASE_SERVICE_KEY`          | Chave de serviço do Supabase (`sb_secret_…`), usada pelas três tarefas agendadas: snapshot diário, resumo das 9h e cópia de segurança. **Segredo: nunca no repositório.** |
+| `CRON_SECRET`                            | Segredo que autentica os pedidos dos agendamentos (gera um valor longo e aleatório).                                                                                      |
+| `CRON_SECRET_PREVIOUS`                   | Opcional. O valor antigo do `CRON_SECRET` enquanto se roda o segredo; são aceites os dois.                                                                                |
+| `BACKUP_PASSPHRASE`                      | Frase-chave (mínimo 16 caracteres) que cifra a cópia de segurança semanal. **Segredo**; guardar também fora da Vercel. Sem ela a cópia falha e o GitHub avisa.            |
+| `FINNHUB_API_KEY`                        | Opcional. Chave gratuita do [Finnhub](https://finnhub.io) para o cartão "Próximos resultados".                                                                            |
+| `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` | Opcional. Par de chaves das notificações push (resumo das 9h): `npx web-push generate-vapid-keys`. **A privada é segredo** (marcar como _Sensitive_).                     |
+| `VAPID_SUBJECT`                          | Opcional. Contacto VAPID; por omissão o endereço de produção.                                                                                                             |
+| `ANTHROPIC_API_KEY`                      | Opcional. Liga o assistente de perguntas (botão flutuante, Ctrl/⌘+J) à API paga da Anthropic; sem ela usa o AI Gateway da Vercel, sem chave, pelo token OIDC.             |
+| `ANTHROPIC_WORKSPACE_ID`                 | Opcional. Só se a chave da API não estiver associada a um workspace da consola.                                                                                           |
+| `AI_GATEWAY_API_KEY`                     | Opcional. Só para usar o AI Gateway fora da Vercel.                                                                                                                       |
+| `ASSISTANT_MODEL`                        | Opcional. Modelo do assistente; por omissão `anthropic/claude-haiku-5.5` no Gateway e `claude-haiku-5-5` na API da Anthropic.                                             |
 
 O URL e a chave pública (`publishable`) do Supabase estão em `vite.config.ts` e não precisam de configuração.
 
-**2. GitHub** — _Settings > Secrets and variables > Actions_: variável `SITE_URL` (endereço da app, sem barra final) e segredo `CRON_SECRET` (o mesmo valor da Vercel). Para testar: _Actions > Snapshot diário > Run workflow_; só o HTTP 200 conta como sucesso.
+**2. GitHub** — _Settings > Secrets and variables > Actions_: variável `SITE_URL` (endereço da app, sem barra final) e segredo `CRON_SECRET` (o mesmo valor da Vercel). Para testar: _Actions > Snapshot diário > Run workflow_; só o HTTP 200 conta como sucesso. Este agendamento é a reserva do da Vercel.
 
 **3. Supabase** — _Authentication > URL Configuration_: pôr o endereço da app em _Site URL_ e nos _Redirect URLs_, senão o login e os emails de confirmação falham.
 
@@ -123,6 +124,6 @@ Tudo em PT-PT, com formatação europeia (`1 448,40 €`, `12,5 %`, `dd/mm/aaaa`
 | Gráficos                                     | `src/components/chart-kit.tsx`    | `ChartFrame` (vazio/loading), `ChartTooltip`, `ChartLegend`, `GainBand` (faixa de ganho/perda), eixos e grelha uniformes; valor da carteira sempre a dourado, capital investido sempre cinzento tracejado |
 | Navegação                                    | `src/components/nav-config.ts`    | sidebar, barra inferior mobile, pesquisa global (Ctrl/⌘+K), atalhos (`?`)                                                                                                                                 |
 | Modo privado                                 | `src/components/private-mode.tsx` | esconde valores; passar `hidden` aos formatadores                                                                                                                                                         |
-| PWA                                          | `public/manifest.webmanifest`     | só instalável; sem service worker nem cache offline de dados financeiros                                                                                                                                  |
+| PWA                                          | `public/manifest.webmanifest`     | instalável; o service worker (`public/sw.js`) só trata das notificações push, sem cache offline de dados financeiros                                                                                      |
 
 Regras: foco visível sempre; contraste AA; números com a classe `num`; erros de formulário junto ao campo (`Field error`); `min-w-0` em filhos de grelhas para evitar overflow em mobile.
