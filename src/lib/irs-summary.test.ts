@@ -8,7 +8,7 @@ import {
 } from "@/lib/irs-summary";
 import type { DividendTaxLine, InterestTaxLine } from "@/lib/tax-report";
 
-const div = (over: Partial<DividendTaxLine>): DividendTaxLine => ({
+const BASE = {
   assetId: "a",
   assetName: "Ativo",
   country: "US",
@@ -19,8 +19,9 @@ const div = (over: Partial<DividendTaxLine>): DividendTaxLine => ({
   net: 8.5,
   count: 1,
   hasEstimatedDates: false,
-  ...over,
-});
+  creditableTax: 1.5,
+} as const;
+const div = (over: Partial<DividendTaxLine>): DividendTaxLine => ({ ...BASE, ...over });
 
 describe("defaultTaxYear", () => {
   it("na passagem de ano abre o ano que acabou, até ao fim do prazo de entrega", () => {

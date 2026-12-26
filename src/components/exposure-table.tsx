@@ -98,7 +98,7 @@ export function ExposureTable<T>({
       )}
       <div
         className={cn(
-          "max-w-full overflow-auto rounded-lg border border-border",
+          "relative max-w-full overflow-auto rounded-lg border border-border",
           verticalScroll && "max-h-[36rem]",
         )}
       >
