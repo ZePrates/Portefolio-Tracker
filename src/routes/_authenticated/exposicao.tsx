@@ -322,8 +322,8 @@ function ExposicaoPage() {
             />
             <MetricCard
               label="Cobertura geográfica"
-              value={exposurePct(report.coverage)}
-              sub="da carteira com país conhecido"
+              value={exposurePct(report.securitiesCoverage)}
+              sub="ETFs, ações e REITs"
             />
             <MetricCard
               label="Maior empresa"
