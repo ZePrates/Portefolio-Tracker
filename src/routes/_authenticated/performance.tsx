@@ -29,6 +29,8 @@ import {
   buildSnapshotSeries,
   capitalEvolution,
   classStackSeries,
+  returnIndex,
+  twrFlows,
   valuationsFromSnapshots,
   type AssetContribution,
   type ClassPerformance,
@@ -166,8 +168,8 @@ function PerformancePage() {
     [assets, transactions, dividends, range],
   );
   const classes = useMemo(
-    () => performanceByClass(assets, dividends, range),
-    [assets, dividends, range],
+    () => performanceByClass(assets, dividends, range, undefined, transactions),
+    [assets, dividends, range, transactions],
   );
   const classReturns = useMemo(
     () =>
@@ -205,7 +207,11 @@ function PerformancePage() {
     [assets, transactions, dividends, snapshots, benchScope, sp500Q.data],
   );
   // Drawdown só é calculável sobre séries reais de valor de mercado.
-  const dd = useMemo(() => drawdown(valuations), [valuations]);
+  // Mede-se no índice de rentabilidade: no valor da carteira, os aportes escondem parte da queda.
+  const dd = useMemo(
+    () => drawdown(returnIndex(valuations, twrFlows(transactions, dividends))),
+    [valuations, transactions, dividends],
+  );
   const [snapScope, setSnapScope] = useState<string>("class:etf");
   const snapSeries = useMemo(
     () => buildSnapshotSeries(snapshots, snapScope),
@@ -350,6 +356,13 @@ function PerformancePage() {
           tone={tone(perf.dividends)}
         />
       </div>
+
+      {period !== "all" && (
+        <p className="-mt-3 text-xs text-muted-foreground">
+          O resultado do período é o que a carteira ganhou nele, sem contar aportes nem vendas. Não
+          é a soma dos outros três: o «não realizado» conta desde a compra.
+        </p>
+      )}
 
       <Card
         title="Evolução por classe"
@@ -671,7 +684,10 @@ function PerformancePage() {
           <ContributionList rows={contributions} hidden={hidden} />
         </Card>
 
-        <Card title="Desempenho por classe">
+        <Card
+          title="Desempenho por classe"
+          note="Resultado: valorização desde a compra, mais as vendas e os dividendos do período."
+        >
           {classes.length === 0 ? (
             <p className="text-sm text-muted-foreground">Dados não disponíveis.</p>
           ) : (
@@ -682,7 +698,7 @@ function PerformancePage() {
 
       <Card
         title="Queda máxima"
-        note="A maior descida da carteira face ao máximo anterior (drawdown), com as fotografias diárias."
+        note="A maior descida do retorno face ao máximo anterior (drawdown), sem contar aportes nem vendas. Usa as fotografias diárias."
       >
         {dd.maxPct == null ? (
           <p className="text-sm text-muted-foreground">
