@@ -31,23 +31,31 @@ const PRELOAD_DELAY_MS = 5_000;
  */
 function usePagePreload() {
   const router = useRouter();
+  const queryClient = useQueryClient();
   useEffect(() => {
     const { connection } = navigator as Navigator & {
       connection?: { saveData?: boolean; effectiveType?: string };
     };
     if (connection?.saveData || (connection?.effectiveType ?? "4g") !== "4g") return;
     let cancelled = false;
-    const timer = window.setTimeout(async () => {
+    let timer = 0;
+    const preload = async () => {
+      // Os dados da página aberta primeiro.
+      if (queryClient.isFetching() > 0) {
+        timer = window.setTimeout(() => void preload(), 1_000);
+        return;
+      }
       for (const { to } of ALL_NAV) {
         if (cancelled || !navigator.onLine) return;
         await router.preloadRoute({ to }).catch(() => undefined);
       }
-    }, PRELOAD_DELAY_MS);
+    };
+    timer = window.setTimeout(() => void preload(), PRELOAD_DELAY_MS);
     return () => {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [router]);
+  }, [router, queryClient]);
 }
 
 export const Route = createFileRoute("/_authenticated")({
