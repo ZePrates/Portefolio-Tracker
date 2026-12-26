@@ -15,7 +15,8 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { formatDatePt, formatPercent, formatQuantity } from "@/lib/format";
+import { privateQuantity } from "@/components/private-quantity";
+import { formatDatePt, formatPct, formatPercent } from "@/lib/format";
 import { Delta, IconButton } from "@/components/ui-bits";
 import { DataTable, type Column } from "@/components/data-table";
 import { cn } from "@/lib/utils";
@@ -59,8 +60,12 @@ function rowParts({
 }: Omit<TableProps, "title" | "rows">) {
   const showYield = assetClass === "acao_dividendo" || assetClass === "reit";
   const quantityLabel = assetClass === "metal" ? "Gramas" : assetClass === "p2p" ? "Grupo" : "Qtd.";
-  const quantityText = (a: Asset) =>
-    assetClass === "p2p" ? (a.p2p_group ?? "—") : a.quantity ? formatQuantity(a.quantity) : "—";
+  const quantityText = (a: Asset): ReactNode =>
+    assetClass === "p2p"
+      ? (a.p2p_group ?? "—")
+      : a.quantity
+        ? privateQuantity(a.quantity, hidden)
+        : "—";
 
   /** Valor em EUR com a moeda original por baixo (ativos em moeda estrangeira). */
   const withNative = (eur: number, native: number | null | undefined, cur: string) => (
@@ -84,7 +89,7 @@ function rowParts({
       type="button"
       onClick={() => onOpen(a)}
       aria-label={`Abrir a ficha de ${a.name}`}
-      className="block min-w-0 max-w-[26rem] rounded text-left hover:underline hover:decoration-muted-foreground/50 hover:underline-offset-4"
+      className="tap block min-w-0 max-w-[26rem] rounded text-left hover:underline hover:decoration-muted-foreground/50 hover:underline-offset-4"
     >
       <span className="block font-medium leading-snug">{a.name}</span>
       {a.ticker && <span className="block text-xs text-muted-foreground">{a.ticker}</span>}
@@ -302,7 +307,7 @@ export function OpenAssetsTable(props: TableProps) {
             sortValue: (a) => sortValue(a, "yield"),
             cell: (a) => (
               <span className="font-medium text-primary">
-                {a.annual_yield == null ? "—" : formatPercent(a.annual_yield)}
+                {a.annual_yield == null ? "—" : formatPct(a.annual_yield, 2)}
               </span>
             ),
           },
@@ -372,7 +377,7 @@ export function OpenAssetsTable(props: TableProps) {
           {showYield && (
             <Pair
               label="Yield"
-              value={a.annual_yield == null ? "—" : formatPercent(a.annual_yield)}
+              value={a.annual_yield == null ? "—" : formatPct(a.annual_yield, 2)}
             />
           )}
         </dl>

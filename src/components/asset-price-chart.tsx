@@ -236,7 +236,9 @@ export function AssetPriceChart({
               stroke="var(--color-muted-foreground)"
               strokeDasharray="4 4"
               label={{
-                value: `Preço médio ${formatMoney(chart.averagePrice, currency)}`,
+                value: hidden
+                  ? "Preço médio"
+                  : `Preço médio ${formatMoney(chart.averagePrice, currency)}`,
                 position: "insideBottomRight",
                 fontSize: 12,
                 fill: "var(--color-muted-foreground)",

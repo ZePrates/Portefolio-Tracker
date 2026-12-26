@@ -20,7 +20,7 @@ import { listAssets, deleteAsset } from "@/lib/portfolio.functions";
 import { updateAllPrices } from "@/lib/prices.functions";
 import { getPriceTrends } from "@/lib/price-history.functions";
 import { syncDividendsForAsset } from "@/lib/dividends.functions";
-import { formatPercent } from "@/lib/format";
+import { formatDatePt, formatPct, formatPercent, formatTimePt } from "@/lib/format";
 import { usePrivateMode } from "@/components/private-mode";
 import {
   PageHeader,
@@ -68,7 +68,8 @@ export function AssetClassPage({ assetClass, title, subtitle, emptyLabel }: Prop
   const [dialogKey, setDialogKey] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
   const [importingId, setImportingId] = useState<string | null>(null);
-  const [positionAsset, setPositionAsset] = useState<Asset | null>(null);
+  // Só o id: depois de comprar, vender ou atualizar cotações, a ficha mostra o ativo atual.
+  const [positionId, setPositionId] = useState<string | null>(null);
 
   const {
     data: allAssets,
@@ -93,7 +94,7 @@ export function AssetClassPage({ assetClass, title, subtitle, emptyLabel }: Prop
   useEffect(() => {
     if (!ativo || !allAssets) return;
     const target = classAssets.find((a) => a.id === ativo);
-    if (target) setPositionAsset(target);
+    if (target) setPositionId(target.id);
     void navigate({ to: ".", search: {}, replace: true });
   }, [ativo, allAssets, classAssets, navigate]);
 
@@ -211,7 +212,7 @@ export function AssetClassPage({ assetClass, title, subtitle, emptyLabel }: Prop
     hidden,
     importingId,
     trends,
-    onOpen: setPositionAsset,
+    onOpen: (a: Asset) => setPositionId(a.id),
     onEdit: openDialog,
     onRemove: (a: Asset) => void remove(a),
     onImportDividends: (a: Asset) => void importDividends(a),
@@ -226,7 +227,9 @@ export function AssetClassPage({ assetClass, title, subtitle, emptyLabel }: Prop
           <>
             <Button variant="outline" onClick={refreshPrices} loading={refreshing}>
               {!refreshing && <RefreshCw aria-hidden className="h-4 w-4" />}
-              Atualizar<span className="hidden sm:inline"> cotações</span>
+              <span>
+                Atualizar<span className="hidden sm:inline"> cotações</span>
+              </span>
             </Button>
             <Button onClick={openCreate}>
               <Plus className="h-4 w-4" />
@@ -238,8 +241,8 @@ export function AssetClassPage({ assetClass, title, subtitle, emptyLabel }: Prop
 
       {assetClass !== "etf" && lastPriceUpdate && (
         <p className="-mt-2 text-xs text-muted-foreground">
-          Cotações atualizadas em {new Date(lastPriceUpdate).toLocaleString("pt-PT")} · fonte de
-          mercado (Yahoo Finance), sem estimativas.
+          Cotações atualizadas em {formatDatePt(lastPriceUpdate)}, {formatTimePt(lastPriceUpdate)} ·
+          fonte de mercado (Yahoo Finance), sem estimativas.
         </p>
       )}
 
@@ -264,7 +267,7 @@ export function AssetClassPage({ assetClass, title, subtitle, emptyLabel }: Prop
           value={privateEUR(realizedTotal, hidden)}
           sub={
             closedAssets.length > 0
-              ? `${closedAssets.length} posições fechadas`
+              ? `${closedAssets.length} ${closedAssets.length === 1 ? "posição fechada" : "posições fechadas"}`
               : "Vendas concretizadas"
           }
           tone={realizedTotal > 0 ? "positive" : realizedTotal < 0 ? "negative" : "default"}
@@ -273,8 +276,12 @@ export function AssetClassPage({ assetClass, title, subtitle, emptyLabel }: Prop
         {(assetClass === "reit" || assetClass === "acao_dividendo") && (
           <MetricCard
             label="Yield médio"
-            value={averageYield == null ? "—" : formatPercent(averageYield)}
-            sub={yields.length > 0 ? `${yields.length} ativos com dados` : "Dados não disponíveis"}
+            value={averageYield == null ? "—" : formatPct(averageYield, 2)}
+            sub={
+              yields.length > 0
+                ? `média simples de ${yields.length} ${yields.length === 1 ? "ativo" : "ativos"}`
+                : "Dados não disponíveis"
+            }
           />
         )}
       </div>
@@ -320,7 +327,10 @@ export function AssetClassPage({ assetClass, title, subtitle, emptyLabel }: Prop
         </section>
       )}
 
-      <AssetPositionModal asset={positionAsset} onClose={() => setPositionAsset(null)} />
+      <AssetPositionModal
+        asset={classAssets.find((a) => a.id === positionId) ?? null}
+        onClose={() => setPositionId(null)}
+      />
 
       <AssetFormDialog
         key={dialogKey}

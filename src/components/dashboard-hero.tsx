@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils";
 import { useIsMobile } from "@/hooks/use-mobile";
 import type { PeriodKey, PortfolioSummary } from "@/lib/dashboard";
 import type { HeroPoint, PeriodChange } from "@/lib/dashboard-period";
-import { formatDatePt, formatEURCompact, formatPercent } from "@/lib/format";
+import { formatDatePt, formatEUR, formatEURCompact, formatPercent } from "@/lib/format";
 import {
   AXIS_LINE,
   AXIS_TICK,
@@ -20,6 +20,7 @@ import {
   VALUE_COLOR,
   VALUE_VS_INVESTED_LEGEND,
 } from "@/components/chart-kit";
+import { InfoTip } from "@/components/info-tip";
 import { Segmented } from "@/components/ui-bits";
 import { Skeleton } from "@/components/ui/skeleton";
 import { privateEUR, privateSignedEUR } from "@/components/private-value";
@@ -43,7 +44,17 @@ const SINCE_LABELS: Partial<Record<PeriodKey, string>> = {
   month: "este mês",
   ytd: "este ano",
   "1y": "nos últimos 12 meses",
-  all: "desde o início",
+  all: "desde o início, sobre o investido",
+};
+
+/**
+ * "Tudo" divide o resultado pelo investido; os outros períodos usam TWR. São contas
+ * diferentes com o mesmo aspeto, por isso cada uma diz qual é.
+ */
+const CHANGE_HELP = {
+  all: "Em euros: tudo o que a carteira já rendeu (por realizar, vendas e dividendos líquidos). Em percentagem: esse total a dividir por tudo o que já investiste, sem ter em conta o tempo. Nos outros períodos a percentagem é a rentabilidade ponderada pelo tempo (TWR), por isso não se comparam.",
+  period:
+    "Em euros: o que a carteira ganhou no período, com os dividendos líquidos e sem contar o dinheiro que puseste ou tiraste (compras, vendas e depósitos no P2P). Em percentagem: rentabilidade ponderada pelo tempo (TWR), que não depende de quando nem de quanto investiste. Por isso as duas podem até ter sinais contrários.",
 };
 
 const PERIOD_OPTIONS = HERO_PERIODS.map((p) => ({ value: p, label: HERO_LABELS[p] ?? p }));
@@ -105,12 +116,20 @@ export function DashboardHero({
     ? `desde ${formatDatePt(change?.baselineDate)}`
     : (SINCE_LABELS[period] ?? "");
   const up = (change?.amount ?? 0) >= 0;
-  const PillIcon = up ? ArrowUpRight : ArrowDownRight;
-  const tone = up ? "success" : "destructive";
+  // A percentagem (TWR) pode ter o sinal contrário ao dos euros: cada uma tem a sua seta.
+  const pctUp = (change?.pct ?? 0) >= 0;
+  const PillIcon = pctUp ? ArrowUpRight : ArrowDownRight;
+
+  // Alternativa textual ao gráfico: de quanto para quanto (sem montantes no modo privado).
+  const first = series[0];
+  const chartLabel =
+    first && last && !hidden
+      ? `Valor de mercado de ${formatEUR(first.marketValue)} em ${formatDatePt(first.date)} para ${formatEUR(last.marketValue)} em ${formatDatePt(last.date)}; capital investido de ${formatEUR(first.invested)} para ${formatEUR(last.invested)}.`
+      : `Valor de mercado e capital investido, ${series.length} fotografias diárias.`;
 
   const chart = (
     <ChartFrame
-      label={`Valor de mercado e capital investido, ${series.length} fotografias diárias`}
+      label={chartLabel}
       height={compact ? 200 : 270}
       empty={series.length < 2}
       emptyLabel="Sem histórico suficiente; as fotografias diárias enchem com o tempo."
@@ -224,17 +243,22 @@ export function DashboardHero({
                 <span
                   className={cn(
                     "num inline-flex items-center gap-0.5 rounded-full px-[7px] py-0.5 text-xs font-semibold",
-                    tone === "success"
+                    pctUp
                       ? "bg-success/[0.14] text-success"
                       : "bg-destructive/[0.14] text-destructive",
                   )}
                 >
                   <PillIcon aria-hidden className="h-3 w-3" />
-                  <span className="sr-only">{up ? "Subida de " : "Descida de "}</span>
+                  <span className="sr-only">{pctUp ? "Subida de " : "Descida de "}</span>
                   {formatPercent(change.pct)}
                 </span>
               )}
-              <span className="text-sm text-muted-foreground">{sinceLabel}</span>
+              <span className="inline-flex items-center gap-1.5 text-sm text-muted-foreground">
+                {sinceLabel}
+                <InfoTip label="Como se calcula esta variação?">
+                  {period === "all" ? CHANGE_HELP.all : CHANGE_HELP.period}
+                </InfoTip>
+              </span>
             </>
           ) : (
             <span className="text-sm text-muted-foreground">
@@ -250,8 +274,7 @@ export function DashboardHero({
               {privateSignedEUR(summary.unrealizedPL, hidden)}
             </span>
           </Metric>
-          <Metric label="Realizado">
-            <span className="sr-only">no período: </span>
+          <Metric label={period === "all" ? "Realizado" : "Realizado no período"}>
             {privateSignedEUR(realizedPeriod, hidden)}
           </Metric>
           <Metric label="Rentabilidade total">

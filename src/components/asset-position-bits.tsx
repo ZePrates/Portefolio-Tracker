@@ -7,14 +7,14 @@ export function Stat({
   value,
   className,
 }: {
-  label: string;
+  label: ReactNode;
   value: ReactNode;
   className?: string;
 }) {
   return (
-    <div className="rounded-lg border border-border bg-background/50 p-3">
+    <div className="min-w-0 rounded-lg border border-border bg-background/50 p-3">
       <p className="text-xs text-muted-foreground">{label}</p>
-      <p className={cn("mt-1 text-sm font-medium", className)}>{value}</p>
+      <p className={cn("num mt-1 break-words text-sm font-medium", className)}>{value}</p>
     </div>
   );
 }
@@ -31,7 +31,7 @@ export function Row({
   return (
     <div className="flex justify-between gap-4">
       <span className="text-muted-foreground">{label}</span>
-      <span className={cn("font-medium", className)}>{value}</span>
+      <span className={cn("num shrink-0 text-right font-medium", className)}>{value}</span>
     </div>
   );
 }

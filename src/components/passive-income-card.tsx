@@ -4,7 +4,8 @@ import { Bar, BarChart, Cell, LabelList, Tooltip, XAxis } from "recharts";
 import { useMemo } from "react";
 import type { ProjectedDividend } from "@/lib/dividend-calendar";
 import { todayISO } from "@/lib/dashboard";
-import { formatDayMonthPt, formatPct } from "@/lib/format";
+import { formatDayMonthPt, formatEUR, formatMonthPt, formatPct } from "@/lib/format";
+import { InfoTip } from "@/components/info-tip";
 import { Card } from "@/components/ui-bits";
 import { AXIS_LINE, AXIS_TICK, ChartFrame, ChartTooltip } from "@/components/chart-kit";
 import { privateEUR } from "@/components/private-value";
@@ -38,14 +39,18 @@ function Metric({
   label: string;
   children: React.ReactNode;
   big?: boolean;
-  /** Nota curta visível como tooltip ao passar o rato. */
+  /** Explicação que abre ao tocar no "i" (ou ao passar o rato). */
   hint?: string;
 }) {
   return (
     <div className="min-w-0">
-      <dt className="text-xs text-muted-foreground" title={hint}>
+      <dt className="text-xs text-muted-foreground">
         {label}
-        {hint ? <span className="ml-1 cursor-help text-muted-foreground/60">ⓘ</span> : null}
+        {hint && (
+          <InfoTip label={`O que é «${label}»?`} className="ml-1">
+            {hint}
+          </InfoTip>
+        )}
       </dt>
       <dd
         className={
@@ -78,7 +83,8 @@ function LastBarLabel({
   lastIndex: number;
   hidden: boolean;
 }) {
-  if (index !== lastIndex || !(value > 0)) return null;
+  // No modo privado `privateEUR` devolve HTML, que não existe dentro de um SVG: sem rótulo.
+  if (hidden || index !== lastIndex || !(value > 0)) return null;
   return (
     <text
       x={Number(x) + Number(width)}
@@ -88,7 +94,7 @@ function LastBarLabel({
       fontWeight={500}
       fill="var(--color-foreground)"
     >
-      {privateEUR(value, hidden)}
+      {formatEUR(value)}
     </text>
   );
 }
@@ -122,6 +128,11 @@ export function PassiveIncomeCard({
     [upcoming, today],
   );
   const hasHistory = byMonth.length > 0;
+  const chartLabel = `Dividendos e juros recebidos por mês, últimos ${MONTHS_SHOWN} meses${
+    hidden
+      ? "."
+      : `: ${months.map((m) => `${formatMonthPt(m.key)} ${formatEUR(m.amount)}`).join(", ")}.`
+  }`;
 
   return (
     <Card
@@ -158,7 +169,7 @@ export function PassiveIncomeCard({
 
         <div className="min-w-0">
           <ChartFrame
-            label={`Dividendos e juros recebidos por mês, últimos ${MONTHS_SHOWN} meses`}
+            label={chartLabel}
             height={170}
             empty={!hasHistory}
             emptyLabel="Ainda não há dividendos nem juros recebidos."

@@ -3,19 +3,24 @@ import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import type { Asset, Dividend } from "@/lib/portfolio-types";
 import { listDividends } from "@/lib/portfolio.functions";
+import { getAssetExposure } from "@/lib/exposure.functions";
 import {
   grossOf,
-  isReceived,
   lastDividend,
   nextDividend,
+  paymentState,
   totalReceived,
   totalScheduled,
+  totalUnconfirmed,
+  type PaymentState,
 } from "@/lib/dividends";
-import { formatDatePt, formatEUR, formatPct, formatQuantity } from "@/lib/format";
+import { formatDatePt, formatPct, formatQuantity } from "@/lib/format";
 import { netYield, realYield, yieldOnCost } from "@/lib/real-yield";
 import { withholdingRateFor } from "@/lib/tax";
 import { todayLisbon } from "@/lib/dates";
 import { privateEUR } from "@/components/private-value";
+import { privateQuantity } from "@/components/private-quantity";
+import { InfoTip } from "@/components/info-tip";
 
 export interface PositionLot {
   id?: string;
@@ -24,6 +29,13 @@ export interface PositionLot {
   unitCost: number;
   traded_at: string;
 }
+
+/** Nota ao lado de cada pagamento da lista; os recebidos não precisam de nenhuma. */
+const PAYMENT_NOTE: Record<PaymentState, string> = {
+  received: "",
+  scheduled: "(previsto)",
+  unconfirmed: "(por confirmar)",
+};
 
 /** Dividendos de um ativo: totais, último, próximo e a lista. */
 export function PositionDividends({
@@ -54,11 +66,23 @@ export function PositionDividends({
     const rows = assetDividends as never[];
     return {
       received: totalReceived(rows),
-      scheduled: totalScheduled(rows),
+      // Uma estimativa com a data já passada não é "prevista": espera pelo extrato.
+      scheduled: totalScheduled(rows) - totalUnconfirmed(rows),
+      unconfirmed: totalUnconfirmed(rows),
       last: lastDividend(rows) as (Dividend & { payment_date?: string | null }) | null,
       next: nextDividend(rows) as (Dividend & { payment_date?: string | null }) | null,
     };
   }, [assetDividends]);
+
+  // País da empresa (perfil): sem ele, um ADR como o da Novo Nordisk contava como dos EUA.
+  // É a mesma consulta da "Exposição subjacente", por isso não custa outro pedido.
+  const exposureFn = useServerFn(getAssetExposure);
+  const { data: exposure, isPending: profilePending } = useQuery({
+    queryKey: ["asset-exposure", assetId],
+    queryFn: () => exposureFn({ data: { assetId } }),
+    enabled: !!asset,
+  });
+  const domicile = exposure?.profile?.domicile ?? null;
 
   const yields = useMemo(() => {
     if (!asset) return null;
@@ -70,16 +94,16 @@ export function PositionDividends({
         : price > 0
           ? (Number(asset.current_price) || 0) / price
           : 0;
-    const wht = withholdingRateFor(asset).rate;
+    const wht = withholdingRateFor({ ...asset, domicile }).rate;
     const forwardPct = real?.forwardPct ?? (Number(asset.annual_yield) || null);
     return {
       real,
       forwardPct,
       onCost: real ? yieldOnCost(real.forwardDps, fx, Number(asset.average_price) || 0) : null,
-      net: forwardPct != null ? netYield(forwardPct, wht) : null,
+      net: forwardPct != null && !profilePending ? netYield(forwardPct, wht) : null,
       wht,
     };
-  }, [asset, assetDividends]);
+  }, [asset, assetDividends, domicile, profilePending]);
 
   return (
     <section>
@@ -107,7 +131,7 @@ export function PositionDividends({
             <YieldTile
               label="Líquido (estim.)"
               value={yields.net}
-              hint={`Depois de impostos: retenção na origem de ${Math.round(yields.wht * 100)}% e taxa de 28% em Portugal (sem englobamento).`}
+              hint={`Depois de impostos: retenção na origem de ${formatPct(yields.wht * 100, 0)} e taxa de 28 % em Portugal (sem englobamento).`}
             />
           </div>
           <p className="mb-3 text-xs text-muted-foreground">
@@ -122,38 +146,53 @@ export function PositionDividends({
       )}
       <div className="grid grid-cols-2 gap-2 text-sm sm:grid-cols-4">
         <div className="rounded-lg border border-border p-3">
-          <div className="text-xs text-muted-foreground">Recebidos</div>
+          <div className="text-xs text-muted-foreground">Recebidos (líquido)</div>
           <div className="font-medium text-success">{privateEUR(divStats.received, hidden)}</div>
         </div>
         <div className="rounded-lg border border-border p-3">
-          <div className="text-xs text-muted-foreground">Previstos</div>
+          <div className="text-xs text-muted-foreground">Previstos (líquido)</div>
           <div className="font-medium">{privateEUR(divStats.scheduled, hidden)}</div>
         </div>
         <div className="rounded-lg border border-border p-3">
-          <div className="text-xs text-muted-foreground">Último</div>
+          <div className="text-xs text-muted-foreground">Último (bruto)</div>
           <div className="font-medium">
-            {divStats.last
-              ? `${formatEUR(grossOf(divStats.last), hidden)} · ${divStats.last.payment_date ?? divStats.last.paid_at}`
-              : "—"}
+            {divStats.last ? (
+              <>
+                {privateEUR(grossOf(divStats.last), hidden)}
+                <PaymentDate d={divStats.last} />
+              </>
+            ) : (
+              "—"
+            )}
           </div>
         </div>
         <div className="rounded-lg border border-border p-3">
-          <div className="text-xs text-muted-foreground">Próximo</div>
+          <div className="text-xs text-muted-foreground">Próximo (bruto)</div>
           <div className="font-medium">
-            {divStats.next
-              ? `${formatEUR(grossOf(divStats.next), hidden)} · ${divStats.next.payment_date ?? divStats.next.paid_at}`
-              : "—"}
+            {divStats.next ? (
+              <>
+                {privateEUR(grossOf(divStats.next), hidden)}
+                <PaymentDate d={divStats.next} />
+              </>
+            ) : (
+              "—"
+            )}
           </div>
         </div>
       </div>
+      {divStats.unconfirmed > 0 && (
+        <p className="mt-2 text-xs text-muted-foreground">
+          Por confirmar: {privateEUR(divStats.unconfirmed, hidden)} (líquido). A data estimada já
+          passou; contam como recebidos quando importares o extrato.
+        </p>
+      )}
       {assetDividends.length > 0 && (
         <ul className="mt-2 max-h-40 space-y-1 overflow-y-auto text-xs text-muted-foreground">
           {assetDividends.map((d) => (
             <li key={d.id} className="flex justify-between">
-              <span>{d.payment_date ?? d.paid_at}</span>
+              <span>{formatDatePt(d.payment_date ?? d.paid_at)}</span>
               <span>
-                {privateEUR(grossOf(d as never), hidden)}{" "}
-                {isReceived(d as never) ? "" : "(previsto)"}
+                {privateEUR(grossOf(d as never), hidden)} {PAYMENT_NOTE[paymentState(d)]}
               </span>
             </li>
           ))}
@@ -163,10 +202,21 @@ export function PositionDividends({
   );
 }
 
+function PaymentDate({ d }: { d: Dividend }) {
+  return (
+    <span className="block text-xs font-normal text-muted-foreground">
+      {formatDatePt(d.payment_date ?? d.paid_at)}
+    </span>
+  );
+}
+
 function YieldTile({ label, value, hint }: { label: string; value: number | null; hint: string }) {
   return (
-    <div className="rounded-lg border border-border p-3" title={hint}>
-      <div className="text-xs text-muted-foreground">{label}</div>
+    <div className="rounded-lg border border-border p-3">
+      <div className="flex items-start justify-between gap-1 text-xs text-muted-foreground">
+        {label}
+        <InfoTip label={`O que é «${label}»?`}>{hint}</InfoTip>
+      </div>
       <div className="num font-medium">{value == null ? "—" : formatPct(value, 2)}</div>
     </div>
   );
@@ -184,21 +234,34 @@ export function OpenLots({ lots, hidden }: { lots: PositionLot[]; hidden: boolea
       ) : (
         <div className="overflow-x-auto rounded-lg border border-border">
           <table className="w-full text-sm">
+            <caption className="sr-only">Lotes de compra ainda abertos</caption>
             <thead className="text-xs uppercase text-muted-foreground">
               <tr className="border-b border-border text-left">
-                <th className="px-3 py-2 font-medium">Data</th>
-                <th className="px-3 py-2 text-right font-medium">Original</th>
-                <th className="px-3 py-2 text-right font-medium">Restante</th>
-                <th className="px-3 py-2 text-right font-medium">Custo/un.</th>
+                <th scope="col" className="px-2 py-2 sm:px-3 font-medium">
+                  Data
+                </th>
+                <th scope="col" className="px-2 py-2 sm:px-3 text-right font-medium">
+                  Inicial
+                </th>
+                <th scope="col" className="px-2 py-2 sm:px-3 text-right font-medium">
+                  Restante
+                </th>
+                <th scope="col" className="px-2 py-2 sm:px-3 text-right font-medium">
+                  Custo/un.
+                </th>
               </tr>
             </thead>
             <tbody>
               {lots.map((l, i) => (
                 <tr key={l.id ?? i} className="border-b border-border/60 last:border-0">
-                  <td className="px-3 py-2">{formatDatePt(l.traded_at)}</td>
-                  <td className="px-3 py-2 text-right">{formatQuantity(l.originalQuantity)}</td>
-                  <td className="px-3 py-2 text-right">{formatQuantity(l.quantity)}</td>
-                  <td className="px-3 py-2 text-right">{privateEUR(l.unitCost, hidden)}</td>
+                  <td className="px-2 py-2 sm:px-3">{formatDatePt(l.traded_at)}</td>
+                  <td className="px-2 py-2 sm:px-3 text-right">
+                    {privateQuantity(l.originalQuantity, hidden)}
+                  </td>
+                  <td className="px-2 py-2 sm:px-3 text-right">
+                    {privateQuantity(l.quantity, hidden)}
+                  </td>
+                  <td className="px-2 py-2 sm:px-3 text-right">{privateEUR(l.unitCost, hidden)}</td>
                 </tr>
               ))}
             </tbody>

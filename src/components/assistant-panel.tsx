@@ -4,6 +4,7 @@ import { useRouterState } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { EyeOff, Loader2, RotateCcw, Send, Sparkles, X } from "lucide-react";
 import { usePrivateMode } from "@/components/private-mode";
+import { useCloseRequest } from "@/components/ui/close-request";
 import { IconButton } from "@/components/ui-bits";
 import { askAssistant } from "@/lib/assistant.functions";
 import { historyToSend, suggestionsFor, type PanelMessage } from "@/lib/assistant-ui";
@@ -24,6 +25,12 @@ export function AssistantPanel() {
   const nextId = useRef(1);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const endRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const refocus = useRef(false);
+  const close = useCallback(() => {
+    refocus.current = true;
+    setOpen(false);
+  }, []);
 
   const mutation = useMutation({
     mutationFn: (vars: { question: string; history: ReturnType<typeof historyToSend> }) =>
@@ -60,16 +67,23 @@ export function AssistantPanel() {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "j") {
         e.preventDefault();
         setOpen((o) => !o);
-      } else if (e.key === "Escape" && open) {
-        setOpen(false);
+      } else if (e.key === "Escape" && open && !e.defaultPrevented) {
+        // Se o Escape fechou um diálogo ou menu por cima, o assistente fica aberto.
+        close();
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [open]);
+  }, [open, close]);
+  useCloseRequest(open, close);
 
   useEffect(() => {
     if (open) inputRef.current?.focus();
+    else if (refocus.current) {
+      // O botão só volta a existir depois de o painel fechar: o foco regressa a ele.
+      refocus.current = false;
+      triggerRef.current?.focus();
+    }
   }, [open]);
 
   useEffect(() => {
@@ -82,11 +96,12 @@ export function AssistantPanel() {
     <>
       {!open && (
         <button
+          ref={triggerRef}
           type="button"
           onClick={() => setOpen(true)}
           aria-label="Abrir o assistente (Ctrl/⌘+J)"
           title="Assistente (Ctrl/⌘+J)"
-          className="fixed bottom-20 right-4 z-50 flex h-12 w-12 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg transition-transform hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 lg:bottom-6 lg:right-6"
+          className="fixed bottom-[calc(5rem+env(safe-area-inset-bottom))] right-4 z-50 flex h-12 w-12 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg transition-transform hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 lg:bottom-6 lg:right-6"
         >
           <Sparkles aria-hidden className="h-5 w-5" />
         </button>
@@ -96,9 +111,9 @@ export function AssistantPanel() {
         <section
           role="dialog"
           aria-label="Assistente"
-          className="fixed inset-x-2 bottom-20 z-50 flex max-h-[min(36rem,calc(100dvh-6rem))] flex-col overflow-hidden rounded-xl border border-border bg-popover text-popover-foreground shadow-xl lg:inset-x-auto lg:bottom-6 lg:right-6 lg:w-[26rem]"
+          className="fixed inset-x-2 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-50 flex max-h-[min(36rem,calc(100dvh-6rem))] flex-col overflow-hidden rounded-xl border border-border bg-popover text-popover-foreground shadow-xl lg:inset-x-auto lg:bottom-6 lg:right-6 lg:w-[26rem]"
         >
-          <header className="flex items-center gap-2 border-b border-border px-3 py-2">
+          <header className="flex items-center gap-2 border-b border-border px-3 py-1">
             <Sparkles aria-hidden className="h-4 w-4 text-primary" />
             <h2 className="flex-1 text-sm font-semibold">Assistente</h2>
             {messages.length > 0 && (
@@ -106,16 +121,12 @@ export function AssistantPanel() {
                 label="Nova conversa"
                 onClick={() => setMessages([])}
                 disabled={busy}
-                className="h-8 w-8 sm:h-8 sm:w-8"
+                className="sm:h-8 sm:w-8"
               >
                 <RotateCcw aria-hidden className="h-4 w-4" />
               </IconButton>
             )}
-            <IconButton
-              label="Fechar (Esc)"
-              onClick={() => setOpen(false)}
-              className="h-8 w-8 sm:h-8 sm:w-8"
-            >
+            <IconButton label="Fechar (Esc)" onClick={close} className="sm:h-8 sm:w-8">
               <X aria-hidden className="h-4 w-4" />
             </IconButton>
           </header>
@@ -125,7 +136,9 @@ export function AssistantPanel() {
               <div className="flex flex-col items-center gap-2 py-8 text-center text-muted-foreground">
                 <EyeOff aria-hidden className="h-6 w-6" />
                 <p>O assistente está desativado em modo privado.</p>
-                <p className="text-xs">Carrega em «p» para mostrar os valores e voltar a usá-lo.</p>
+                <p className="text-xs">
+                  Mostra os valores (ícone do olho ou tecla «p») para voltar a usá-lo.
+                </p>
               </div>
             ) : messages.length === 0 ? (
               <div className="space-y-2">
@@ -138,7 +151,7 @@ export function AssistantPanel() {
                       <button
                         type="button"
                         onClick={() => send(s)}
-                        className="w-full rounded-lg border border-border px-3 py-2 text-left text-sm transition-colors hover:bg-accent"
+                        className="min-h-11 w-full rounded-lg border border-border px-3 py-2 text-left text-sm transition-colors hover:bg-accent"
                       >
                         {s}
                       </button>
@@ -196,13 +209,13 @@ export function AssistantPanel() {
                 disabled={hidden}
                 placeholder="Escreve a tua pergunta…"
                 aria-label="Pergunta ao assistente"
-                className="max-h-28 min-h-10 flex-1 resize-none rounded-lg border border-input bg-background px-3 py-2 text-base placeholder:text-muted-foreground focus-visible:border-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30 disabled:opacity-60 sm:text-sm"
+                className="max-h-28 min-h-11 flex-1 resize-none rounded-lg border border-input bg-background px-3 py-2 text-base placeholder:text-muted-foreground focus-visible:border-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30 disabled:opacity-60 sm:text-sm"
               />
               <button
                 type="submit"
                 disabled={busy || hidden || draft.trim().length < 2}
                 aria-label="Enviar"
-                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground transition-opacity disabled:cursor-not-allowed disabled:opacity-50"
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground transition-opacity disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <Send aria-hidden className="h-4 w-4" />
               </button>

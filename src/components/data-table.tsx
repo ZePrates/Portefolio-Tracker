@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import {
   ArrowDown,
@@ -11,7 +11,7 @@ import {
   Search,
 } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { Button, EmptyState, IconButton, TextInput } from "@/components/ui-bits";
+import { Button, EmptyState, IconButton, SelectInput, TextInput } from "@/components/ui-bits";
 import { usePersistentState } from "@/lib/use-persistent-state";
 import { filterRows, paginate, sortRows, type SortDir, type SortValue } from "@/lib/table";
 import { cn } from "@/lib/utils";
@@ -79,6 +79,7 @@ export function DataTable<T>({
   className?: string;
 }) {
   const searchId = useId();
+  const sortId = useId();
   const [prefs, setPrefs] = usePersistentState<Prefs>(
     storageKey ? `pt-table:${storageKey}` : undefined,
     {
@@ -119,11 +120,21 @@ export function DataTable<T>({
       hidden: p.hidden.includes(id) ? p.hidden.filter((h) => h !== id) : [...p.hidden, id],
     }));
 
+  // Mudar de página no telemóvel deixava o ecrã no fim da lista: volta ao início dela.
+  const rootRef = useRef<HTMLDivElement>(null);
+  const goToPage = (next: number) => {
+    setPage(next);
+    const root = rootRef.current;
+    if (root && root.getBoundingClientRect().top < 0) root.scrollIntoView({ block: "start" });
+  };
+
+  const columnName = (c: Column<T>) => c.label ?? (typeof c.header === "string" ? c.header : c.id);
+  const sortable = columns.filter((c) => c.sortValue);
   const configurable = columns.filter((c) => !c.required);
   const showToolbar = !!searchText || configurable.length > 0 || !!toolbar;
 
   return (
-    <div className={cn("space-y-3", className)}>
+    <div ref={rootRef} className={cn("space-y-3", className)}>
       {showToolbar && (
         <div className="flex flex-wrap items-center gap-2">
           {searchText && (
@@ -188,7 +199,7 @@ export function DataTable<T>({
                               checked={!prefs.hidden.includes(c.id)}
                               onChange={() => toggleColumn(c.id)}
                             />
-                            {c.label ?? (typeof c.header === "string" ? c.header : c.id)}
+                            {columnName(c)}
                           </label>
                         </li>
                       ))}
@@ -201,12 +212,52 @@ export function DataTable<T>({
         </div>
       )}
 
+      {/* Mobile: os cartões não têm cabeçalho para ordenar */}
+      {sortable.length > 1 && rows.length > 1 && (
+        <div className="flex items-center gap-2 md:hidden">
+          <label htmlFor={sortId} className="shrink-0 text-xs text-muted-foreground">
+            Ordenar por
+          </label>
+          <SelectInput
+            id={sortId}
+            value={sort?.id ?? ""}
+            onChange={(e) => {
+              const col = sortable.find((c) => c.id === e.target.value);
+              if (col) setSort({ id: col.id, dir: col.align === "right" ? "desc" : "asc" });
+            }}
+            className="min-w-0 flex-1"
+          >
+            {!sort && <option value="">Ordem original</option>}
+            {sortable.map((c) => (
+              <option key={c.id} value={c.id}>
+                {columnName(c)}
+              </option>
+            ))}
+          </SelectInput>
+          <IconButton
+            label={
+              sort?.dir === "desc"
+                ? "Ordem decrescente; mudar para crescente"
+                : "Ordem crescente; mudar para decrescente"
+            }
+            disabled={!sort}
+            onClick={() => sort && setSort({ ...sort, dir: sort.dir === "asc" ? "desc" : "asc" })}
+          >
+            {sort?.dir === "desc" ? (
+              <ArrowDown aria-hidden className="h-4 w-4" />
+            ) : (
+              <ArrowUp aria-hidden className="h-4 w-4" />
+            )}
+          </IconButton>
+        </div>
+      )}
+
       {processed.length === 0 ? (
         <EmptyState title={emptyTitle} description={emptyDescription} />
       ) : (
         <>
           {/* Desktop: tabela com cabeçalho fixo */}
-          <div className="hidden max-h-[calc(100dvh-14rem)] overflow-auto rounded-xl border border-border bg-card md:block">
+          <div className="relative hidden max-h-[calc(100dvh-14rem)] overflow-auto rounded-xl border border-border bg-card md:block">
             <table className="w-full text-sm">
               <caption className="sr-only">{caption}</caption>
               <thead className="sticky top-0 z-10 bg-card shadow-[0_1px_0_var(--color-border)]">
@@ -298,7 +349,7 @@ export function DataTable<T>({
                 <Button
                   variant="outline"
                   size="sm"
-                  onClick={() => setPage(pageData.page - 1)}
+                  onClick={() => goToPage(pageData.page - 1)}
                   disabled={pageData.page <= 1}
                   aria-label="Página anterior"
                 >
@@ -311,7 +362,7 @@ export function DataTable<T>({
                 <Button
                   variant="outline"
                   size="sm"
-                  onClick={() => setPage(pageData.page + 1)}
+                  onClick={() => goToPage(pageData.page + 1)}
                   disabled={pageData.page >= pageData.pageCount}
                   aria-label="Página seguinte"
                 >
