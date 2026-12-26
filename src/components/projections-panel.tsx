@@ -11,8 +11,17 @@ import {
   PROJECTION_HORIZONS,
   goalProjection,
   projectPortfolio,
+  type GoalProjection,
 } from "@/lib/projections";
-import { formatEURCompact, formatNumber, formatPct, parseNumberOr } from "@/lib/format";
+import {
+  formatDurationPt,
+  formatEURCompact,
+  formatMonthLongPt,
+  formatNumber,
+  formatPct,
+  parseNumberOr,
+  parseNumberPt,
+} from "@/lib/format";
 import { usePrivateMode } from "@/components/private-mode";
 import {
   Button,
@@ -38,6 +47,10 @@ import { privateEUR } from "@/components/private-value";
 
 /** Diferença, em pontos percentuais, entre o cenário base e os outros dois. */
 const SPREAD = 3;
+/** Os cenários com a grafia do resto da app ("Otimista"). */
+const SCENARIOS = DEFAULT_SCENARIOS.map((s) =>
+  s.key === "optimistic" ? { ...s, label: "Otimista" } : s,
+);
 /** Cor de cada cenário no gráfico e na legenda. */
 const SCENARIO_COLOR = {
   conservative: "var(--color-chart-3)",
@@ -76,8 +89,22 @@ function initialForm(fire: FireData | undefined): ProjectionForm {
     monthly: pt(fire?.basis?.settings.monthlyContribution ?? 500),
     horizon: 10,
     target: pt(Math.round(fire?.progress?.fireNumber ?? 50_000)),
-    returns: Object.fromEntries(DEFAULT_SCENARIOS.map((s) => [s.key, pt(returnOf(s.key), 1)])),
+    returns: Object.fromEntries(DEFAULT_SCENARIOS.map((s) => [s.key, pt(returnOf(s.key), 2)])),
   };
+}
+
+/** "Em setembro de 2047, daqui a 20 anos e 10 meses". */
+function goalText(goal: GoalProjection): string {
+  if (!goal.reached || goal.month == null) return "Não atingido em 30 anos";
+  if (goal.month === 0) return "Já atingido";
+  return `Em ${formatMonthLongPt(goal.date)}, daqui a ${formatDurationPt(goal.month)}`;
+}
+
+/** Marcas do eixo só em anos inteiros (o ponto é mensal): no máximo seis. */
+function yearTicks(years: number): number[] {
+  if (years <= 1) return [0, 3, 6, 9, 12];
+  const step = Math.ceil(years / 5);
+  return Array.from({ length: Math.floor(years / step) + 1 }, (_, i) => i * step * 12);
 }
 
 /** Projeções da carteira (separador de Objetivos), ligadas ao objetivo FIRE. */
@@ -100,13 +127,20 @@ export function ProjectionsPanel() {
   }, [form, fireQ.isLoading, fire]);
 
   if (assetsQ.isError) return <ErrorState onRetry={() => void assetsQ.refetch()} />;
-  if (assetsQ.isLoading || form === null) return <KpiGridSkeleton count={3} />;
+  if (assetsQ.isLoading || form === null) return <KpiGridSkeleton count={2} />;
 
   const monthlyContribution = Math.max(0, parseNumberOr(form.monthly, 0));
   const target = Math.max(0, parseNumberOr(form.target, 0));
   const fromFire = !!fire?.settings;
+  // Campo por preencher ou ilegível: as contas usam 0, por isso avisa-se.
+  const amountError = (text: string) =>
+    parseNumberPt(text) >= 0 ? undefined : "Indica um valor em euros. As contas estão a usar 0.";
+  const rateError = (text: string) =>
+    Number.isFinite(parseNumberPt(text))
+      ? undefined
+      : "Indica uma percentagem. As contas estão a usar 0.";
 
-  const simulations = DEFAULT_SCENARIOS.map((scenario) => {
+  const simulations = SCENARIOS.map((scenario) => {
     const annualReturnPct = parseNumberOr(form.returns[scenario.key] ?? "", 0);
     return {
       ...scenario,
@@ -129,7 +163,7 @@ export function ProjectionsPanel() {
       month: point.month,
       conservador: simulations[0]?.projection.points[index]?.value ?? 0,
       base: simulations[1]?.projection.points[index]?.value ?? 0,
-      optimista: simulations[2]?.projection.points[index]?.value ?? 0,
+      otimista: simulations[2]?.projection.points[index]?.value ?? 0,
     })) ?? [];
   const selectedBase = simulations[1];
 
@@ -155,7 +189,7 @@ export function ProjectionsPanel() {
           </p>
         </div>
         <div className="grid gap-4 md:grid-cols-3">
-          <Field label="Aporte mensal (€)">
+          <Field label="Aporte mensal (€)" error={amountError(form.monthly)}>
             <TextInput
               inputMode="decimal"
               autoComplete="off"
@@ -176,7 +210,10 @@ export function ProjectionsPanel() {
               ))}
             </SelectInput>
           </Field>
-          <Field label={fromFire ? "Objetivo (€) — número FIRE" : "Objetivo (€)"}>
+          <Field
+            label={fromFire ? "Objetivo (€) — número FIRE" : "Objetivo (€)"}
+            error={amountError(form.target)}
+          >
             <TextInput
               inputMode="decimal"
               autoComplete="off"
@@ -195,15 +232,17 @@ export function ProjectionsPanel() {
         )}
       </Card>
 
-      <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+      <div className="grid gap-3 md:grid-cols-2">
         <MetricCard label="Valor atual (real)" value={privateEUR(currentValue, hidden)} />
-        <MetricCard
-          label="Aporte mensal (simulação)"
-          value={privateEUR(monthlyContribution, hidden)}
-        />
         <MetricCard
           label={`Valor base em ${form.horizon} ${form.horizon === 1 ? "ano" : "anos"}`}
           value={privateEUR(selectedBase?.projection.final.value ?? 0, hidden)}
+          sub={
+            <>
+              se investires {privateEUR(monthlyContribution, hidden)} por mês a{" "}
+              {formatPct(selectedBase?.annualReturnPct ?? 0, 1)} ao ano
+            </>
+          }
         />
       </div>
 
@@ -220,7 +259,7 @@ export function ProjectionsPanel() {
           }))}
         />
         <ChartFrame
-          label="Crescimento projetado da carteira nos cenários conservador, base e optimista"
+          label="Crescimento projetado da carteira nos cenários conservador, base e otimista"
           height={320}
         >
           <LineChart data={chartData} margin={{ top: 8, right: 8, left: 8, bottom: 8 }}>
@@ -230,22 +269,26 @@ export function ProjectionsPanel() {
               tick={AXIS_TICK}
               axisLine={AXIS_LINE}
               tickLine={false}
-              tickFormatter={(m: number) => `${Math.floor(m / 12)}a${m % 12 ? ` ${m % 12}m` : ""}`}
+              type="number"
+              domain={[0, form.horizon * 12]}
+              ticks={yearTicks(form.horizon)}
+              tickFormatter={(m: number) =>
+                m === 0 ? "hoje" : m % 12 === 0 ? `${m / 12} a` : `${m} m`
+              }
             />
             <YAxis
               tick={AXIS_TICK}
               axisLine={false}
               tickLine={false}
-              width={56}
+              width={64}
               tickFormatter={(v: number) => (hidden ? "•" : formatEURCompact(v))}
             />
             <Tooltip
               content={
                 <ChartTooltip
-                  labelFormatter={(m) => {
-                    const n = Number(m);
-                    return `${Math.floor(n / 12)} anos${n % 12 ? ` e ${n % 12} meses` : ""}`;
-                  }}
+                  labelFormatter={(m) =>
+                    Number(m) === 0 ? "Hoje" : `Daqui a ${formatDurationPt(Number(m))}`
+                  }
                   valueFormatter={(v) => privateEUR(v, hidden)}
                 />
               }
@@ -270,12 +313,12 @@ export function ProjectionsPanel() {
             />
             <Line
               type="monotone"
-              dataKey="optimista"
+              dataKey="otimista"
               isAnimationActive={false}
               stroke={SCENARIO_COLOR.optimistic}
               strokeWidth={2}
               dot={false}
-              name="Optimista"
+              name="Otimista"
             />
           </LineChart>
         </ChartFrame>
@@ -335,11 +378,7 @@ export function ProjectionsPanel() {
           {simulations.map((scenario) => (
             <div key={scenario.key} className="rounded-lg border border-border/60 p-4">
               <p className="text-sm font-medium">{scenario.label}</p>
-              <p className="mt-2 text-sm">
-                {scenario.goal.reached
-                  ? `Atingido no mês ${scenario.goal.month} (ano ${scenario.goal.year})`
-                  : "Não atingido em 30 anos"}
-              </p>
+              <p className="mt-2 text-sm">{goalText(scenario.goal)}</p>
             </div>
           ))}
         </div>
@@ -350,10 +389,11 @@ export function ProjectionsPanel() {
         description="Os valores editados servem só para esta simulação e não alteram a carteira nem o objetivo FIRE."
       >
         <div className="grid gap-4 md:grid-cols-3">
-          {DEFAULT_SCENARIOS.map((scenario) => (
+          {SCENARIOS.map((scenario) => (
             <Field
               key={scenario.key}
               label={`${scenario.label} — retorno anual${fromFire ? " real" : ""} (%)`}
+              error={rateError(form.returns[scenario.key] ?? "")}
             >
               <TextInput
                 inputMode="decimal"

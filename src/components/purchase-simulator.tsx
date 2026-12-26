@@ -26,7 +26,7 @@ import {
   TextInput,
 } from "@/components/ui-bits";
 import { usePrivateMode } from "@/components/private-mode";
-import { formatPct, formatPp, parseNumberOr } from "@/lib/format";
+import { formatPct, formatPp, parseNumberOr, parseNumberPt } from "@/lib/format";
 import { privateEUR } from "@/components/private-value";
 
 /** Simulador de compra (separador de Objetivos). Não grava nada na carteira. */
@@ -39,7 +39,10 @@ export function PurchaseSimulator() {
     queryKey: ["assets"],
     queryFn: () => fetch(),
   });
-  const { data: exposure } = useQuery({ queryKey: ["exposure"], queryFn: () => fetchExposure() });
+  const { data: exposure, isLoading: exposureLoading } = useQuery({
+    queryKey: ["exposure"],
+    queryFn: () => fetchExposure(),
+  });
   const { data: allocationData } = useQuery({
     queryKey: ["allocation", "class", 0],
     queryFn: () => fetchAllocation({ data: { scope: "class", contribution: 0 } }),
@@ -113,7 +116,14 @@ export function PurchaseSimulator() {
                   ))}
                 </SelectInput>
               </Field>
-              <Field label="Montante da compra (€)">
+              <Field
+                label="Montante da compra (€)"
+                error={
+                  parseNumberPt(amount) > 0
+                    ? undefined
+                    : "Indica quanto queres investir (ex.: 250)."
+                }
+              >
                 <TextInput
                   inputMode="decimal"
                   autoComplete="off"
@@ -130,25 +140,30 @@ export function PurchaseSimulator() {
                 <KpiGridSkeleton count={5} />
               </div>
             ) : (
-              <div className="grid gap-4 sm:grid-cols-3 lg:col-span-2">
+              <div className="grid grid-cols-2 gap-3 md:gap-4 sm:grid-cols-3 lg:col-span-2">
                 <MetricCard label="Carteira atual" value={money(result.currentTotal)} />
                 <MetricCard label="Após compra" value={money(result.proposedTotal)} />
-                <MetricCard label="Peso da compra" value={pct(result.purchasePct)} />
+                <MetricCard
+                  label="Peso da compra"
+                  value={pct(result.purchasePct)}
+                  className="col-span-2 sm:col-span-1"
+                />
                 <MetricCard
                   label="Maior empresa (com ETFs)"
                   value={`${pct(result.before.largestCompanyPct)} → ${pct(result.after.largestCompanyPct)}`}
                   {...(company(result.after) ? { sub: company(result.after)! } : {})}
-                  className="sm:col-span-2"
+                  className="col-span-2"
                 />
                 <MetricCard
                   label="5 maiores empresas"
                   value={`${pct(result.before.top5CompaniesPct)} → ${pct(result.after.top5CompaniesPct)}`}
+                  className="col-span-2 sm:col-span-1"
                 />
               </div>
             )}
           </div>
 
-          {!isLoading && !result.lookThrough && (
+          {!isLoading && !exposureLoading && !result.lookThrough && (
             <p className="flex items-start gap-2 text-xs text-muted-foreground">
               <Info aria-hidden className="mt-0.5 h-3.5 w-3.5 shrink-0" />
               <span>
@@ -181,9 +196,12 @@ export function PurchaseSimulator() {
                     {pct(x.currentPct)} → {pct(x.proposedPct)}
                   </span>
                   <span
-                    className={x.deltaPct > 0 ? "num text-primary" : "num text-muted-foreground"}
+                    className={
+                      x.deltaPct >= 0.05 ? "num text-primary" : "num text-muted-foreground"
+                    }
                   >
-                    {formatPp(x.deltaPct, 1)}
+                    {/* Menos de meia décima não é mudança: evita "-0,0 pp". */}
+                    {Math.abs(x.deltaPct) < 0.05 ? "≈ 0" : formatPp(x.deltaPct, 1)}
                   </span>
                   {x.targetPct != null && (
                     <span className="num col-span-3 text-xs text-muted-foreground sm:col-span-1 sm:text-right sm:text-sm">

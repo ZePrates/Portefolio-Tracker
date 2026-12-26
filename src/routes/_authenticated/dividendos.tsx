@@ -1,5 +1,5 @@
 import { formatChartMonth } from "@/lib/chart-dates";
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { PageTabs } from "@/components/page-tabs";
 import { DividendCalendarPanel } from "@/components/dividend-calendar-panel";
 import { tabSearch } from "@/lib/tab-search";
@@ -23,28 +23,30 @@ import {
   deleteDividend,
 } from "@/lib/portfolio.functions";
 import { syncAllDividends, recalculateDividends, auditDividends } from "@/lib/dividends.functions";
-import { type Asset, type Dividend, assetInvested } from "@/lib/portfolio-types";
+import type { Asset, Dividend } from "@/lib/portfolio-types";
+import { portfolioSummary } from "@/lib/dashboard";
 import {
-  isReceived,
   grossOf,
+  netOf,
+  paymentState,
+  totalUnconfirmed,
+  type PaymentState,
   totalReceived,
-  totalScheduled,
   receivedInYear,
   receivedByMonth,
   receivedByAsset,
   receivedByCurrency,
-  receivedLast12Months,
-  yieldOnCost,
 } from "@/lib/dividends";
 import {
-  formatCompact,
+  formatEURCompact,
   formatDatePt,
-  formatPercent,
+  formatPct,
   formatQuantity,
   parseNumberOr,
   parseNumberPt,
 } from "@/lib/format";
 import { todayLisbon } from "@/lib/dates";
+import { InfoTip } from "@/components/info-tip";
 import { usePrivateMode } from "@/components/private-mode";
 import {
   PageHeader,
@@ -118,11 +120,15 @@ function DividendosPage() {
   const [tax, setTax] = useState("");
   const [saving, setSaving] = useState(false);
   const [syncing, setSyncing] = useState(false);
+  const [allUpcoming, setAllUpcoming] = useState(false);
   const [auditing, setAuditing] = useState(false);
-  const [filter, setFilter] = useState<"all" | "received" | "pending">("all");
+  const [filter, setFilter] = useState<"all" | PaymentState>("all");
   const [touched, setTouched] = useState<Record<string, boolean>>({});
 
-  const { data: assetsRaw } = useQuery({ queryKey: ["assets"], queryFn: () => fetchAssets() });
+  const { data: assetsRaw, isLoading: assetsLoading } = useQuery({
+    queryKey: ["assets"],
+    queryFn: () => fetchAssets(),
+  });
   const {
     data: dividendsRaw,
     isLoading,
@@ -136,9 +142,27 @@ function DividendosPage() {
   const assets = useMemo(() => (assetsRaw ?? []) as Asset[], [assetsRaw]);
   const dividends = useMemo(() => (dividendsRaw ?? []) as Dividend[], [dividendsRaw]);
 
-  const year = new Date().getFullYear();
+  const today = todayLisbon();
+  const thisYear = Number(today.slice(0, 4));
+  const byState = useMemo(() => {
+    const out: Record<PaymentState, Dividend[]> = { received: [], scheduled: [], unconfirmed: [] };
+    for (const d of dividends) out[paymentState(d, today)].push(d);
+    return out;
+  }, [dividends, today]);
+  // Anos com pagamentos recebidos: em janeiro, o ano que acabou continua à mão.
+  const years = useMemo(() => {
+    const paid = byState.received.map((d) => Number((d.payment_date ?? d.paid_at).slice(0, 4)));
+    return [...new Set([thisYear, ...paid])].sort((a, b) => a - b);
+  }, [byState, thisYear]);
+  const [pickedYear, setPickedYear] = useState<number | null>(null);
+  // Nos primeiros dias do ano, sem nada recebido, abre no ano anterior.
+  const lastPaidYear = byState.received.reduce(
+    (max, d) => Math.max(max, Number((d.payment_date ?? d.paid_at).slice(0, 4))),
+    0,
+  );
+  const year = pickedYear ?? (lastPaidYear || thisYear);
   const stats = useMemo(() => {
-    const rows = dividends.map((d) => ({
+    const record = (d: Dividend) => ({
       asset_id: d.asset_id,
       asset_name: d.asset_name,
       amount: d.amount,
@@ -148,29 +172,36 @@ function DividendosPage() {
       currency: d.currency ?? "EUR",
       payment_date: d.payment_date ?? d.paid_at,
       paid_at: d.paid_at,
-      status: d.status ?? "received",
-    }));
+      // Só passam por aqui os recebidos: o estado gravado pode ser o do dia da sincronização.
+      status: "received",
+      payment_date_estimated: d.payment_date_estimated ?? false,
+      source: d.source ?? null,
+      fx_rate: d.fx_rate ?? null,
+    });
+    // Só o que está confirmado conta como recebido; as estimativas ficam à parte.
+    const rows = byState.received.map(record);
+    const netSum = (list: Dividend[]) => list.reduce((s, d) => s + netOf(record(d)), 0);
     const byMonth = receivedByMonth(rows);
     const monthly = MONTHS.map((label, i) => ({
       month: label,
       total: byMonth[`${year}-${String(i + 1).padStart(2, "0")}`] ?? 0,
     }));
-    const investedTotal = assets.reduce((s, a) => s + assetInvested(a), 0);
     return {
       received: totalReceived(rows),
       receivedYear: receivedInYear(rows, year),
-      scheduled: totalScheduled(rows),
+      scheduled: netSum(byState.scheduled),
+      unconfirmed: totalUnconfirmed(byState.unconfirmed, today),
       byAsset: receivedByAsset(rows),
       byCurrency: receivedByCurrency(rows),
-      last12m: receivedLast12Months(rows),
-      yoc: yieldOnCost(receivedLast12Months(rows), investedTotal),
+      // A mesma conta do Dashboard: só REITs e ações de dividendos em carteira.
+      yoc: portfolioSummary(assets, rows, today).yieldOnCost,
       monthly,
     };
-  }, [dividends, assets, year]);
+  }, [byState, assets, year, today]);
 
-  const upcoming = dividends
-    .filter((d) => !isReceived(d as never))
-    .sort((a, b) => (a.payment_date ?? a.paid_at).localeCompare(b.payment_date ?? b.paid_at));
+  const upcoming = [...byState.scheduled].sort((a, b) =>
+    (a.payment_date ?? a.paid_at).localeCompare(b.payment_date ?? b.paid_at),
+  );
 
   const sync = async () => {
     setSyncing(true);
@@ -295,23 +326,13 @@ function DividendosPage() {
     }
   };
 
-  const filteredDividends = useMemo(
-    () =>
-      dividends.filter((d) => {
-        if (filter === "all") return true;
-        const r = isReceived(d as never);
-        return filter === "received" ? r : !r;
-      }),
-    [dividends, filter],
-  );
+  const filteredDividends = filter === "all" ? dividends : byState[filter];
 
   const statusBadge = (d: Dividend) => {
-    const received = isReceived(d as never);
-    return received ? (
-      <Badge tone="gain">Recebido</Badge>
-    ) : (
-      <Badge>{d.status === "unknown" ? "Por confirmar" : "Previsto"}</Badge>
-    );
+    const state = paymentState(d, today);
+    if (state === "received") return <Badge tone="gain">Recebido</Badge>;
+    if (state === "scheduled") return <Badge>Anunciado</Badge>;
+    return <Badge tone="warn">Por confirmar</Badge>;
   };
 
   const removeButton = (d: Dividend) => (
@@ -343,7 +364,7 @@ function DividendosPage() {
     },
     {
       id: "ex",
-      header: "Ex-date",
+      header: "Ex-dividendo",
       sortValue: (d) => d.ex_date ?? "",
       cell: (d) => <span className="text-muted-foreground">{formatDatePt(d.ex_date)}</span>,
     },
@@ -408,7 +429,7 @@ function DividendosPage() {
     {
       id: "status",
       header: "Estado",
-      sortValue: (d) => (isReceived(d as never) ? 1 : 0),
+      sortValue: (d) => paymentState(d, today),
       cell: statusBadge,
     },
     {
@@ -430,11 +451,9 @@ function DividendosPage() {
           </p>
         </div>
         <div className="shrink-0 text-right">
-          <p className="num font-semibold text-success">
-            {privateEUR(d.gross_amount ?? d.amount, hidden)}
-          </p>
+          <p className="num font-semibold text-success">{privateEUR(netOf(d as never), hidden)}</p>
           <p className="num text-xs text-muted-foreground">
-            líquido {privateEUR(d.net_amount ?? d.gross_amount ?? d.amount, hidden)}
+            bruto {privateEUR(grossOf(d as never), hidden)}
           </p>
         </div>
       </div>
@@ -445,38 +464,89 @@ function DividendosPage() {
     </div>
   );
 
-  const receivedView = (
+  // Com a leitura falhada, os totais seriam 0,00 €: mostra-se só o erro.
+  const receivedView = isError ? (
+    <ErrorState onRetry={() => void refetch()} />
+  ) : (
     <>
       <div className="grid grid-cols-2 gap-3 md:gap-4 xl:grid-cols-4">
-        <MetricCard label={`Recebidos em ${year}`} value={privateEUR(stats.receivedYear, hidden)} />
+        <MetricCard
+          label={`Recebidos em ${year}`}
+          value={privateEUR(stats.receivedYear, hidden)}
+          sub="Líquido de impostos retidos"
+          loading={isLoading}
+        />
         <MetricCard
           label="Total recebido"
           value={privateEUR(stats.received, hidden)}
-          sub="Desde o início"
+          sub="Líquido, desde o início"
+          loading={isLoading}
         />
         <MetricCard
-          label="Previstos"
+          label="Anunciados"
           value={privateEUR(stats.scheduled, hidden)}
-          sub="Anunciados, ainda não pagos"
+          sub="Líquido, ainda por receber"
+          loading={isLoading}
         />
         <MetricCard
-          label="Yield sobre o custo"
-          value={stats.yoc == null ? "—" : formatPercent(stats.yoc)}
-          sub="Últimos 12 meses / custo"
+          label={
+            <>
+              Yield sobre o custo{" "}
+              <InfoTip label="O que é o yield sobre o custo?">
+                Dividendos líquidos dos últimos 12 meses a dividir pelo que investiste. Conta só os
+                REITs e as ações de dividendos que tens em carteira, como no Dashboard.
+              </InfoTip>
+            </>
+          }
+          value={stats.yoc == null ? "—" : formatPct(stats.yoc, 2)}
+          sub="REITs e ações de dividendos, 12 meses"
+          loading={isLoading || assetsLoading}
         />
       </div>
 
+      {byState.unconfirmed.length > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-lg border border-warning/40 bg-warning/10 p-3 text-sm">
+          <p className="min-w-0 basis-full sm:flex-1 sm:basis-0">
+            <span className="font-medium">
+              {byState.unconfirmed.length === 1
+                ? "1 dividendo por confirmar"
+                : `${byState.unconfirmed.length} dividendos por confirmar`}
+            </span>{" "}
+            ({privateEUR(stats.unconfirmed, hidden)}): a data estimada já passou, mas falta o
+            extrato da XTB. Não {byState.unconfirmed.length === 1 ? "conta" : "contam"} como
+            recebido{byState.unconfirmed.length === 1 ? "" : "s"}.
+          </p>
+          <Link to="/importar" className="py-1 font-medium underline underline-offset-2">
+            Importar extrato
+          </Link>
+        </div>
+      )}
+
       {Object.keys(stats.byCurrency).length > 0 && (
-        <div className="flex flex-wrap gap-2 text-xs text-muted-foreground">
+        <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+          <span>Bruto por moeda de origem:</span>
           {Object.entries(stats.byCurrency).map(([cur, total]) => (
             <Badge key={cur} className="px-3 py-1 text-xs">
-              {cur}: {privateMoney(total, cur, hidden)}
+              {privateMoney(total, cur, hidden)}
             </Badge>
           ))}
         </div>
       )}
 
-      <Card title={`Recebidos por mês (${year})`}>
+      <Card
+        title={`Recebidos por mês em ${year}`}
+        description="Valor líquido, pela data de pagamento."
+        action={
+          years.length > 1 ? (
+            <Segmented
+              label="Ano do gráfico"
+              value={year}
+              options={years.map((y) => ({ value: y, label: String(y) }))}
+              onChange={setPickedYear}
+            />
+          ) : undefined
+        }
+      >
         <ChartFrame
           label={`Dividendos recebidos em cada mês de ${year}`}
           loading={isLoading}
@@ -490,18 +560,15 @@ function DividendosPage() {
               tick={AXIS_TICK}
               axisLine={AXIS_LINE}
               tickLine={false}
-              tickFormatter={(month: string) =>
-                formatChartMonth(`${year}-${String(MONTHS.indexOf(month) + 1).padStart(2, "0")}`)
-              }
               interval="preserveStart"
-              minTickGap={24}
+              minTickGap={8}
             />
             <YAxis
               tick={AXIS_TICK}
               axisLine={false}
               tickLine={false}
-              width={44}
-              tickFormatter={(v: number) => (hidden ? "•" : formatCompact(v))}
+              width={52}
+              tickFormatter={(v: number) => (hidden ? "•" : formatEURCompact(v))}
             />
             <Tooltip
               cursor={{ fill: "var(--color-accent)", opacity: 0.4 }}
@@ -529,7 +596,7 @@ function DividendosPage() {
       </Card>
 
       <div className="grid gap-4 lg:grid-cols-2">
-        <Card title="Dividendos por ativo">
+        <Card title="Dividendos por ativo" description="Líquido, desde o início.">
           {stats.byAsset.length === 0 ? (
             <p className="text-sm text-muted-foreground">Ainda sem dividendos recebidos.</p>
           ) : (
@@ -539,10 +606,12 @@ function DividendosPage() {
                   key={a.assetId ?? a.assetName}
                   className="flex items-center justify-between gap-3"
                 >
-                  <span className="min-w-0 flex-1 truncate">
-                    {a.assetName}{" "}
-                    <span className="text-xs text-muted-foreground">
-                      ({a.count} {a.count === 1 ? "pagamento" : "pagamentos"})
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate" title={a.assetName}>
+                      {a.assetName}
+                    </span>
+                    <span className="block text-xs text-muted-foreground">
+                      {a.count} {a.count === 1 ? "pagamento" : "pagamentos"}
                     </span>
                   </span>
                   <span className="num shrink-0 font-medium text-success">
@@ -560,9 +629,9 @@ function DividendosPage() {
             <button
               type="button"
               onClick={() => setTab("calendario")}
-              className="font-medium text-primary hover:underline"
+              className="-my-2 py-2 font-medium text-primary hover:underline"
             >
-              Ver projeção
+              Ver calendário
             </button>
           }
         >
@@ -570,28 +639,44 @@ function DividendosPage() {
             <p className="text-sm text-muted-foreground">Sem pagamentos anunciados.</p>
           ) : (
             <ul className="space-y-2 text-sm">
-              {upcoming.slice(0, 8).map((d) => (
+              {(allUpcoming ? upcoming : upcoming.slice(0, 8)).map((d) => (
                 <li key={d.id} className="flex items-center justify-between gap-3">
-                  <span className="min-w-0 flex-1 truncate">
-                    {d.asset_name}{" "}
-                    <span className="text-xs text-muted-foreground">
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate" title={d.asset_name}>
+                      {d.asset_name}
+                    </span>
+                    <span className="num block text-xs text-muted-foreground">
                       {formatDatePt(d.payment_date ?? d.paid_at)}
-                      {d.payment_date_estimated ? " (estimada)" : ""}
+                      {d.payment_date_estimated ? " (data estimada)" : ""}
                     </span>
                   </span>
-                  <span className="num shrink-0 font-medium">
-                    {privateEUR(grossOf(d as never), hidden)}
+                  <span className="shrink-0 text-right">
+                    <span className="num block font-medium">
+                      {privateEUR(netOf(d as never), hidden)}
+                    </span>
+                    <span className="num block text-xs text-muted-foreground">
+                      bruto {privateEUR(grossOf(d as never), hidden)}
+                    </span>
                   </span>
                 </li>
               ))}
             </ul>
           )}
+          {upcoming.length > 8 && (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="mt-2"
+              aria-expanded={allUpcoming}
+              onClick={() => setAllUpcoming((v) => !v)}
+            >
+              {allUpcoming ? "Ver menos" : `Ver os ${upcoming.length}`}
+            </Button>
+          )}
         </Card>
       </div>
 
-      {isError ? (
-        <ErrorState onRetry={() => void refetch()} />
-      ) : isLoading ? (
+      {isLoading ? (
         <div
           aria-busy="true"
           aria-label="A carregar dividendos"
@@ -623,11 +708,16 @@ function DividendosPage() {
               value={filter}
               options={[
                 { value: "all", label: `Todos (${dividends.length})` },
-                {
-                  value: "received",
-                  label: `Recebidos (${dividends.filter((d) => isReceived(d as never)).length})`,
-                },
-                { value: "pending", label: `Previstos (${upcoming.length})` },
+                { value: "received", label: `Recebidos (${byState.received.length})` },
+                ...(byState.unconfirmed.length > 0
+                  ? [
+                      {
+                        value: "unconfirmed" as const,
+                        label: `Por confirmar (${byState.unconfirmed.length})`,
+                      },
+                    ]
+                  : []),
+                { value: "scheduled", label: `Anunciados (${upcoming.length})` },
               ]}
               onChange={setFilter}
               className="bg-card"
@@ -656,16 +746,22 @@ function DividendosPage() {
     <div className="space-y-6">
       <PageHeader
         title="Dividendos"
-        subtitle="Recebidos, anunciados e projetados, calculados sobre a posição elegível em cada data ex-dividendo."
+        subtitle="Recebidos, anunciados e projetados. Líquido é depois do imposto retido na fonte."
         actions={
-          <div className="flex gap-2">
-            <Button variant="outline" onClick={sync} loading={syncing}>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              variant="outline"
+              onClick={sync}
+              loading={syncing}
+              aria-label="Atualizar dividendos"
+              className="px-3 sm:px-4"
+            >
               {!syncing && <RefreshCw aria-hidden className="h-4 w-4" />}
-              Atualizar dividendos
+              Atualizar<span className="-ml-1 hidden sm:inline"> dividendos</span>
             </Button>
-            <Button onClick={openForm}>
+            <Button onClick={openForm} aria-label="Registar dividendo" className="px-3 sm:px-4">
               <Plus aria-hidden className="h-4 w-4" />
-              Registar dividendo
+              Registar<span className="-ml-1 hidden sm:inline"> dividendo</span>
             </Button>
             <DropdownMenu>
               <DropdownMenuTrigger asChild>

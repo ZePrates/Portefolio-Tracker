@@ -1,20 +1,28 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { Radar, TriangleAlert } from "lucide-react";
+import { Radar } from "lucide-react";
 import { Badge, Button, Card, EmptyState } from "@/components/ui-bits";
 import { CLASS_LABELS } from "@/lib/portfolio-types";
+import { cn } from "@/lib/utils";
+import { Skeleton } from "@/components/ui/skeleton";
 import { analyzeCompany, type CompanyAnalysis } from "@/lib/valuation/analyze";
 import { isNum } from "@/lib/valuation/stats";
 import type { CompanyData } from "@/lib/valuation/types";
 import { getCompanyData, type ValuationCandidate } from "@/lib/valuation.functions";
-import { ScorePill, SimpleTable, VerdictBadge } from "@/components/valuation/bits";
+import { ScorePill, SimpleTable, VerdictBadge, WarningsTip } from "@/components/valuation/bits";
 import { money, num, signedPct } from "@/components/valuation/format";
 
 type RowState =
   | { status: "pending" }
   | { status: "ok"; data: CompanyData; analysis: CompanyAnalysis }
   | { status: "error"; message: string };
+
+const warningsOf = (a: CompanyAnalysis) =>
+  a.flags.filter((f) => f.severity === "aviso").map((f) => f.text);
+
+const upsideTone = (upside: number | null | undefined) =>
+  (upside ?? 0) >= 0.15 ? "text-success" : (upside ?? 0) <= -0.15 ? "text-destructive" : "";
 
 /** Chave da cache da versão leve (sem pares nem notícias), partilhada com a página. */
 const liteKey = (symbol: string) => ["valuation", symbol, "lite"] as const;
@@ -118,7 +126,62 @@ export function PortfolioRadar({
         </Button>
       }
     >
+      <ul className="divide-y divide-border md:hidden">
+        {sorted.map((c) => {
+          const r = rows[c.symbol];
+          const ok = r?.status === "ok" ? r : null;
+          const cur = ok?.data.market.currency ?? "EUR";
+          return (
+            <li key={c.symbol} className="py-3 first:pt-0 last:pb-0">
+              <div className="flex items-start justify-between gap-3">
+                <button
+                  type="button"
+                  onClick={() => onOpen(c.symbol)}
+                  aria-label={`Abrir a avaliação de ${c.name}`}
+                  className="min-w-0 text-left"
+                >
+                  <span className="block text-sm font-medium underline-offset-2 hover:underline">
+                    {c.name}
+                  </span>
+                  <span className="block text-xs text-muted-foreground">
+                    {c.symbol} · {CLASS_LABELS[c.class]}
+                  </span>
+                </button>
+                {ok && (
+                  <span
+                    className={cn(
+                      "num shrink-0 text-right text-sm font-semibold",
+                      upsideTone(ok.analysis.composite.upside),
+                    )}
+                  >
+                    {signedPct(ok.analysis.composite.upside)}
+                    <span className="block text-xs font-normal text-muted-foreground">
+                      potencial
+                    </span>
+                  </span>
+                )}
+                {r?.status === "pending" && <Skeleton className="h-5 w-14 shrink-0" />}
+              </div>
+              {ok && (
+                <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-muted-foreground">
+                  <VerdictBadge verdict={ok.analysis.composite.verdict} />
+                  <WarningsTip name={c.name} texts={warningsOf(ok.analysis)} />
+                  <span className="num">
+                    preço {money(ok.data.market.price, cur)} · justo{" "}
+                    {money(ok.analysis.composite.fairValue, cur)}
+                  </span>
+                  <span className="num">nota {num(ok.analysis.score.total, 0)}/100</span>
+                </div>
+              )}
+              {r?.status === "error" && (
+                <p className="mt-1 text-xs text-destructive">{r.message}</p>
+              )}
+            </li>
+          );
+        })}
+      </ul>
       <SimpleTable
+        className="hidden md:block"
         firstColWide
         head={["Posição", "Preço", "Valor justo", "Potencial", "Veredito", "Nota", "Saúde", ""]}
         rows={sorted.map((c) => {
@@ -135,16 +198,7 @@ export function PortfolioRadar({
             ok ? money(ok.data.market.price, cur) : "—",
             ok ? money(ok.analysis.composite.fairValue, cur) : r?.status === "pending" ? "…" : "—",
             ok ? (
-              <span
-                key="u"
-                className={
-                  (ok.analysis.composite.upside ?? 0) >= 0.15
-                    ? "text-success"
-                    : (ok.analysis.composite.upside ?? 0) <= -0.15
-                      ? "text-destructive"
-                      : ""
-                }
-              >
+              <span key="u" className={upsideTone(ok.analysis.composite.upside)}>
                 {signedPct(ok.analysis.composite.upside)}
               </span>
             ) : (
@@ -153,18 +207,7 @@ export function PortfolioRadar({
             ok ? (
               <span key="v" className="inline-flex items-center gap-1.5">
                 <VerdictBadge verdict={ok.analysis.composite.verdict} />
-                {ok.analysis.flags.some((f) => f.severity === "aviso") && (
-                  <span
-                    className="inline-flex text-warning"
-                    title={ok.analysis.flags
-                      .filter((f) => f.severity === "aviso")
-                      .map((f) => f.text)
-                      .join("\n\n")}
-                  >
-                    <TriangleAlert aria-hidden className="h-3.5 w-3.5" />
-                    <span className="sr-only">Com alertas: abre a análise para ler</span>
-                  </span>
-                )}
+                <WarningsTip name={c.name} texts={warningsOf(ok.analysis)} />
               </span>
             ) : r?.status === "error" ? (
               <span

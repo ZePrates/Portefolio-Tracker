@@ -18,10 +18,11 @@ import { usePrivateMode } from "@/components/private-mode";
 import { privateEUR } from "@/components/private-value";
 import { todayLisbon } from "@/lib/dates";
 import { getMonthClose, setMonthCloseConfirmed } from "@/lib/month-close.functions";
+import { cn } from "@/lib/utils";
 import { defaultCloseMonth, shiftMonth, type MonthCloseStep } from "@/lib/month-close";
 
 const DESCRIPTION =
-  "Rotina mensal: extrato da XTB, dividendos, compras da Elementum e relatório da Scramble. A XTB e os dividendos ficam feitos sozinhos quando os dados chegam; na Elementum e na Scramble confirmas tu que está tudo registado.";
+  "A XTB e os dividendos ficam feitos sozinhos quando os dados chegam. Na Elementum e na Scramble confirmas tu que está tudo registado.";
 
 export const Route = createFileRoute("/_authenticated/fecho")({
   head: () => ({
@@ -90,7 +91,7 @@ function MonthClosePage() {
           </SelectInput>
         </Field>
         {data && (
-          <div className="flex items-center gap-2 text-sm">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
             <Badge tone={allDone ? "gain" : "warn"}>
               {allDone ? "Mês fechado" : `${data.doneCount} de ${total} passos feitos`}
             </Badge>
@@ -125,6 +126,7 @@ function MonthClosePage() {
           ))}
         </ol>
       )}
+      {data && month.endsWith("-12") && <YearEndNote year={Number(month.slice(0, 4))} />}
       {month === current && !allDone && (
         <p className="text-xs text-muted-foreground">
           O mês ainda não acabou: os passos em falta podem ser só o que ainda não aconteceu.
@@ -133,6 +135,40 @@ function MonthClosePage() {
     </div>
   );
 }
+
+/** Dezembro fecha também o ano: o que confirmar antes de olhar para o IRS. */
+function YearEndNote({ year }: { year: number }) {
+  return (
+    <Card
+      title={`Fechar o ano ${year}`}
+      description="Dezembro é o último mês do ano fiscal. Com os passos acima feitos, o resumo do IRS fica completo."
+      action={
+        <Link to="/irs" search={{ ano: year }} className={LINK_BUTTON}>
+          Ver IRS de {year}
+          <ArrowRight aria-hidden className="h-3.5 w-3.5" />
+        </Link>
+      }
+    >
+      <ul className="list-disc space-y-1 pl-5 text-sm text-muted-foreground">
+        <li>
+          Um dividendo com data de pagamento estimada para o fim de dezembro pode ter caído em
+          janeiro. O extrato confirma a data, e é ela que decide o ano do IRS.
+        </li>
+        <li>
+          Exporta o extrato da XTB depois de 31 de dezembro, para trazer todas as operações do ano.
+        </li>
+        <li>
+          Quando a XTB publicar o relatório fiscal de {year}, guarda-o na página do IRS para o
+          comparares com os valores da app.
+        </li>
+      </ul>
+    </Card>
+  );
+}
+
+/** Ligação com o aspeto do botão pequeno (um botão dentro de um link não é HTML válido). */
+const LINK_BUTTON =
+  "inline-flex min-h-10 items-center justify-center gap-2 rounded-lg border border-input px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-accent sm:min-h-9";
 
 function StepCard({
   step,
@@ -146,8 +182,8 @@ function StepCard({
   onConfirm: (confirmed: boolean) => void;
 }) {
   return (
-    <Card className={step.done ? "opacity-80" : undefined}>
-      <div className="flex items-start gap-3">
+    <Card>
+      <div className="flex flex-wrap items-start gap-x-3 gap-y-3 sm:flex-nowrap">
         {step.done ? (
           <CircleCheck aria-label="Feito" className="mt-0.5 h-5 w-5 shrink-0 text-success" />
         ) : (
@@ -156,8 +192,9 @@ function StepCard({
             className="mt-0.5 h-5 w-5 shrink-0 text-muted-foreground"
           />
         )}
-        <div className="min-w-0 flex-1">
-          <h2 className="text-base font-semibold">
+        {/* Em mobile os botões passam para baixo: ao lado, tapavam o texto. */}
+        <div className="min-w-0 flex-1 basis-[calc(100%-2rem)] sm:basis-0">
+          <h2 className={cn("text-base font-semibold", step.done && "text-muted-foreground")}>
             {index}. {step.title}
           </h2>
           <p className="mt-1 text-sm text-muted-foreground">{step.summary}</p>
@@ -174,22 +211,27 @@ function StepCard({
             </ul>
           )}
         </div>
-        <div className="flex shrink-0 flex-wrap justify-end gap-2">
+        <div className="flex w-full flex-wrap gap-2 pl-8 sm:w-auto sm:shrink-0 sm:justify-end sm:pl-0">
           {step.confirmable && (
             <Button
               variant={step.confirmed ? "ghost" : "primary"}
               size="sm"
-              disabled={saving}
+              className="min-h-10 sm:min-h-9"
+              loading={saving}
               onClick={() => onConfirm(!step.confirmed)}
             >
               {step.confirmed ? "Reabrir" : "Está tudo registado"}
             </Button>
           )}
-          <Link to={step.href}>
-            <Button variant={step.done ? "ghost" : "outline"} size="sm">
-              {step.action}
-              <ArrowRight aria-hidden className="h-3.5 w-3.5" />
-            </Button>
+          <Link
+            to={step.href}
+            className={cn(
+              LINK_BUTTON,
+              step.done && "border-transparent text-muted-foreground hover:text-foreground",
+            )}
+          >
+            {step.action}
+            <ArrowRight aria-hidden className="h-3.5 w-3.5" />
           </Link>
         </div>
       </div>

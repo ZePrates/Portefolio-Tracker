@@ -415,7 +415,7 @@ export function RiskProfilePanel() {
                         className="h-2.5 w-2.5 shrink-0 rounded-full"
                         style={{ background: CLASS_COLOR[c.class] }}
                       />
-                      <span className="truncate">{c.label}</span>
+                      <span className="min-w-0">{c.label}</span>
                       <Badge tone={c.risky ? "warn" : "neutral"}>
                         {c.risky ? "Risco" : "Defensivo"}
                       </Badge>
@@ -479,6 +479,7 @@ export function RiskProfilePanel() {
               inputMode="decimal"
               autoComplete="off"
               placeholder="0"
+              className={hidden ? "[-webkit-text-security:disc]" : undefined}
               value={current.outsideCash}
               onChange={(e) => update({ outsideCash: e.target.value })}
             />
@@ -522,21 +523,21 @@ export function RiskProfilePanel() {
           </p>
         </div>
         <div className="-mx-4 mt-4 overflow-x-auto px-4 md:mx-0 md:px-0">
-          <table className="w-full min-w-[20rem] text-sm">
+          <table className="w-full text-sm">
             <caption className="sr-only">Conversão da pontuação no coeficiente A</caption>
             <thead>
               <tr className="border-b border-border text-left text-xs text-muted-foreground">
-                <th scope="col" className="py-2 pr-3 font-medium">
+                <th scope="col" className="py-2 pr-2 font-medium">
                   Pontuação
                 </th>
-                <th scope="col" className="py-2 pr-3 font-medium">
+                <th scope="col" className="py-2 pr-2 font-medium">
                   A
                 </th>
-                <th scope="col" className="py-2 pr-3 font-medium">
+                <th scope="col" className="py-2 pr-2 font-medium">
                   Perfil
                 </th>
                 <th scope="col" className="py-2 text-right font-medium">
-                  y* com os teus dados
+                  y* contigo
                 </th>
               </tr>
             </thead>
@@ -552,11 +553,11 @@ export function RiskProfilePanel() {
                       mine && "bg-primary/10 font-medium",
                     )}
                   >
-                    <td className="num py-2 pr-3">
+                    <td className="num py-2 pr-2">
                       {row.minScore}–{row.maxScore}
                     </td>
-                    <td className="num py-2 pr-3">{row.a}</td>
-                    <td className="py-2 pr-3">{RISK_PROFILES[row.profile].label}</td>
+                    <td className="num py-2 pr-2">{row.a}</td>
+                    <td className="py-2 pr-2">{RISK_PROFILES[row.profile].label}</td>
                     <td className="num py-2 text-right">{share(row.yStar)}</td>
                   </tr>
                 );

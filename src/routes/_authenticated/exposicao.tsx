@@ -70,13 +70,14 @@ function SliceSection({
         rowKey={(r) => r.value}
         rowLabel={(r) => r.value}
         pageSize={50}
+        defaultSort="pct"
         columns={[
           {
             id: "name",
             label: "Categoria",
             value: (r) => r.value,
             cell: (r) => (
-              <details className="min-w-36 max-w-64">
+              <details className="min-w-28 max-w-64">
                 <summary className="cursor-pointer font-medium">{r.value}</summary>
                 <ul className="mt-2 space-y-1 text-xs text-muted-foreground">
                   {r.contributors.map((c) => (
@@ -92,13 +93,6 @@ function SliceSection({
             ),
           },
           {
-            id: "amount",
-            label: "Valor",
-            numeric: true,
-            value: (r) => r.amount,
-            cell: (r) => privateExposureEUR(r.amount, hidden),
-          },
-          {
             id: "pct",
             label: "% carteira",
             numeric: true,
@@ -107,16 +101,23 @@ function SliceSection({
               <div className="flex items-center justify-end gap-3">
                 <div
                   aria-hidden
-                  className="h-1.5 w-20 shrink-0 overflow-hidden rounded-full bg-secondary"
+                  className="hidden h-1.5 w-20 shrink-0 overflow-hidden rounded-full bg-secondary sm:block"
                 >
                   <div
                     className="h-full rounded-full bg-primary"
                     style={{ width: `${Math.min(100, r.pct)}%` }}
                   />
                 </div>
-                <span className="w-16">{exposurePct(r.pct)}</span>
+                <span className="w-14">{exposurePct(r.pct)}</span>
               </div>
             ),
+          },
+          {
+            id: "amount",
+            label: "Valor",
+            numeric: true,
+            value: (r) => r.amount,
+            cell: (r) => privateExposureEUR(r.amount, hidden),
           },
         ]}
       />
@@ -144,17 +145,32 @@ function CompanyTable({ rows, hidden }: { rows: CompanyExposure[]; hidden: boole
         rowKey={(r) => `${r.symbol ?? ""}|${r.name}`}
         rowLabel={(r) => r.name}
         searchText={(r) => `${r.name} ${r.symbol ?? ""}`}
+        defaultSort="pct"
         columns={[
           {
             id: "name",
             label: "Empresa",
             value: (r) => r.name,
             cell: (r) => (
-              <div className="min-w-48 max-w-xs">
+              <div className="min-w-32 max-w-xs sm:min-w-48">
                 <p className="font-medium">{r.name}</p>
                 <p className="text-xs text-muted-foreground">{r.symbol ?? "—"}</p>
               </div>
             ),
+          },
+          {
+            id: "pct",
+            label: "% carteira",
+            numeric: true,
+            value: (r) => r.pct,
+            cell: (r) => <span className="font-medium">{exposurePct(r.pct)}</span>,
+          },
+          {
+            id: "total",
+            label: "Total",
+            numeric: true,
+            value: (r) => r.amount,
+            cell: (r) => privateExposureEUR(r.amount, hidden),
           },
           {
             id: "indirect",
@@ -169,15 +185,6 @@ function CompanyTable({ rows, hidden }: { rows: CompanyExposure[]; hidden: boole
             numeric: true,
             value: (r) => r.direct,
             cell: (r) => privateExposureEUR(r.direct, hidden),
-          },
-          {
-            id: "total",
-            label: "Total",
-            numeric: true,
-            value: (r) => r.amount,
-            cell: (r) => (
-              <span className="font-medium">{privateExposureEUR(r.amount, hidden)}</span>
-            ),
           },
           {
             id: "etfs",
@@ -203,13 +210,6 @@ function CompanyTable({ rows, hidden }: { rows: CompanyExposure[]; hidden: boole
               );
             },
           },
-          {
-            id: "pct",
-            label: "% carteira",
-            numeric: true,
-            value: (r) => r.pct,
-            cell: (r) => exposurePct(r.pct),
-          },
         ]}
       />
     </section>
@@ -226,7 +226,11 @@ function ExposicaoPage() {
     queryFn: () => fetchExposure(),
   });
   const fetchAssets = useServerFn(listAssets);
-  const { data: assetsRaw } = useQuery({ queryKey: ["assets"], queryFn: () => fetchAssets() });
+  const {
+    data: assetsRaw,
+    isError: assetsError,
+    refetch: refetchAssets,
+  } = useQuery({ queryKey: ["assets"], queryFn: () => fetchAssets() });
   const assets = useMemo(() => (assetsRaw ?? []) as Asset[], [assetsRaw]);
   const reload = async () => {
     await Promise.all([
@@ -302,8 +306,12 @@ function ExposicaoPage() {
             >
               <CircleAlert aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-warning" />
               <p>
-                <strong>{partial.length} ETFs com dados incompletos.</strong> As listas parciais
-                subestimam o peso das empresas e a concentração apresentada.
+                <strong>
+                  {partial.length === 1
+                    ? "1 ETF com dados incompletos."
+                    : `${partial.length} ETFs com dados incompletos.`}
+                </strong>{" "}
+                O peso das empresas e a concentração podem ser maiores do que aqui aparecem.
               </p>
             </div>
           )}
@@ -312,7 +320,11 @@ function ExposicaoPage() {
               label="Valor do portefólio"
               value={privateExposureEUR(report.total, hidden)}
             />
-            <MetricCard label="Cobertura geográfica" value={exposurePct(report.coverage)} />
+            <MetricCard
+              label="Cobertura geográfica"
+              value={exposurePct(report.securitiesCoverage)}
+              sub="ETFs, ações e REITs"
+            />
             <MetricCard
               label="Maior empresa"
               value={exposurePct(report.concentration.largest)}
@@ -324,7 +336,14 @@ function ExposicaoPage() {
               sub={`Top 5: ${exposurePct(report.concentration.top5)}`}
             />
           </div>
-          <ConcentrationRisks assets={assets} report={report} positions={data?.positions} />
+          {/* Sem a lista de ativos, o cálculo diria "sem posições abertas". */}
+          {assetsRaw ? (
+            <ConcentrationRisks assets={assets} report={report} positions={data?.positions} />
+          ) : assetsError ? (
+            <ErrorState onRetry={() => void refetchAssets()} />
+          ) : (
+            <Skeleton className="h-48 w-full" />
+          )}
           {data?.positions && (
             <EtfOverlapCard positions={data.positions} meta={data.meta} hidden={hidden} />
           )}

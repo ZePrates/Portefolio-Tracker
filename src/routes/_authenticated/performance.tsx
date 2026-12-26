@@ -2,7 +2,6 @@ import { dateXAxis, formatChartTooltipDate } from "@/lib/chart-dates";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
-import { Activity } from "lucide-react";
 import {
   Area,
   AreaChart,
@@ -21,7 +20,6 @@ import { benchmarkComparison, type BenchmarkScope } from "@/lib/benchmark";
 import { getSp500Prices } from "@/lib/benchmark.functions";
 import { BenchmarkCard } from "@/components/benchmark-card";
 import {
-  METHODOLOGY_LABELS,
   buildLedgerSeries,
   contributionByAsset,
   drawdown,
@@ -31,7 +29,12 @@ import {
   buildSnapshotSeries,
   capitalEvolution,
   classStackSeries,
+  returnIndex,
+  twrFlows,
   valuationsFromSnapshots,
+  type AssetContribution,
+  type ClassPerformance,
+  type ClassReturns,
   type PerfTransaction,
   type SnapshotPoint,
 } from "@/lib/performance";
@@ -44,15 +47,20 @@ import {
   type AssetClass,
 } from "@/lib/portfolio-types";
 import type { DividendRecord } from "@/lib/dividends";
-import { formatEURCompact, formatPct } from "@/lib/format";
+import { formatDatePt, formatEURCompact, formatPct, formatTimePt } from "@/lib/format";
 import { usePrivateMode } from "@/components/private-mode";
 import {
   Card as UiCard,
+  Button,
   EmptyState,
+  ErrorState,
+  KpiGridSkeleton,
   MetricCard,
   PageHeader,
   Segmented,
 } from "@/components/ui-bits";
+import { InfoTip } from "@/components/info-tip";
+import { Skeleton } from "@/components/ui/skeleton";
 import { CompareAssets } from "@/components/compare-assets";
 import {
   AXIS_LINE,
@@ -69,7 +77,7 @@ import {
   VALUE_VS_INVESTED_LEGEND,
 } from "@/components/chart-kit";
 import { cn } from "@/lib/utils";
-import { privateEUR } from "@/components/private-value";
+import { privateEUR, privateSignedEUR } from "@/components/private-value";
 
 export const Route = createFileRoute("/_authenticated/performance")({
   head: () => ({
@@ -160,8 +168,8 @@ function PerformancePage() {
     [assets, transactions, dividends, range],
   );
   const classes = useMemo(
-    () => performanceByClass(assets, dividends, range),
-    [assets, dividends, range],
+    () => performanceByClass(assets, dividends, range, undefined, transactions),
+    [assets, dividends, range, transactions],
   );
   const classReturns = useMemo(
     () =>
@@ -199,7 +207,11 @@ function PerformancePage() {
     [assets, transactions, dividends, snapshots, benchScope, sp500Q.data],
   );
   // Drawdown só é calculável sobre séries reais de valor de mercado.
-  const dd = useMemo(() => drawdown(valuations), [valuations]);
+  // Mede-se no índice de rentabilidade: no valor da carteira, os aportes escondem parte da queda.
+  const dd = useMemo(
+    () => drawdown(returnIndex(valuations, twrFlows(transactions, dividends))),
+    [valuations, transactions, dividends],
+  );
   const [snapScope, setSnapScope] = useState<string>("class:etf");
   const snapSeries = useMemo(
     () => buildSnapshotSeries(snapshots, snapScope),
@@ -218,9 +230,34 @@ function PerformancePage() {
   }, [snapshots]);
   const [stackMode, setStackMode] = useState<"value" | "weight">("value");
   const classStack = useMemo(() => classStackSeries(snapshots, range), [snapshots, range]);
+  // Em "Peso %" o próprio ponto passa a percentagem, para o tooltip dizer o mesmo que o eixo.
+  const stackPoints = useMemo(() => {
+    if (stackMode === "value") return classStack.points;
+    return classStack.points.map((p) => {
+      const total = classStack.classes.reduce((s, c) => s + (p[c] ?? 0), 0);
+      return {
+        date: p.date,
+        ...Object.fromEntries(
+          classStack.classes.map((c) => [c, total > 0 ? ((p[c] ?? 0) / total) * 100 : 0]),
+        ),
+      };
+    });
+  }, [classStack, stackMode]);
 
   const currentValue = useMemo(
     () => assets.filter(isOpenPosition).reduce((s, a) => s + assetCurrentValue(a), 0),
+    [assets],
+  );
+  // Data de referência dos valores de hoje: a cotação mais recente.
+  const pricedAt = useMemo(
+    () =>
+      assets
+        .filter(isOpenPosition)
+        .reduce<string | null>(
+          (max, a) =>
+            a.price_updated_at && a.price_updated_at > (max ?? "") ? a.price_updated_at : max,
+          null,
+        ),
     [assets],
   );
   const chart = useMemo(
@@ -236,8 +273,27 @@ function PerformancePage() {
     [series, valuations, currentValue, range],
   );
 
+  const failed = assetsQ.isError || txQ.isError || divQ.isError;
+  if (failed) {
+    return (
+      <div className="space-y-6">
+        <PageHeader title="Desempenho" />
+        <ErrorState
+          onRetry={() => {
+            for (const q of [assetsQ, txQ, divQ, snapQ]) if (q.isError) void q.refetch();
+          }}
+        />
+      </div>
+    );
+  }
   if (loading) {
-    return <p className="text-sm text-muted-foreground">A carregar…</p>;
+    return (
+      <div className="space-y-6">
+        <PageHeader title="Desempenho" />
+        <KpiGridSkeleton count={4} />
+        <Skeleton className="h-80 w-full" />
+      </div>
+    );
   }
 
   if (assets.length === 0 && transactions.length === 0) {
@@ -258,7 +314,11 @@ function PerformancePage() {
     <div className="space-y-6">
       <PageHeader
         title="Desempenho"
-        subtitle="Retorno, contribuição e evolução histórica, calculados a partir dos teus movimentos reais"
+        subtitle={
+          pricedAt
+            ? `Calculado a partir dos teus movimentos. Cotações de ${formatDatePt(pricedAt)}, ${formatTimePt(pricedAt)}.`
+            : "Calculado a partir dos teus movimentos."
+        }
         actions={
           <Segmented
             label="Período"
@@ -270,7 +330,7 @@ function PerformancePage() {
         }
       />
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 md:gap-4 xl:grid-cols-4">
         <MetricCard
           label="Resultado do período"
           value={privateEUR(perf.absolute, hidden)}
@@ -280,7 +340,7 @@ function PerformancePage() {
         <MetricCard
           label="Não realizado"
           value={privateEUR(perf.unrealized, hidden)}
-          sub="Posições abertas"
+          sub="Posições abertas, desde a compra"
           tone={tone(perf.unrealized)}
         />
         <MetricCard
@@ -297,12 +357,19 @@ function PerformancePage() {
         />
       </div>
 
+      {period !== "all" && (
+        <p className="-mt-3 text-xs text-muted-foreground">
+          O resultado do período é o que a carteira ganhou nele, sem contar aportes nem vendas. Não
+          é a soma dos outros três: o «não realizado» conta desde a compra.
+        </p>
+      )}
+
       <Card
         title="Evolução por classe"
         note={
           stackMode === "value"
             ? "Valor de mercado de cada classe, empilhado, nas fotografias diárias do período."
-            : "Peso de cada classe na carteira ao longo do período (soma 100%)."
+            : "Peso de cada classe na carteira ao longo do período (soma 100 %)."
         }
         actions={
           <Segmented
@@ -324,13 +391,15 @@ function PerformancePage() {
         <ChartFrame
           label="Valor de mercado de cada classe de ativo ao longo do tempo"
           height={288}
+          loading={snapQ.isLoading}
           empty={classStack.points.length < 2}
-          emptyLabel="Ainda não há fotografias por classe suficientes neste período."
+          emptyLabel={
+            snapQ.isError
+              ? "Não foi possível carregar o histórico. Recarrega a página para tentar de novo."
+              : "Ainda não há fotografias por classe suficientes neste período."
+          }
         >
-          <AreaChart
-            data={classStack.points}
-            stackOffset={stackMode === "weight" ? "expand" : "none"}
-          >
+          <AreaChart data={stackPoints}>
             <CartesianGrid {...GRID_PROPS} />
             <XAxis
               dataKey="date"
@@ -343,16 +412,20 @@ function PerformancePage() {
               tick={AXIS_TICK}
               axisLine={false}
               tickLine={false}
-              width={52}
+              width={64}
+              domain={stackMode === "weight" ? [0, 100] : [0, "auto"]}
+              allowDataOverflow={stackMode === "weight"}
               tickFormatter={(v: number) =>
-                stackMode === "weight" ? formatPct(v * 100, 0) : hidden ? "•" : formatEURCompact(v)
+                stackMode === "weight" ? formatPct(v, 0) : hidden ? "•" : formatEURCompact(v)
               }
             />
             <Tooltip
               content={
                 <ChartTooltip
                   labelFormatter={formatChartTooltipDate}
-                  valueFormatter={(v) => privateEUR(v, hidden)}
+                  valueFormatter={(v) =>
+                    stackMode === "weight" ? formatPct(v, 1) : privateEUR(v, hidden)
+                  }
                 />
               }
             />
@@ -377,11 +450,16 @@ function PerformancePage() {
 
       <div className="grid gap-4 lg:grid-cols-2">
         <Card
-          title="Retorno ponderado pelo tempo (TWR)"
-          note={METHODOLOGY_LABELS["twr"] + " — neutraliza o efeito de aportes e levantamentos."}
+          title="Retorno da carteira (TWR)"
+          note="Quanto rendeu o que tens, sem contar quando entrou dinheiro novo. É o valor a comparar com um índice."
         >
           {perf.twr.totalPct != null ? (
-            <p className="num text-2xl font-semibold">{pct(perf.twr.totalPct)}</p>
+            <p>
+              <span className="num text-2xl font-semibold">{pct(perf.twr.totalPct)}</span>{" "}
+              <span className="text-xs text-muted-foreground">acumulado no período escolhido</span>
+            </p>
+          ) : snapQ.isLoading ? (
+            <Skeleton className="h-8 w-28" />
           ) : (
             <p className="text-sm text-muted-foreground">
               Dados não disponíveis — {perf.twr.unavailable ?? "histórico insuficiente"}. São
@@ -390,11 +468,16 @@ function PerformancePage() {
           )}
         </Card>
         <Card
-          title="Retorno ponderado pelo capital (MWR / XIRR)"
-          note={METHODOLOGY_LABELS["mwr"] + " — considera o momento de cada aporte."}
+          title="Retorno do teu dinheiro (XIRR)"
+          note="Rendimento anual do dinheiro que investiste, contando a data de cada compra e venda."
         >
           {perf.mwr.annualizedPct != null ? (
-            <p className="num text-2xl font-semibold">{pct(perf.mwr.annualizedPct)}</p>
+            <p>
+              <span className="num text-2xl font-semibold">{pct(perf.mwr.annualizedPct)}</span>{" "}
+              <span className="text-xs text-muted-foreground">
+                ao ano, desde o início (não depende do período)
+              </span>
+            </p>
           ) : (
             <p className="text-sm text-muted-foreground">
               Dados não disponíveis — {perf.mwr.unavailable ?? "fluxos insuficientes"}.
@@ -409,6 +492,7 @@ function PerformancePage() {
           scope={benchScope}
           onScopeChange={setBenchScope}
           hidden={hidden}
+          loading={sp500Q.isLoading || snapQ.isLoading}
         />
       )}
 
@@ -444,7 +528,7 @@ function PerformancePage() {
               tick={AXIS_TICK}
               axisLine={false}
               tickLine={false}
-              width={52}
+              width={64}
               tickFormatter={(v: number) => (hidden ? "•" : formatEURCompact(v))}
             />
             <Tooltip
@@ -507,7 +591,11 @@ function PerformancePage() {
           />
         }
       >
-        {snapSeries.length === 0 ? (
+        {snapQ.isLoading ? (
+          <Skeleton className="h-72 w-full" />
+        ) : snapQ.isError ? (
+          <ErrorState onRetry={() => void snapQ.refetch()} />
+        ) : snapSeries.length === 0 ? (
           <EmptyState
             title="Ainda sem fotografias"
             description={
@@ -536,7 +624,7 @@ function PerformancePage() {
                   tick={AXIS_TICK}
                   axisLine={false}
                   tickLine={false}
-                  width={52}
+                  width={64}
                   tickFormatter={(v: number) => (hidden ? "•" : formatEURCompact(v))}
                 />
                 <Tooltip
@@ -591,117 +679,234 @@ function PerformancePage() {
       <div className="grid gap-4 lg:grid-cols-2">
         <Card
           title="Contribuição por ativo"
-          note="Separa valorização latente, realização de vendas (FIFO) e dividendos."
+          note="Valorização desde a compra, mais o resultado das vendas (FIFO) e os dividendos do período."
         >
-          {contributions.length === 0 ? (
-            <p className="text-sm text-muted-foreground">Dados não disponíveis.</p>
-          ) : (
-            <ul className="space-y-2">
-              {contributions.slice(0, 10).map((c) => (
-                <li
-                  key={c.assetId ?? c.name}
-                  className="rounded-lg border border-border/60 px-4 py-2.5"
-                >
-                  <div className="flex items-center justify-between text-sm">
-                    <span className="font-medium">{c.name}</span>
-                    <span className={cn(c.total >= 0 ? "text-success" : "text-destructive")}>
-                      {privateEUR(c.total, hidden)}
-                    </span>
-                  </div>
-                  <p className="mt-1 text-xs text-muted-foreground">
-                    Valorização {privateEUR(c.appreciation, hidden)} · Realizado{" "}
-                    {privateEUR(c.realized, hidden)} · Dividendos {privateEUR(c.dividends, hidden)}
-                  </p>
-                </li>
-              ))}
-            </ul>
-          )}
+          <ContributionList rows={contributions} hidden={hidden} />
         </Card>
 
-        <Card title="Desempenho por classe">
+        <Card
+          title="Desempenho por classe"
+          note="Resultado: valorização desde a compra, mais as vendas e os dividendos do período."
+        >
           {classes.length === 0 ? (
             <p className="text-sm text-muted-foreground">Dados não disponíveis.</p>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="text-left text-xs text-muted-foreground">
-                    <th className="py-2">Classe</th>
-                    <th className="py-2 text-right">Investido</th>
-                    <th className="py-2 text-right">Valor</th>
-                    <th className="py-2 text-right">Resultado</th>
-                    <th className="py-2 text-right" title="Resultado total / capital investido">
-                      Retorno
-                    </th>
-                    <th
-                      className="py-2 text-right"
-                      title="Retorno ponderado no tempo no período: neutraliza o efeito dos aportes"
-                    >
-                      TWR
-                    </th>
-                    <th
-                      className="py-2 text-right"
-                      title="Retorno anualizado do dinheiro investido, desde o início"
-                    >
-                      XIRR/ano
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {classes.map((c) => (
-                    <tr key={c.class} className="border-t border-border/60">
-                      <td className="py-2">{c.label}</td>
-                      <td className="num py-2 text-right text-muted-foreground">
-                        {privateEUR(c.invested, hidden)}
-                      </td>
-                      <td className="num py-2 text-right">{privateEUR(c.value, hidden)}</td>
-                      <td
-                        className={cn(
-                          "py-2 text-right",
-                          c.totalResult >= 0 ? "text-success" : "text-destructive",
-                        )}
-                      >
-                        {privateEUR(c.totalResult, hidden)}
-                      </td>
-                      <td className="py-2 text-right">{pct(c.returnPct)}</td>
-                      <td
-                        className="py-2 text-right"
-                        title={classReturns.get(c.class)?.twr.unavailable ?? undefined}
-                      >
-                        {shortPct(classReturns.get(c.class)?.twr.totalPct ?? null)}
-                      </td>
-                      <td
-                        className="py-2 text-right"
-                        title={classReturns.get(c.class)?.mwr.unavailable ?? undefined}
-                      >
-                        {shortPct(classReturns.get(c.class)?.mwr.annualizedPct ?? null)}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <ClassReturnsTable rows={classes} returns={classReturns} hidden={hidden} />
           )}
         </Card>
       </div>
 
       <Card
-        title="Queda máxima (drawdown)"
-        note="Máxima queda desde um máximo histórico. Requer série real de valor de mercado."
+        title="Queda máxima"
+        note="A maior descida do retorno face ao máximo anterior (drawdown), sem contar aportes nem vendas. Usa as fotografias diárias."
       >
         {dd.maxPct == null ? (
           <p className="text-sm text-muted-foreground">
             Dados não disponíveis — {dd.unavailable ?? "sem histórico de valorizações"}.
           </p>
         ) : (
-          <div className="flex items-center gap-3">
-            <Activity className="h-4 w-4 text-muted-foreground" />
-            <p className="text-sm">
-              Máximo: {pct(dd.maxPct)} · Atual: {pct(dd.currentPct)}
-            </p>
-          </div>
+          <p className="flex flex-wrap items-baseline gap-x-6 gap-y-1 text-sm">
+            <span>
+              Maior queda: <span className="num text-base font-semibold">{pct(dd.maxPct)}</span>
+            </span>
+            <span>
+              Hoje face ao máximo:{" "}
+              <span className="num text-base font-semibold">{pct(dd.currentPct)}</span>
+            </span>
+          </p>
         )}
       </Card>
     </div>
+  );
+}
+
+/** Quantos ativos aparecem de cada lado antes de "Ver todos". */
+const TOP_CONTRIBUTIONS = 6;
+const BOTTOM_CONTRIBUTIONS = 3;
+
+/** Contributo de cada ativo: os que mais somaram e, sempre à vista, os que mais tiraram. */
+function ContributionList({ rows, hidden }: { rows: AssetContribution[]; hidden: boolean }) {
+  const [all, setAll] = useState(false);
+  if (rows.length === 0)
+    return <p className="text-sm text-muted-foreground">Dados não disponíveis.</p>;
+
+  const collapsible = rows.length > TOP_CONTRIBUTIONS + BOTTOM_CONTRIBUTIONS;
+  const showAll = all || !collapsible;
+  const top = showAll ? rows : rows.slice(0, TOP_CONTRIBUTIONS);
+  // As linhas vêm ordenadas do maior para o menor contributo.
+  const bottom = showAll
+    ? []
+    : rows
+        .slice(TOP_CONTRIBUTIONS)
+        .filter((r) => r.total < 0)
+        .slice(-BOTTOM_CONTRIBUTIONS);
+
+  const item = (c: AssetContribution) => (
+    <li key={c.assetId ?? c.name} className="border-t border-border/60 py-2.5 first:border-t-0">
+      <div className="flex items-start justify-between gap-3 text-sm">
+        <span className="min-w-0 font-medium">{c.name}</span>
+        <span className={cn("num shrink-0", c.total >= 0 ? "text-success" : "text-destructive")}>
+          {privateSignedEUR(c.total, hidden)}
+        </span>
+      </div>
+      {(c.realized !== 0 || c.dividends !== 0) && (
+        <p className="num mt-0.5 text-xs text-muted-foreground">
+          Valorização {privateSignedEUR(c.appreciation, hidden)}
+          {c.realized !== 0 && <> · Vendas {privateSignedEUR(c.realized, hidden)}</>}
+          {c.dividends !== 0 && <> · Dividendos {privateEUR(c.dividends, hidden)}</>}
+        </p>
+      )}
+    </li>
+  );
+
+  return (
+    <>
+      <ul>{top.map(item)}</ul>
+      {bottom.length > 0 && (
+        <>
+          <h3 className="mt-3 border-t border-border pt-3 text-xs font-medium text-muted-foreground">
+            Os que mais tiraram
+          </h3>
+          <ul>{bottom.map(item)}</ul>
+        </>
+      )}
+      {collapsible && (
+        <Button
+          variant="ghost"
+          size="sm"
+          className="mt-2"
+          aria-expanded={all}
+          onClick={() => setAll((v) => !v)}
+        >
+          {all ? "Ver menos" : `Ver os ${rows.length} ativos`}
+        </Button>
+      )}
+    </>
+  );
+}
+
+const RETURN_INFO = {
+  simple: "Resultado total (valorização, vendas e dividendos) a dividir pelo capital investido.",
+  twr: "Retorno da classe no período escolhido, sem o efeito das datas em que entrou dinheiro. É o que se compara com um índice.",
+  xirr: "Rendimento anual do teu dinheiro nesta classe, desde o início, contando a data de cada compra.",
+} as const;
+
+/** Desempenho por classe: tabela em ecrãs largos, cartões no telemóvel. */
+function ClassReturnsTable({
+  rows,
+  returns,
+  hidden,
+}: {
+  rows: ClassPerformance[];
+  returns: Map<AssetClass, ClassReturns>;
+  hidden: boolean;
+}) {
+  const heads = [
+    { label: "Retorno", info: RETURN_INFO.simple },
+    { label: "TWR", info: RETURN_INFO.twr },
+    { label: "XIRR/ano", info: RETURN_INFO.xirr },
+  ];
+  const ratesOf = (c: ClassPerformance) => {
+    const r = returns.get(c.class);
+    return [
+      { value: shortPct(c.returnPct), missing: undefined },
+      { value: shortPct(r?.twr.totalPct ?? null), missing: r?.twr.unavailable },
+      { value: shortPct(r?.mwr.annualizedPct ?? null), missing: r?.mwr.unavailable },
+    ];
+  };
+  const tone = (v: number) => (v >= 0 ? "text-success" : "text-destructive");
+
+  return (
+    <>
+      <ul className="divide-y divide-border/60 xl:hidden">
+        {rows.map((c) => (
+          <li key={c.class} className="py-3 first:pt-0 last:pb-0">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-sm font-medium">{c.label}</p>
+                <p className="num text-xs text-muted-foreground">
+                  {privateEUR(c.value, hidden)} · investido {privateEUR(c.invested, hidden)}
+                </p>
+              </div>
+              <span className={cn("num shrink-0 text-sm font-medium", tone(c.totalResult))}>
+                {privateSignedEUR(c.totalResult, hidden)}
+              </span>
+            </div>
+            <dl className="mt-2 grid grid-cols-3 gap-2">
+              {ratesOf(c).map((r, i) => (
+                <div key={heads[i]!.label}>
+                  <dt className="flex items-center gap-1 text-xs text-muted-foreground">
+                    {heads[i]!.label}
+                    <InfoTip label={`O que é ${heads[i]!.label}?`}>
+                      {heads[i]!.info}
+                      {r.missing && <p className="mt-1">Sem valor: {r.missing}.</p>}
+                    </InfoTip>
+                  </dt>
+                  <dd className="num text-sm">{r.value}</dd>
+                </div>
+              ))}
+            </dl>
+          </li>
+        ))}
+      </ul>
+      <div className="hidden overflow-x-auto xl:block">
+        <table className="w-full text-sm">
+          <caption className="sr-only">Resultado e rentabilidade por classe de ativo</caption>
+          <thead>
+            <tr className="text-left text-xs text-muted-foreground">
+              <th scope="col" className="py-2 font-medium">
+                Classe
+              </th>
+              <th scope="col" className="py-2 text-right font-medium">
+                Investido
+              </th>
+              <th scope="col" className="py-2 text-right font-medium">
+                Valor
+              </th>
+              <th scope="col" className="py-2 text-right font-medium">
+                Resultado
+              </th>
+              {heads.map((h) => (
+                <th key={h.label} scope="col" className="py-2 text-right font-medium">
+                  <span className="inline-flex items-center gap-1">
+                    {h.label}
+                    <InfoTip label={`O que é ${h.label}?`}>{h.info}</InfoTip>
+                  </span>
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((c) => (
+              <tr key={c.class} className="border-t border-border/60">
+                <th scope="row" className="py-2 text-left font-normal">
+                  {c.label}
+                </th>
+                <td className="num whitespace-nowrap py-2 pl-2 text-right text-muted-foreground">
+                  {privateEUR(c.invested, hidden)}
+                </td>
+                <td className="num whitespace-nowrap py-2 pl-2 text-right">
+                  {privateEUR(c.value, hidden)}
+                </td>
+                <td
+                  className={cn("num whitespace-nowrap py-2 pl-2 text-right", tone(c.totalResult))}
+                >
+                  {privateSignedEUR(c.totalResult, hidden)}
+                </td>
+                {ratesOf(c).map((r, i) => (
+                  <td
+                    key={heads[i]!.label}
+                    className="num whitespace-nowrap py-2 pl-2 text-right"
+                    title={r.missing ?? undefined}
+                  >
+                    {r.value}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </>
   );
 }

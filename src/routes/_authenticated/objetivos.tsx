@@ -4,7 +4,7 @@ import { ProjectionsPanel } from "@/components/projections-panel";
 import { PurchaseSimulator } from "@/components/purchase-simulator";
 import { RiskProfilePanel } from "@/components/risk-profile-panel";
 import { tabSearch } from "@/lib/tab-search";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useEffect, useMemo, useState } from "react";
 import { Flame, Scale, TriangleAlert } from "lucide-react";
@@ -285,8 +285,16 @@ function FireSection() {
               />
             )}
             <div className="grid grid-cols-2 gap-3 md:gap-4 lg:grid-cols-3">
-              <MetricCard label="Número FIRE" value={privateEUR(progress.fireNumber, hidden)} />
-              <MetricCard label="Falta" value={privateEUR(progress.remaining, hidden)} />
+              <MetricCard
+                className="col-span-2 sm:col-span-1"
+                label="Número FIRE"
+                value={privateEUR(progress.fireNumber, hidden)}
+              />
+              <MetricCard
+                className="col-span-2 sm:col-span-1"
+                label="Falta"
+                value={privateEUR(progress.remaining, hidden)}
+              />
               <MetricCard
                 className="col-span-2 lg:col-span-1"
                 label="Despesas cobertas"
@@ -339,6 +347,9 @@ function FireSection() {
   );
 }
 
+/** "70" ou "12,5": até uma casa decimal, sem zeros a mais. */
+const percentText = (n: number) => String(Math.round(n * 10) / 10).replace(".", ",");
+
 /* ------------------------------------------------------------------ */
 /* Alocação-alvo                                                       */
 /* ------------------------------------------------------------------ */
@@ -355,6 +366,9 @@ function AllocationSection() {
   const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ["allocation", "class", contribution],
     queryFn: () => fetchAllocation({ data: { scope: "class", contribution } }),
+    // Cada dígito do aporte é um pedido novo: sem os dados anteriores, o cartão
+    // voltava ao esqueleto e o campo perdia o foco a meio da escrita.
+    placeholderData: keepPreviousData,
   });
 
   const [targets, setTargets] = useState<Record<string, string>>({});
@@ -362,19 +376,26 @@ function AllocationSection() {
   const [saving, setSaving] = useState(false);
 
   // Sincroniza o editor com o que está guardado (só se o utilizador não estiver a editar).
+  // Os pesos do cálculo vêm repartidos para somarem 100; no editor mostra-se o que foi escrito.
   useEffect(() => {
     if (!data || dirty) return;
+    const { rows, targetSum } = data.drift;
     setTargets(
       Object.fromEntries(
-        data.drift.rows
+        rows
           .filter((r) => r.targetPct > 0)
-          .map((r) => [r.key, formatNumber(r.targetPct, 1).replace(/\s/g, "")]),
+          .map((r) => [r.key, percentText((r.targetPct * targetSum) / 100)]),
       ),
     );
   }, [data, dirty]);
 
+  const invalid = Object.entries(targets)
+    .filter(([, v]) => v.trim() !== "" && !(parseNumberPt(v) >= 0))
+    .map(([key]) => key);
   const sum = Object.values(targets).reduce((s, v) => s + (parseNumberPt(v) || 0), 0);
   const overLimit = sum > 100.0001;
+  const contributionInvalid =
+    contributionText.trim() !== "" && !(parseNumberPt(contributionText) >= 0);
 
   const save = async () => {
     const list = Object.entries(targets)
@@ -393,6 +414,8 @@ function AllocationSection() {
     }
   };
 
+  const discard = () => setDirty(false);
+
   const icon = <Scale aria-hidden className="h-4 w-4 text-primary" />;
   if (isLoading) {
     return (
@@ -408,6 +431,7 @@ function AllocationSection() {
   if (isError || !data) return <ErrorState onRetry={() => void refetch()} />;
 
   const hasTargets = data.drift.targetSum > 0;
+  const adjusted = hasTargets && Math.abs(data.drift.targetSum - 100) > 0.05;
 
   return (
     <Card
@@ -415,83 +439,66 @@ function AllocationSection() {
       icon={icon}
       description="Opcional: define o peso que queres em cada classe. Não é obrigatório e não há valores por defeito."
     >
-      <div className="overflow-x-auto">
-        <table className="w-full min-w-[520px] text-sm">
-          <caption className="sr-only">Peso atual, alvo e desvio por classe de ativo</caption>
-          <thead>
-            <tr className="border-b border-border text-left text-xs uppercase tracking-wider text-muted-foreground">
-              <th scope="col" className="py-2 pr-3 font-medium">
-                Classe
-              </th>
-              <th scope="col" className="px-3 py-2 text-right font-medium">
-                Atual
-              </th>
-              <th scope="col" className="px-3 py-2 text-right font-medium">
-                Alvo (%)
-              </th>
-              <th scope="col" className="px-3 py-2 text-right font-medium">
-                Desvio
-              </th>
-              <th scope="col" className="py-2 pl-3 text-right font-medium">
-                Face ao alvo
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {data.drift.rows.map((r) => {
-              const raw = targets[r.key] ?? "";
-              const has = (parseNumberPt(raw) || 0) > 0;
-              return (
-                <tr key={r.key} className="border-b border-border/60">
-                  <th scope="row" className="py-2 pr-3 text-left font-medium">
-                    <span className="inline-flex items-center gap-2">
-                      <span
-                        aria-hidden
-                        className="h-2.5 w-2.5 rounded-full"
-                        style={{
-                          background: CLASS_COLOR[r.key as AssetClass] ?? "var(--color-chart-8)",
-                        }}
-                      />
-                      {r.label}
-                    </span>
-                  </th>
-                  <td className="num px-3 py-2 text-right">{formatPct(r.currentPct, 1)}</td>
-                  <td className="px-3 py-2 text-right">
-                    <TextInput
-                      aria-label={`Alvo para ${r.label} (%)`}
-                      inputMode="decimal"
-                      autoComplete="off"
-                      className="ml-auto w-20 text-right"
-                      value={raw}
-                      onChange={(e) => {
-                        setDirty(true);
-                        setTargets((t) => ({ ...t, [r.key]: e.target.value }));
-                      }}
-                    />
-                  </td>
-                  <td className="num px-3 py-2 text-right">
-                    {has && hasTargets ? formatPp(r.driftPct, 1) : "—"}
-                  </td>
-                  <td className="num py-2 pl-3 text-right">
-                    {has && hasTargets ? (
-                      Math.abs(r.driftPct) >= 5 ? (
-                        <Badge tone="warn">
-                          {r.driftValue > 0 ? "Acima: " : "Abaixo: "}
-                          {privateEUR(Math.abs(r.driftValue), hidden)}
-                        </Badge>
-                      ) : (
-                        <Badge>No alvo</Badge>
-                      )
-                    ) : (
-                      "—"
-                    )}
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
+      <ul className="divide-y divide-border/60" aria-label="Peso atual, alvo e desvio por classe">
+        {data.drift.rows.map((r) => {
+          const raw = targets[r.key] ?? "";
+          const has = (parseNumberPt(raw) || 0) > 0;
+          const bad = invalid.includes(r.key);
+          return (
+            <li
+              key={r.key}
+              className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 py-2.5 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]"
+            >
+              <div className="min-w-0">
+                <p className="flex items-center gap-2 text-sm font-medium">
+                  <span
+                    aria-hidden
+                    className="h-2.5 w-2.5 shrink-0 rounded-full"
+                    style={{
+                      background: CLASS_COLOR[r.key as AssetClass] ?? "var(--color-chart-8)",
+                    }}
+                  />
+                  {r.label}
+                </p>
+                <p className="num mt-0.5 pl-[1.125rem] text-xs text-muted-foreground">
+                  hoje {formatPct(r.currentPct, 1)}
+                </p>
+              </div>
+              <label className="flex items-center gap-2 text-xs text-muted-foreground sm:order-last">
+                Alvo
+                <TextInput
+                  aria-label={`Alvo para ${r.label} (%)`}
+                  aria-invalid={bad || undefined}
+                  inputMode="decimal"
+                  autoComplete="off"
+                  className="w-20 text-right"
+                  value={raw}
+                  onChange={(e) => {
+                    setDirty(true);
+                    setTargets((t) => ({ ...t, [r.key]: e.target.value }));
+                  }}
+                />
+                %
+              </label>
+              {/* O desvio é o do que está guardado: enquanto se edita, não se mostra. */}
+              {has && hasTargets && !dirty && (
+                <p className="num col-span-2 flex flex-wrap items-center gap-x-2 gap-y-1 pl-[1.125rem] text-xs text-muted-foreground sm:col-span-1 sm:pl-0">
+                  {Math.abs(r.driftPct) >= 5 ? (
+                    <Badge tone="warn">
+                      {r.driftValue > 0 ? "Acima: " : "Abaixo: "}
+                      {privateEUR(Math.abs(r.driftValue), hidden)}
+                    </Badge>
+                  ) : (
+                    <Badge>No alvo</Badge>
+                  )}
+                  {formatPp(r.driftPct, 1)}
+                  {adjusted && <> face a {formatPct(r.targetPct, 1)}</>}
+                </p>
+              )}
+            </li>
+          );
+        })}
+      </ul>
 
       <div className="mt-4 flex flex-wrap items-center gap-3">
         <Badge tone={overLimit ? "loss" : sum === 100 ? "gain" : "neutral"}>
@@ -502,9 +509,30 @@ function AllocationSection() {
             A soma dos alvos não pode passar de 100 %.
           </p>
         )}
-        <Button className="ml-auto" onClick={save} loading={saving} disabled={!dirty || overLimit}>
-          Guardar alvos
-        </Button>
+        {invalid.length > 0 && (
+          <p role="alert" className="text-xs text-destructive">
+            Há um alvo que não é um número. Corrige-o ou apaga-o antes de guardar.
+          </p>
+        )}
+        {!dirty && adjusted && (
+          <p className="text-xs text-muted-foreground">
+            Como não somam 100 %, o desvio compara com os alvos ajustados na mesma proporção.
+          </p>
+        )}
+        <div className="ml-auto flex gap-2">
+          {dirty && (
+            <Button variant="ghost" onClick={discard} disabled={saving}>
+              Descartar
+            </Button>
+          )}
+          <Button
+            onClick={save}
+            loading={saving}
+            disabled={!dirty || overLimit || invalid.length > 0}
+          >
+            Guardar alvos
+          </Button>
+        </div>
       </div>
 
       <div className="mt-6 border-t border-border pt-4">
@@ -514,7 +542,10 @@ function AllocationSection() {
           mais-valias).
         </p>
         <div className="mt-3 max-w-xs">
-          <Field label="Aporte (€)">
+          <Field
+            label="Aporte (€)"
+            error={contributionInvalid ? "Indica um valor em euros (ex.: 500)." : undefined}
+          >
             <TextInput
               inputMode="decimal"
               autoComplete="off"

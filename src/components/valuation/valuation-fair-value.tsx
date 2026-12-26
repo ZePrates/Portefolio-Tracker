@@ -223,7 +223,10 @@ function DcfCard({ data, a }: { data: CompanyData; a: CompanyAnalysis }) {
               { label: "Valor da empresa (EV)", value: big(r.enterpriseValue, cur), strong: true },
               { label: "+ Caixa", value: big(base.inputs.cash, cur) },
               { label: "− Dívida", value: big(base.inputs.debt, cur) },
-              { label: "− Interesses minoritários", value: big(base.inputs.minorityInterest, cur) },
+              {
+                label: "− Interesses minoritários e preferenciais",
+                value: big(base.inputs.minorityInterest, cur),
+              },
               { label: "= Capital próprio", value: big(r.equityValue, cur) },
               {
                 label: "Valor por ação",
@@ -347,7 +350,7 @@ function MonteCarloBlock({ data, a }: { data: CompanyData; a: CompanyAnalysis })
         height={200}
         className="mt-3"
       >
-        <BarChart data={bars}>
+        <BarChart data={bars} margin={{ top: 20, right: 8, bottom: 0, left: 0 }}>
           <CartesianGrid {...GRID_PROPS} />
           <XAxis
             dataKey="x"
@@ -355,6 +358,8 @@ function MonteCarloBlock({ data, a }: { data: CompanyData; a: CompanyAnalysis })
             axisLine={AXIS_LINE}
             tickLine={false}
             tickFormatter={(v: number) => formatNumber(v, 0)}
+            interval="preserveStartEnd"
+            minTickGap={12}
           />
           <YAxis tick={AXIS_TICK} axisLine={false} tickLine={false} width={36} />
           <Tooltip
@@ -454,7 +459,7 @@ function MultiplesCard({ data, a }: { data: CompanyData; a: CompanyAnalysis }) {
       />
       <Explainer>
         Os múltiplos do valor da empresa (EV) convertem-se em preço por ação: EV implícito − dívida
-        + caixa − minoritários, a dividir pelas ações.
+        + caixa − minoritários e preferenciais, a dividir pelas ações.
       </Explainer>
     </Card>
   );
@@ -619,7 +624,7 @@ function EvaCard({ data, a }: { data: CompanyData; a: CompanyAnalysis }) {
               { label: "Valor da empresa", value: big(v.firmValue, cur) },
               {
                 label: "Valor por ação",
-                formula: "+ caixa − dívida − minoritários, ÷ ações",
+                formula: "+ caixa − dívida − minoritários e preferenciais, ÷ ações",
                 value: money(v.perShare, cur),
                 strong: true,
               },

@@ -16,6 +16,20 @@ export function VerdictBadge({ verdict }: { verdict: Verdict | null }) {
   return <Badge tone={tone}>{VERDICT_LABELS[verdict]}</Badge>;
 }
 
+/** Alertas de uma avaliação, legíveis ao toque (um `title` só aparece com o rato). */
+export function WarningsTip({ name, texts }: { name: string; texts: string[] }) {
+  if (texts.length === 0) return null;
+  return (
+    <InfoTip label={`Alertas de ${name}`} className="text-warning hover:text-warning">
+      <ul className="space-y-1.5">
+        {texts.map((t) => (
+          <li key={t}>{t}</li>
+        ))}
+      </ul>
+    </InfoTip>
+  );
+}
+
 export function ScorePill({
   score,
   max = 100,
@@ -91,12 +105,12 @@ export function Stat({
   return (
     <div className="min-w-0 rounded-lg border border-border px-3 py-2.5">
       <p className="flex items-center gap-1 text-xs text-muted-foreground">
-        <span className="truncate">{label}</span>
+        <span className="min-w-0">{label}</span>
         {hint && <InfoTip label={`Sobre ${label}`}>{hint}</InfoTip>}
       </p>
       <p
         className={cn(
-          "num mt-1 text-base font-semibold",
+          "num mt-1 whitespace-nowrap text-sm font-semibold sm:text-base",
           tone === "positive" && "text-success",
           tone === "negative" && "text-destructive",
         )}
@@ -130,7 +144,7 @@ export function PassMark({ pass }: { pass: boolean | null }) {
   );
 }
 
-/** Tabela simples e acessível (cabeçalho fixo à esquerda nas tabelas largas). */
+/** Tabela simples e acessível: ao deslizar para o lado, a primeira coluna fica à vista. */
 export function SimpleTable({
   head,
   rows,
@@ -154,7 +168,8 @@ export function SimpleTable({
                 className={cn(
                   "px-2 py-2 font-medium",
                   i > 0 && "text-right",
-                  i === 0 && firstColWide && "min-w-44",
+                  i === 0 && "sticky left-0 z-10 bg-card",
+                  i === 0 && firstColWide && "sm:min-w-44",
                 )}
               >
                 {h}
@@ -167,8 +182,14 @@ export function SimpleTable({
             <tr key={ri} className="border-b border-border/60 last:border-0">
               {r.map((c, ci) =>
                 ci === 0 ? (
-                  <th key={ci} scope="row" className="px-2 py-1.5 text-left font-normal">
-                    {c}
+                  <th
+                    key={ci}
+                    scope="row"
+                    className="sticky left-0 z-10 bg-card px-2 py-1.5 text-left font-normal"
+                  >
+                    <div className={cn(firstColWide && "w-36 whitespace-normal sm:w-auto")}>
+                      {c}
+                    </div>
                   </th>
                 ) : (
                   <td key={ci} className="num px-2 py-1.5 text-right">

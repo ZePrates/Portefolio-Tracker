@@ -13,13 +13,13 @@ import {
   INVESTED_COLOR,
   INVESTED_DASH,
 } from "@/components/chart-kit";
-import { Segmented } from "@/components/ui-bits";
+import { Button, Segmented } from "@/components/ui-bits";
 import { ChangePct } from "@/components/sparkline";
 import { dateXAxis, formatChartTooltipDate } from "@/lib/chart-dates";
 import { getComparisonSeries, SP500_ID } from "@/lib/compare.functions";
 import { MAX_COMPARE, rebaseToHundred } from "@/lib/compare";
 import { todayLisbon } from "@/lib/dates";
-import { formatNumber } from "@/lib/format";
+import { formatDatePt, formatNumber } from "@/lib/format";
 import { rangeStart, type PriceRange } from "@/lib/price-chart";
 import { assetCurrentValue, isOpenPosition, type Asset } from "@/lib/portfolio-types";
 
@@ -53,7 +53,7 @@ export function CompareAssets({ assets }: { assets: Asset[] }) {
   const from = rangeStart(range, todayLisbon());
 
   const seriesFn = useServerFn(getComparisonSeries);
-  const { data, isLoading, isError } = useQuery({
+  const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ["compare-series", [...selected].sort(), from, sp500],
     queryFn: () => seriesFn({ data: { assetIds: selected, from, sp500 } }),
     enabled: selected.length > 0 || sp500,
@@ -79,7 +79,7 @@ export function CompareAssets({ assets }: { assets: Asset[] }) {
         {selected.map((id) => (
           <span
             key={id}
-            className="inline-flex items-center gap-1.5 rounded-full border border-border px-2 py-0.5 text-xs"
+            className="inline-flex min-h-8 items-center gap-1.5 rounded-full border border-border pl-2.5 text-xs"
           >
             <span
               aria-hidden
@@ -91,7 +91,7 @@ export function CompareAssets({ assets }: { assets: Asset[] }) {
               type="button"
               onClick={() => setSelected(selected.filter((x) => x !== id))}
               aria-label={`Tirar ${byId.get(id)?.name ?? id} da comparação`}
-              className="rounded-full p-0.5 text-muted-foreground hover:bg-muted"
+              className="inline-flex h-8 w-8 items-center justify-center rounded-full text-muted-foreground hover:bg-muted"
             >
               <X aria-hidden className="h-3 w-3" />
             </button>
@@ -102,7 +102,7 @@ export function CompareAssets({ assets }: { assets: Asset[] }) {
             aria-label="Adicionar ativo à comparação"
             value=""
             onChange={(e) => e.target.value && setSelected([...selected, e.target.value])}
-            className="rounded-md border border-border bg-background px-2 py-1 text-xs"
+            className="min-h-9 w-full rounded-md border border-border bg-background px-2 py-1 text-xs sm:w-56"
           >
             <option value="">+ Adicionar ativo…</option>
             {available.map((a) => (
@@ -112,7 +112,7 @@ export function CompareAssets({ assets }: { assets: Asset[] }) {
             ))}
           </select>
         )}
-        <label className="ml-auto inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+        <label className="inline-flex min-h-9 cursor-pointer items-center gap-1.5 text-xs text-muted-foreground sm:ml-auto">
           <input
             type="checkbox"
             checked={sp500}
@@ -130,7 +130,7 @@ export function CompareAssets({ assets }: { assets: Asset[] }) {
       </div>
 
       <ChartFrame
-        label={`Comparação em base 100 de ${visible.map(nameOf).join(", ")} desde ${from}.`}
+        label={`Comparação em base 100 de ${visible.map(nameOf).join(", ")} desde ${formatDatePt(from)}.`}
         height={300}
         loading={isLoading}
         empty={rows.length < 2}
@@ -184,6 +184,12 @@ export function CompareAssets({ assets }: { assets: Asset[] }) {
           ))}
         </LineChart>
       </ChartFrame>
+
+      {isError && (
+        <Button variant="outline" size="sm" onClick={() => void refetch()}>
+          Tentar de novo
+        </Button>
+      )}
 
       {visible.length > 0 && (
         <ChartLegend
