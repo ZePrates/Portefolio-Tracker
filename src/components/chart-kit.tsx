@@ -3,7 +3,6 @@ import { ResponsiveContainer } from "recharts";
 import { gainBandPaths, spreadLabels, type BandPoint } from "@/lib/gain-band";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
-import type { AssetClass } from "@/lib/portfolio-types";
 
 /**
  * Kit de gráficos: paleta, eixos, tooltip e estados partilhados por todas as
@@ -12,26 +11,8 @@ import type { AssetClass } from "@/lib/portfolio-types";
  * informação: as legendas e tooltips trazem sempre nome e valor.
  */
 
-export const CHART_COLORS = [
-  "var(--color-chart-1)",
-  "var(--color-chart-2)",
-  "var(--color-chart-3)",
-  "var(--color-chart-4)",
-  "var(--color-chart-5)",
-  "var(--color-chart-6)",
-  "var(--color-chart-7)",
-  "var(--color-chart-8)",
-] as const;
-
-/** Cor fixa por classe de ativo (ordem dos tokens chart-1..6). */
-export const CLASS_COLOR: Record<AssetClass, string> = {
-  etf: CHART_COLORS[0],
-  reit: CHART_COLORS[1],
-  acao_dividendo: CHART_COLORS[2],
-  acao_crescimento: CHART_COLORS[3],
-  metal: CHART_COLORS[4],
-  p2p: CHART_COLORS[5],
-};
+// As cores vivem à parte, sem o Recharts: a barra lateral usa-as em todas as páginas.
+export { CHART_COLORS, CLASS_COLOR } from "@/components/chart-colors";
 
 /** Valor da carteira: sempre a dourado. */
 export const VALUE_COLOR = "var(--color-primary)";
