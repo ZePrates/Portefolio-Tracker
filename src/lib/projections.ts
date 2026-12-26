@@ -17,7 +17,7 @@ export interface ProjectionScenarioConfig {
 export const DEFAULT_SCENARIOS: ProjectionScenarioConfig[] = [
   { key: "conservative", label: "Conservador", annualReturnPct: 3 },
   { key: "base", label: "Base", annualReturnPct: 6 },
-  { key: "optimistic", label: "Optimista", annualReturnPct: 9 },
+  { key: "optimistic", label: "Otimista", annualReturnPct: 9 },
 ];
 
 export const PROJECTION_HORIZONS = [1, 5, 10, 20, 30] as const;

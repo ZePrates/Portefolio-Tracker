@@ -431,7 +431,7 @@ export function EtfSheetContent({
             </ul>
           )}
           <p className="text-xs text-muted-foreground">
-            Valores altos indicam ETFs redundantes: maior peso nas mesmas empresas.
+            Valores altos: mais peso nas mesmas empresas.
           </p>
         </section>
       )}

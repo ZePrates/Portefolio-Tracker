@@ -47,10 +47,6 @@ import { privateEUR } from "@/components/private-value";
 
 /** Diferença, em pontos percentuais, entre o cenário base e os outros dois. */
 const SPREAD = 3;
-/** Os cenários com a grafia do resto da app ("Otimista"). */
-const SCENARIOS = DEFAULT_SCENARIOS.map((s) =>
-  s.key === "optimistic" ? { ...s, label: "Otimista" } : s,
-);
 /** Cor de cada cenário no gráfico e na legenda. */
 const SCENARIO_COLOR = {
   conservative: "var(--color-chart-3)",
@@ -140,7 +136,7 @@ export function ProjectionsPanel() {
       ? undefined
       : "Indica uma percentagem. As contas estão a usar 0.";
 
-  const simulations = SCENARIOS.map((scenario) => {
+  const simulations = DEFAULT_SCENARIOS.map((scenario) => {
     const annualReturnPct = parseNumberOr(form.returns[scenario.key] ?? "", 0);
     return {
       ...scenario,
@@ -389,7 +385,7 @@ export function ProjectionsPanel() {
         description="Os valores editados servem só para esta simulação e não alteram a carteira nem o objetivo FIRE."
       >
         <div className="grid gap-4 md:grid-cols-3">
-          {SCENARIOS.map((scenario) => (
+          {DEFAULT_SCENARIOS.map((scenario) => (
             <Field
               key={scenario.key}
               label={`${scenario.label} — retorno anual${fromFire ? " real" : ""} (%)`}

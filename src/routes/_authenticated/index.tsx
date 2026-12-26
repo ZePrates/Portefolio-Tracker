@@ -34,6 +34,7 @@ import { dismissDataQualityAlerts, getDataQualityAlerts } from "@/lib/data-quali
 import { alertKey, type DataQualityAlert } from "@/lib/data-quality";
 import { cn } from "@/lib/utils";
 import { type Asset, isOpenPosition } from "@/lib/portfolio-types";
+import { withAnnounced } from "@/lib/announced-dividends";
 import type { DividendRecord } from "@/lib/dividends";
 import {
   type PeriodKey,
@@ -363,8 +364,11 @@ function DashboardPage() {
   const p2pIncome = useMemo(() => scramblePassiveIncome(scramble ?? null, todayISO()), [scramble]);
   const passive = useMemo(() => [...dividends, ...p2pIncome.records], [dividends, p2pIncome]);
   const upcomingIncome = useMemo(
-    () => (calendar ? [...calendar.events, ...p2pIncome.upcoming] : undefined),
-    [calendar, p2pIncome],
+    () =>
+      calendar
+        ? [...withAnnounced(calendar.events, dividends, todayISO()), ...p2pIncome.upcoming]
+        : undefined,
+    [calendar, dividends, p2pIncome],
   );
   const divs = useMemo(() => dividendSummary(passive, range), [passive, range]);
   const last12 = useMemo(() => dividendSummary(passive, periodRange("1y")).period, [passive]);

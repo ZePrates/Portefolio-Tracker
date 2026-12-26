@@ -23,7 +23,7 @@ describe("regras das listas de exposição", () => {
     expect(exposurePct(0.456).replace(/\s/g, "")).toBe("0,46%");
   });
   it("mostra euros sem decimais acima de mil e oculta valores privados", () => {
-    expect(exposureEUR(1234.56).replace(/\s/g, "")).toBe("1.235€");
+    expect(exposureEUR(1234.56).replace(/\s/g, "")).toBe("1235€");
     expect(exposureEUR(999.56).replace(/\s/g, "")).toBe("999,56€");
     expect(exposureEUR(1234, true)).toBe("••••");
   });

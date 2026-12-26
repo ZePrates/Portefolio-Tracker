@@ -1,5 +1,5 @@
 import type { Slice } from "@/lib/exposure-types";
-import { countryNamePt, formatPct } from "@/lib/format";
+import { countryNamePt, formatEUR, formatNumber, formatPct } from "@/lib/format";
 import { compareValues, type SortDir, type SortValue } from "@/lib/table";
 
 /** Nomes antigos que algumas gestoras ainda publicam. */
@@ -96,12 +96,7 @@ export const exposurePct = (value: number) => formatPct(value, Math.abs(value) <
 export function exposureEUR(value: number, hidden = false): string {
   if (hidden) return "••••";
   if (!Number.isFinite(value)) return "—";
-  return new Intl.NumberFormat("de-DE", {
-    style: "currency",
-    currency: "EUR",
-    minimumFractionDigits: Math.abs(value) > 1000 ? 0 : 2,
-    maximumFractionDigits: Math.abs(value) > 1000 ? 0 : 2,
-  }).format(value);
+  return Math.abs(value) > 1000 ? `${formatNumber(value, 0)}\u00a0€` : formatEUR(value);
 }
 
 const sectors: Record<string, string> = {

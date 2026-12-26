@@ -1,20 +1,26 @@
 /**
- * Calendário de dividendos com os já anunciados — lógica pura. Os anunciados (ex-date passada, pagamento por chegar) juntam-se à projeção. A projeção começa a seguir à última
- * ex-date conhecida, por isso, sem estes, os pagamentos mais próximos faltavam.
+ * Calendário de dividendos com os já anunciados — lógica pura. Os anunciados (ex-date
+ * passada, pagamento por chegar) juntam-se à projeção. A projeção começa a seguir à
+ * última ex-date conhecida: sem estes, os pagamentos mais próximos faltavam.
  */
 
 import type { ProjectedDividend } from "@/lib/dividend-calendar";
-import { grossOf, netOf, paymentState } from "@/lib/dividends";
-import type { Dividend } from "@/lib/portfolio-types";
+import { grossOf, netOf, paymentState, type DividendRecord } from "@/lib/dividends";
 
 export interface CalendarEvent extends ProjectedDividend {
   /** Anunciado pela empresa (e não projetado a partir do histórico). */
   announced: boolean;
 }
 
+export type AnnouncedSource = DividendRecord & {
+  ex_date?: string | null;
+  per_share_native?: number | null;
+  eligible_quantity?: number | null;
+};
+
 export function withAnnounced(
   projected: ProjectedDividend[],
-  dividends: Dividend[],
+  dividends: AnnouncedSource[],
   today: string,
 ): CalendarEvent[] {
   const announced = dividends

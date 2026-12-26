@@ -209,7 +209,9 @@ export function monthClose(input: MonthCloseInput): MonthClose {
     .sort((a, b) =>
       (a.payment_date ?? a.paid_at ?? "").localeCompare(b.payment_date ?? b.paid_at ?? ""),
     );
-  const dividendsNet = paid.reduce((s, d) => s + Number(d.net_amount ?? d.amount ?? 0), 0);
+  // Uma estimativa ainda por confirmar não é dinheiro recebido (como na página Dividendos).
+  const received = paid.filter((d) => d.payment_date_estimated !== true);
+  const dividendsNet = received.reduce((s, d) => s + Number(d.net_amount ?? d.amount ?? 0), 0);
   if (paid.length > 0 || hasClass((c) => XTB_CLASSES.has(c))) {
     steps.push({
       key: "dividends",
