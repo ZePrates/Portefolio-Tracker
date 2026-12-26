@@ -25,10 +25,12 @@ import {
 import { syncAllDividends, recalculateDividends, auditDividends } from "@/lib/dividends.functions";
 import type { Asset, Dividend } from "@/lib/portfolio-types";
 import { portfolioSummary } from "@/lib/dashboard";
-import { dividendState, type DividendState } from "@/lib/announced-dividends";
 import {
   grossOf,
   netOf,
+  paymentState,
+  totalUnconfirmed,
+  type PaymentState,
   totalReceived,
   receivedInYear,
   receivedByMonth,
@@ -120,7 +122,7 @@ function DividendosPage() {
   const [syncing, setSyncing] = useState(false);
   const [allUpcoming, setAllUpcoming] = useState(false);
   const [auditing, setAuditing] = useState(false);
-  const [filter, setFilter] = useState<"all" | DividendState>("all");
+  const [filter, setFilter] = useState<"all" | PaymentState>("all");
   const [touched, setTouched] = useState<Record<string, boolean>>({});
 
   const { data: assetsRaw, isLoading: assetsLoading } = useQuery({
@@ -143,8 +145,8 @@ function DividendosPage() {
   const today = todayLisbon();
   const thisYear = Number(today.slice(0, 4));
   const byState = useMemo(() => {
-    const out: Record<DividendState, Dividend[]> = { received: [], scheduled: [], unconfirmed: [] };
-    for (const d of dividends) out[dividendState(d, today)].push(d);
+    const out: Record<PaymentState, Dividend[]> = { received: [], scheduled: [], unconfirmed: [] };
+    for (const d of dividends) out[paymentState(d, today)].push(d);
     return out;
   }, [dividends, today]);
   // Anos com pagamentos recebidos: em janeiro, o ano que acabou continua à mão.
@@ -188,7 +190,7 @@ function DividendosPage() {
       received: totalReceived(rows),
       receivedYear: receivedInYear(rows, year),
       scheduled: netSum(byState.scheduled),
-      unconfirmed: netSum(byState.unconfirmed),
+      unconfirmed: totalUnconfirmed(byState.unconfirmed, today),
       byAsset: receivedByAsset(rows),
       byCurrency: receivedByCurrency(rows),
       // A mesma conta do Dashboard: só REITs e ações de dividendos em carteira.
@@ -327,7 +329,7 @@ function DividendosPage() {
   const filteredDividends = filter === "all" ? dividends : byState[filter];
 
   const statusBadge = (d: Dividend) => {
-    const state = dividendState(d, today);
+    const state = paymentState(d, today);
     if (state === "received") return <Badge tone="gain">Recebido</Badge>;
     if (state === "scheduled") return <Badge>Anunciado</Badge>;
     return <Badge tone="warn">Por confirmar</Badge>;
@@ -427,7 +429,7 @@ function DividendosPage() {
     {
       id: "status",
       header: "Estado",
-      sortValue: (d) => dividendState(d, today),
+      sortValue: (d) => paymentState(d, today),
       cell: statusBadge,
     },
     {

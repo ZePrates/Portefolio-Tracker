@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dividendState, withAnnounced } from "@/lib/announced-dividends";
+import { withAnnounced } from "@/lib/announced-dividends";
 import { projectDividendCalendar } from "@/lib/dividend-calendar";
 import type { Dividend } from "@/lib/portfolio-types";
 
@@ -72,26 +72,5 @@ describe("withAnnounced", () => {
   it("não repete um dividendo que também esteja na projeção, nem inclui os já recebidos", () => {
     const projected = [{ ...calendar.events[0]!, exDate: "2026-12-18" }];
     expect(withAnnounced(projected, dividends, today)).toHaveLength(1);
-  });
-});
-
-describe("dividendState", () => {
-  const today = "2027-01-02";
-  const at = (payment: string, estimated: boolean, status = "received") =>
-    dividendState(
-      { ...div("2026-12-10", payment, status), payment_date_estimated: estimated },
-      today,
-    );
-
-  it("uma estimativa cuja data passou fica por confirmar, mesmo gravada como recebida", () => {
-    expect(at("2026-12-30", true)).toBe("unconfirmed");
-    expect(at("2026-12-30", true, "scheduled")).toBe("unconfirmed");
-  });
-  it("com data do extrato é recebido; no futuro é anunciado", () => {
-    expect(at("2026-12-30", false)).toBe("received");
-    expect(at("2027-01-08", true, "scheduled")).toBe("scheduled");
-  });
-  it("estado desconhecido nunca conta como recebido", () => {
-    expect(at("2026-12-30", false, "unknown")).toBe("unconfirmed");
   });
 });

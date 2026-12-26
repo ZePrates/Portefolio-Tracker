@@ -1,4 +1,4 @@
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useMemo } from "react";
@@ -18,7 +18,7 @@ import {
 import { DataTable, type Column } from "@/components/data-table";
 import { usePrivateMode } from "@/components/private-mode";
 import { getTaxReport } from "@/lib/tax.functions";
-import type { CapitalGainLine, DividendTaxLine } from "@/lib/tax-report";
+import type { CapitalGainLine, DividendTaxLine, UnconfirmedDividend } from "@/lib/tax-report";
 import { taxReportCsv } from "@/lib/csv";
 import { downloadTextFile } from "@/lib/download";
 import { formatDatePt, formatPct, formatQuantity } from "@/lib/format";
@@ -41,6 +41,7 @@ const FIXED_NOTICES = [
   "A exclusão parcial por detenção (art. 43.º, n.º 5) é calculada por lote; confirma com o contabilista a aplicação a lotes adquiridos antes de 2025.",
   "Anexo G ou J para o XTB: confirma no relatório do XTB (há sucursal em Portugal).",
   "Englobamento de dividendos a 50 % (art. 40.º-A): aplica-se a lucros distribuídos por entidades residentes em PT/UE/EEE; confirma para distribuições de ETFs.",
+  "Crédito do imposto pago lá fora (art. 81.º): na estimativa só desconta até ao limite da convenção com cada país; o que foi retido a mais pede-se de volta nesse país.",
   "FIFO por entidade depositária (art. 43.º, n.º 9): a app aplica FIFO por ativo — correto enquanto cada ativo estiver num só broker.",
 ];
 
@@ -281,16 +282,7 @@ function IrsPage() {
       header: "Líquido",
       align: "right",
       sortValue: (l) => l.net,
-      cell: (l) => (
-        <span>
-          {privateEUR(l.net, hidden)}
-          {l.hasEstimatedDates && (
-            <span className="block">
-              <Badge tone="warn">datas estimadas</Badge>
-            </span>
-          )}
-        </span>
-      ),
+      cell: (l) => privateEUR(l.net, hidden),
     },
   ];
 
@@ -310,7 +302,6 @@ function IrsPage() {
           </p>
         </div>
       </div>
-      {l.hasEstimatedDates && <Badge tone="warn">datas de pagamento estimadas</Badge>}
     </div>
   );
 
@@ -535,6 +526,10 @@ function IrsPage() {
             )}
           </section>
 
+          {data.unconfirmedDividends.length > 0 && (
+            <UnconfirmedCard year={year} rows={data.unconfirmedDividends} hidden={hidden} />
+          )}
+
           {(data.interest.length > 0 || data.bonuses.length > 0) && (
             <section aria-labelledby="irs-p2p" className="space-y-3">
               <h2 id="irs-p2p" className="text-base font-semibold">
@@ -608,6 +603,54 @@ function IrsPage() {
         </>
       )}
     </div>
+  );
+}
+
+/** Dividendos à espera do extrato: não contam para o ano enquanto não se confirmarem. */
+function UnconfirmedCard({
+  year,
+  rows,
+  hidden,
+}: {
+  year: number;
+  rows: UnconfirmedDividend[];
+  hidden: boolean;
+}) {
+  return (
+    <Card
+      title={`Dividendos por confirmar (${rows.length})`}
+      description={`Estimativas que ficam fora dos totais de ${year}. O extrato da XTB confirma o valor e a data.`}
+      action={
+        <Link to="/importar" className="py-1 font-medium underline underline-offset-2">
+          Importar extrato
+        </Link>
+      }
+    >
+      <ul className="divide-y divide-border/60">
+        {rows.map((r) => (
+          <li
+            key={`${r.assetId ?? r.assetName}-${r.exDate ?? ""}-${r.paymentDate}`}
+            className="flex items-start justify-between gap-3 py-2.5 text-sm first:pt-0 last:pb-0"
+          >
+            <div className="min-w-0">
+              <p className="font-medium">{r.assetName}</p>
+              <p className="num text-xs text-muted-foreground">
+                pagamento estimado {formatDatePt(r.paymentDate)}
+              </p>
+              {r.yearUncertain && (
+                <Badge tone="warn" className="mt-1">
+                  pode contar noutro ano
+                </Badge>
+              )}
+            </div>
+            <span className="num shrink-0 text-right">
+              {privateEUR(r.gross, hidden)}
+              <span className="block text-xs text-muted-foreground">bruto estimado</span>
+            </span>
+          </li>
+        ))}
+      </ul>
+    </Card>
   );
 }
 
