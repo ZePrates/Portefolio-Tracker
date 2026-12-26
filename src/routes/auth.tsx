@@ -82,6 +82,7 @@ function AuthPage() {
             <Field label="Email">
               <TextInput
                 type="email"
+                autoComplete="email"
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
@@ -91,6 +92,7 @@ function AuthPage() {
             <Field label="Palavra-passe">
               <TextInput
                 type="password"
+                autoComplete={mode === "signin" ? "current-password" : "new-password"}
                 required
                 minLength={6}
                 value={password}
