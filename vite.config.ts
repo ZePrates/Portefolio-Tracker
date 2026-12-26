@@ -81,6 +81,9 @@ export default defineConfig(({ command, mode }) => {
                   crons: [
                     { path: "/api/public/cron/morning-digest", schedule: "0 8 * * 1-5" },
                     { path: "/api/public/cron/morning-digest", schedule: "0 9 * * 1-5" },
+                    // Fotografia diária: depois das 21:30 UTC, a hora que dá a data da
+                    // fotografia (cronSnapshotDate). O GitHub Actions fica de reserva.
+                    { path: "/api/public/cron/daily-snapshot", schedule: "0 22 * * *" },
                   ],
                 },
               },
