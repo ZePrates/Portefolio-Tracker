@@ -36,7 +36,17 @@ export interface AltmanResult {
 const MANUFACTURING =
   /manufactur|auto|semiconductor|hardware|chemical|steel|aluminum|machinery|aerospace|defense|packaging|food|beverage|tobacco|apparel|footwear|building products|building materials|electrical equipment|electronic components|drug manufacturers|paper|lumber|metal fabrication|tools|farm|furnishings|household|oil|gas|mining|copper|gold|silver|coal/;
 
+/**
+ * Serviços, transporte e comércio, mesmo dentro dos setores «Industrials» e
+ * «Energy» ou com nomes que lembram indústria (Auto & Truck Dealerships). O Z
+ * original foi estimado só com empresas industriais; para as restantes o Altman
+ * retirou a rotação do ativo (Z'').
+ */
+const NOT_MANUFACTURING =
+  /airlines|airports|railroads|trucking|freight|logistics|marine shipping|consulting|staffing|waste|rental|leasing|business services|protection services|infrastructure operations|distribution|midstream|dealerships|retail|stores/;
+
 export function isManufacturing(sector: string | null, industry: string | null): boolean {
+  if (NOT_MANUFACTURING.test((industry ?? "").toLowerCase())) return false;
   const sec = (sector ?? "").toLowerCase();
   if (sec === "industrials" || sec === "basic materials" || sec === "energy") return true;
   return MANUFACTURING.test((industry ?? "").toLowerCase());
@@ -141,7 +151,10 @@ export function piotroskiAt(s: AnnualStatements, i: number): PiotroskiResult | n
     const b = v("totalAssets", j - 1);
     return isNum(a) && isNum(b) ? (a + b) / 2 : a;
   };
-  const debtOf = (j: number) => v("longTermDebt", j) ?? v("totalDebt", j);
+  // A mesma medida nos dois anos: dívida de longo prazo ou, se faltar num deles, a total.
+  const debtKey =
+    v("longTermDebt", i) != null && v("longTermDebt", i - 1) != null ? "longTermDebt" : "totalDebt";
+  const debtOf = (j: number) => v(debtKey, j);
   const lever = (j: number) => safeDiv(debtOf(j), avgAssets(j));
   const cr = (j: number) => safeDiv(v("currentAssets", j), v("currentLiabilities", j));
   const shares = (j: number) => v("sharesOutstanding", j) ?? v("dilutedShares", j);

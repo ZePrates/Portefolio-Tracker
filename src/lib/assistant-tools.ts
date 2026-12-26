@@ -23,6 +23,7 @@ import { CLASS_LABELS, isOpenPosition, type Asset } from "@/lib/portfolio-types"
 import { buybackDiscountOf, summarizeMetal } from "@/lib/metals";
 import { loadPosition } from "@/lib/portfolio.functions";
 import { loadExposure } from "@/lib/exposure.functions";
+import { readExposurePages } from "@/lib/exposure-pagination";
 import { loadDividendCalendar } from "@/lib/insights.functions";
 import {
   dividendReport,
@@ -234,6 +235,7 @@ const exposureTool = defineTool({
     const base = {
       totalValue: report.total,
       coveragePct: report.coverage,
+      securitiesCoveragePct: report.securitiesCoverage,
       concentration: report.concentration,
     };
     if (input.dimension === "companies") {
@@ -354,18 +356,19 @@ const snapshotsTool = defineTool({
       .optional(),
   }),
   run: async (sb, input) => {
-    let q = sb
-      .from("portfolio_snapshots")
-      .select("snapshot_date, market_value, invested_amount")
-      .eq("scope", input.scope)
-      .order("snapshot_date", { ascending: true })
-      .limit(1000);
-    if (input.from) q = q.gte("snapshot_date", input.from);
-    if (input.to) q = q.lte("snapshot_date", input.to);
-    const { data, error } = await q;
-    if (error) throw dbError(error);
+    // Por páginas: a API devolve no máximo 1000 linhas e o histórico já passou disso
+    // (com um só pedido, o "último" ponto ficava parado na milésima fotografia).
+    const data = await readExposurePages((from, to) => {
+      let q = sb
+        .from("portfolio_snapshots")
+        .select("snapshot_date, market_value, invested_amount")
+        .eq("scope", input.scope);
+      if (input.from) q = q.gte("snapshot_date", input.from);
+      if (input.to) q = q.lte("snapshot_date", input.to);
+      return q.order("snapshot_date", { ascending: true }).order("id").range(from, to);
+    });
     return snapshotReport(
-      (data ?? []).map((r) => ({
+      data.map((r) => ({
         snapshot_date: r.snapshot_date,
         market_value: r.market_value == null ? null : Number(r.market_value),
         invested_amount: Number(r.invested_amount) || 0,

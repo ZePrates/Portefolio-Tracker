@@ -234,3 +234,19 @@ describe("FIRE realista", () => {
     expect(b).toMatchObject({ settings, returnAdjusted: false, contributionSource: "planned" });
   });
 });
+
+describe("aporte médio com um início de janela sem compras", () => {
+  it("quem já investia antes conta os meses parados como zero", () => {
+    // Investe desde 2024, parou de dez/2025 a maio/2026 e pôs 600 €/mês de junho a novembro.
+    const flows = [
+      { date: "2024-05-10", amount: 1000 },
+      ...["06", "07", "08", "09", "10", "11"].map((m) => ({ date: `2026-${m}-05`, amount: 600 })),
+    ];
+    // 3600 € em 12 meses = 300 €/mês (antes dava 600 €/mês sobre 6 meses).
+    expect(averageMonthlyContribution(flows, "2026-12-19")).toEqual({ monthly: 300, months: 12 });
+    expect(averageMonthlyContribution(flows.slice(1), "2026-12-19")).toEqual({
+      monthly: 600,
+      months: 6,
+    });
+  });
+});

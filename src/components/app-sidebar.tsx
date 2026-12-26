@@ -76,7 +76,7 @@ export function ThemeToggle({ className }: { className?: string }) {
           title={label}
           onClick={() => setTheme(value)}
           className={cn(
-            "inline-flex h-8 w-8 items-center justify-center rounded-md transition-colors",
+            "inline-flex h-11 w-11 items-center justify-center rounded-md transition-colors lg:h-8 lg:w-8",
             theme === value
               ? "bg-accent text-foreground"
               : "text-muted-foreground hover:text-foreground",
@@ -308,9 +308,9 @@ function MobileTopBar() {
   const { hidden, toggle } = usePrivateMode();
   const { openPalette } = useAppShell();
   const iconButton =
-    "inline-flex h-10 w-10 items-center justify-center rounded-lg hover:bg-sidebar-accent";
+    "inline-flex h-11 w-11 items-center justify-center rounded-lg hover:bg-sidebar-accent";
   return (
-    <header className="sticky top-0 z-40 flex items-center gap-1 border-b border-border bg-sidebar/95 px-4 py-2 backdrop-blur lg:hidden">
+    <header className="sticky top-0 z-40 flex items-center gap-1 border-b border-border bg-sidebar/95 px-4 py-1.5 backdrop-blur lg:hidden">
       <div className="flex min-w-0 flex-1 items-center gap-2">
         <div className="flex h-7 w-7 items-center justify-center rounded-md bg-primary">
           <ChartColumn aria-hidden className="h-4 w-4 text-primary-foreground" />
@@ -352,9 +352,12 @@ function SheetLinks({ items, onNavigate }: { items: NavItem[]; onNavigate: () =>
           <Link
             to={item.to}
             onClick={onNavigate}
-            className="flex min-h-12 items-center gap-3 rounded-lg px-3 text-sm font-medium hover:bg-accent"
+            className="group flex min-h-12 items-center gap-3 rounded-lg px-3 text-sm font-medium hover:bg-accent data-[status=active]:bg-accent"
           >
-            <item.icon aria-hidden className="h-5 w-5 text-muted-foreground" />
+            <item.icon
+              aria-hidden
+              className="h-5 w-5 text-muted-foreground group-data-[status=active]:text-primary"
+            />
             {item.label}
           </Link>
         </li>
@@ -391,6 +394,7 @@ function MobileBottomNav() {
     >
       {icon}
       {label}
+      {active && <span className="sr-only">(página atual neste grupo)</span>}
     </button>
   );
 
@@ -400,7 +404,7 @@ function MobileBottomNav() {
         aria-label="Navegação"
         className="fixed inset-x-0 bottom-0 z-40 flex border-t border-border bg-sidebar/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden"
       >
-        <Link to="/" className={tab(pathname === "/")}>
+        <Link to="/" activeOptions={{ exact: true }} className={tab(pathname === "/")}>
           <LayoutDashboard aria-hidden className="h-5 w-5" />
           Painel
         </Link>
@@ -420,7 +424,12 @@ function MobileBottomNav() {
           <PieChart aria-hidden className="h-5 w-5" />,
           inGroup(analysisRest),
         )}
-        {sheetButton("mais", "Mais", <Ellipsis aria-hidden className="h-5 w-5" />, false)}
+        {sheetButton(
+          "mais",
+          "Mais",
+          <Ellipsis aria-hidden className="h-5 w-5" />,
+          inGroup(TOOLS_NAV),
+        )}
       </nav>
 
       <Modal open={sheet === "ativos"} onClose={close} title="Carteira">
@@ -468,7 +477,8 @@ function MobileBottomNav() {
                 </span>
               </button>
             </li>
-            <li>
+            {/* Sem teclado (telemóvel), os atalhos não servem para nada. */}
+            <li className="pointer-coarse:hidden">
               <button
                 type="button"
                 onClick={() => {

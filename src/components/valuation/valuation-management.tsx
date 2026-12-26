@@ -73,8 +73,8 @@ export function ValuationManagement({
                 tick={AXIS_TICK}
                 axisLine={false}
                 tickLine={false}
-                width={44}
-                tickFormatter={(v: number) => `${formatNumber(v, 0)}%`}
+                width={48}
+                tickFormatter={(v: number) => formatPct(v, 0)}
               />
               <Tooltip content={<ChartTooltip valueFormatter={(v) => formatPct(v)} />} />
               <Bar

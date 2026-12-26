@@ -205,10 +205,17 @@ export function yieldOnCost(
 }
 
 /**
- * Yield líquido estimado para um residente em Portugal sem englobamento: a
- * retenção no estrangeiro é crédito sobre os 28%, por isso a carga total é a
- * maior das duas (EUA 15% → 28%; Dinamarca 27% → 28%).
+ * Yield líquido estimado para um residente em Portugal sem englobamento. A
+ * retenção no estrangeiro é crédito sobre os 28%, mas só até à taxa da convenção
+ * (`treatyLimit`; art. 81.º CIRS, como no Resumo fiscal): EUA 15% → 28%;
+ * Dinamarca retém 27% com limite de 10% → 27% + 18% = 45%, até se pedir lá o reembolso.
  */
-export function netYield(grossPct: number, foreignWithholding: number): number {
-  return grossPct * (1 - Math.max(PT_DIVIDEND_TAX, Math.max(0, foreignWithholding)));
+export function netYield(
+  grossPct: number,
+  foreignWithholding: number,
+  treatyLimit: number | null = null,
+): number {
+  const withheld = Math.max(0, foreignWithholding);
+  const credit = Math.min(withheld, treatyLimit ?? withheld);
+  return grossPct * (1 - withheld - Math.max(0, PT_DIVIDEND_TAX - credit));
 }

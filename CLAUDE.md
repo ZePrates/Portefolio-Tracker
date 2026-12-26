@@ -37,12 +37,13 @@ Instalar dependências com `bun install --frozen-lockfile`; o `bun.lock` aponta 
 Nunca pedir segredos no chat nem os escrever em ficheiros do repositório. Só dizer onde se definem:
 
 - **Vercel** (Production e Preview): lista completa das variáveis na secção «Publicação» do `README.md`; ao criar ou mudar uma, atualizar essa tabela.
+- O repositório é público: nada de valores, posições ou referências reais da carteira em código, testes, docs, commits ou PRs.
 - **GitHub Actions:** variável `SITE_URL` e segredo `CRON_SECRET` (o mesmo valor da Vercel).
-- `EXTERNAL_SUPABASE_SERVICE_KEY` e `CRON_SECRET` servem as duas tarefas agendadas (snapshot diário e resumo das 9h): ao rodá-los, confirmar ambas.
+- `EXTERNAL_SUPABASE_SERVICE_KEY` e `CRON_SECRET` servem as três tarefas agendadas (snapshot diário, resumo das 9h e cópia de segurança semanal): ao rodá-los, confirmar todas.
 
 O URL e a chave pública do Supabase estão em `vite.config.ts` (são públicos).
 
-O snapshot diário corre em `.github/workflows/daily-snapshot.yml` (21:30 UTC, só a partir do `main`) e chama `POST /api/public/cron/daily-snapshot`; só o HTTP 200 conta como sucesso.
+O snapshot diário é agendado na Vercel (`crons` em `vite.config.ts`: 22h UTC, só em produção; chama `GET /api/public/cron/daily-snapshot` com o `CRON_SECRET`), com `.github/workflows/daily-snapshot.yml` de reserva (21:30 UTC, `POST`). A data é a do último agendamento das 21:30 UTC e a reserva não substitui uma fotografia já gravada depois do fecho; só o HTTP 200 conta como sucesso (207 = nada ou parte por gravar).
 
 O resumo das 9h é agendado na Vercel (`crons` em `vite.config.ts`: 8h e 9h UTC, dias úteis, só em produção; chama `GET /api/public/cron/morning-digest` com o `CRON_SECRET`), com `.github/workflows/morning-digest.yml` de reserva (os agendamentos do GitHub chegam a atrasar horas). O endpoint só envia entre as 9h e as 12h de Lisboa e uma vez por dia (`notification_log`).
 

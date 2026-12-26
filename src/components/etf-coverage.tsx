@@ -5,7 +5,7 @@ import { exposurePct } from "@/lib/exposure-display";
 import { formatDatePt } from "@/lib/format";
 import { usePrivateMode } from "@/components/private-mode";
 import { Badge, ErrorState } from "@/components/ui-bits";
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { InfoTip } from "@/components/info-tip";
 import { ExposureTable } from "@/components/exposure-table";
 import { privateExposureEUR } from "@/components/private-value";
 
@@ -22,18 +22,12 @@ export function HoldingsStatus({
 }) {
   if (status === "error")
     return (
-      <TooltipProvider>
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <span tabIndex={0} className="inline-flex">
-              <Badge tone="loss">Erro</Badge>
-            </span>
-          </TooltipTrigger>
-          <TooltipContent className="max-w-xs break-words">
-            {error ?? "A última sincronização falhou; dados anteriores preservados."}
-          </TooltipContent>
-        </Tooltip>
-      </TooltipProvider>
+      <span className="inline-flex items-center gap-1.5">
+        <Badge tone="loss">Erro</Badge>
+        <InfoTip label="Porque falhou a sincronização?">
+          {error ?? "A última sincronização falhou."} Os dados anteriores ficaram guardados.
+        </InfoTip>
+      </span>
     );
   if (status === "full")
     return (
@@ -83,13 +77,14 @@ export function EtfCoverageTable({ rows, hidden }: { rows: AssetExposureMeta[]; 
         label="Cobertura por ETF"
         rowKey={(r) => r.assetId}
         rowLabel={(r) => r.name}
+        defaultSort="value"
         columns={[
           {
             id: "name",
             label: "ETF",
             value: (r) => r.name,
             cell: (r) => (
-              <div className="min-w-56 max-w-sm">
+              <div className="min-w-36 max-w-sm sm:min-w-56">
                 <p className="font-medium">{r.name}</p>
                 <p className="text-xs text-muted-foreground">{r.ticker}</p>
               </div>

@@ -9,11 +9,14 @@
 
 import type { DividendRecord } from "@/lib/dividends";
 import {
+  baselineFor,
+  gainBetween,
+  offLedgerFlows,
+  periodValuations,
   twr,
   twrFlows,
   valuationsFromSnapshots,
   type PerfTransaction,
-  type ValuationPoint,
 } from "@/lib/performance";
 import type { DateRange } from "@/lib/dashboard";
 
@@ -31,18 +34,6 @@ export interface PeriodChange {
   pct: number | null;
   /** Data da fotografia de partida; `null` no período total (usa o ledger). */
   baselineDate: string | null;
-}
-
-/** Fotografia de partida: a última antes do período, ou a primeira dentro dele. */
-export function baselineFor(
-  valuations: ValuationPoint[],
-  range: DateRange,
-  today: string,
-): ValuationPoint | null {
-  const before = valuations.filter((v) => v.date < range.from);
-  const base =
-    before.length > 0 ? before[before.length - 1]! : valuations.find((v) => v.date >= range.from);
-  return base && base.date < today ? base : null;
 }
 
 export function periodChange({
@@ -70,19 +61,22 @@ export function periodChange({
   if (isAll) return { amount: totalResult, pct: totalReturnPct, baselineDate: null };
 
   const valuations = valuationsFromSnapshots(snapshots, "total");
-  const base = baselineFor(valuations, range, today);
+  // O P2P não tem livro de movimentos: os depósitos vêm do capital das fotografias.
+  const p2pCapital = valuations.filter((v) => v.date <= today).at(-1)?.offLedgerCapital;
+  const points = periodValuations(valuations, range, {
+    date: today,
+    value: currentValue,
+    ...(p2pCapital != null ? { offLedgerCapital: p2pCapital } : {}),
+  });
+  const base = points[0];
   if (!base) return null;
 
-  const flows = twrFlows(transactions, dividends, today).filter(
-    (f) => f.date > base.date && f.date <= today,
-  );
-  const flowSum = flows.reduce((s, f) => s + f.amount, 0);
-  const points: ValuationPoint[] = [
-    ...valuations.filter((v) => v.date >= base.date && v.date < today),
-    { date: today, value: currentValue },
+  const flows = [
+    ...twrFlows(transactions, dividends, today),
+    ...offLedgerFlows([...valuations.filter((v) => v.date < today), points[points.length - 1]!]),
   ];
   return {
-    amount: currentValue - base.value - flowSum,
+    amount: gainBetween(points, flows) ?? 0,
     pct: twr(points, flows).totalPct,
     baselineDate: base.date,
   };

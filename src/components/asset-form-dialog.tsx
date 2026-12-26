@@ -1,15 +1,17 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { Search } from "lucide-react";
 import { toast } from "sonner";
 import type { Asset, AssetClass } from "@/lib/portfolio-types";
 import { invalidatePortfolio } from "@/lib/portfolio-queries";
-import { createAsset, updateAsset, buyAsset } from "@/lib/portfolio.functions";
+import { createAsset, updateAsset, buyAsset, deleteAsset } from "@/lib/portfolio.functions";
 import { lookupTicker } from "@/lib/prices.functions";
 import { syncDividendsForAsset } from "@/lib/dividends.functions";
-import { formatNumber, parseNumberOr } from "@/lib/format";
+import { formatMoney, formatNumber, formatPct, parseNumberOr } from "@/lib/format";
+import { decimalInput } from "@/lib/utils";
 import { Button, Modal, Field, SelectInput, TextInput } from "@/components/ui-bits";
+import { useUnsavedChanges } from "@/components/ui/close-request";
 import { todayLisbon } from "@/lib/dates";
 import { validateAssetForm, type AssetFormValues } from "@/lib/asset-form";
 import {
@@ -100,24 +102,24 @@ function formFromAsset(a: Asset): FormState {
     name: a.name,
     ticker: a.ticker ?? "",
     isin: a.isin ?? "",
-    quantity: a.quantity ? String(a.quantity) : "",
-    purchase_price: String(a.purchase_price_native ?? a.average_price ?? "") || "",
+    quantity: a.quantity ? decimalInput(Number(a.quantity)) : "",
+    purchase_price: decimalInput(a.purchase_price_native ?? a.average_price),
     purchase_date: today(),
     // Metal: o formulário mostra o spot; `current_price` guarda a recompra.
     current_price:
       a.class === "metal"
-        ? String(
+        ? decimalInput(
             spotFromBuyback(
               a.current_price_native ?? a.current_price ?? 0,
               buybackDiscountOf(a.buyback_discount),
-            ) || "",
+            ) || null,
           )
-        : String(a.current_price_native ?? a.current_price ?? "") || "",
-    invested_amount: a.invested_amount ? String(a.invested_amount) : "",
-    current_value: a.current_value ? String(a.current_value) : "",
+        : decimalInput(a.current_price_native ?? a.current_price),
+    invested_amount: a.invested_amount ? decimalInput(a.invested_amount) : "",
+    current_value: a.current_value ? decimalInput(a.current_value) : "",
     metal_type: a.metal_type ?? "Ouro",
     p2p_group: a.p2p_group ?? "A",
-    annual_yield: a.annual_yield != null ? String(a.annual_yield) : "",
+    annual_yield: decimalInput(a.annual_yield),
     currency: cur,
     frequency: a.dividend_frequency ?? "",
     custodian: a.custodian ?? "",
@@ -125,6 +127,12 @@ function formFromAsset(a: Asset): FormState {
     plan_name: a.plan_name ?? "",
     buyback_discount: formatNumber(buybackDiscountOf(a.buyback_discount) * 100, 2),
   };
+}
+
+/** Dentro do `Modal`, para o contexto existir quando se avisa que há dados por gravar. */
+function UnsavedGuard({ unsaved }: { unsaved: boolean }) {
+  useUnsavedChanges(unsaved);
+  return null;
 }
 
 /**
@@ -147,27 +155,37 @@ export function AssetFormDialog({
   const createFn = useServerFn(createAsset);
   const buyFn = useServerFn(buyAsset);
   const updateFn = useServerFn(updateAsset);
+  const deleteFn = useServerFn(deleteAsset);
   const lookupFn = useServerFn(lookupTicker);
   const syncDivFn = useServerFn(syncDividendsForAsset);
 
-  const [form, setForm] = useState<FormState>(() =>
+  const [initial] = useState<FormState>(() =>
     editing ? formFromAsset(editing) : emptyForm(assetClass),
   );
+  const [form, setForm] = useState<FormState>(initial);
   const [saving, setSaving] = useState(false);
+  const busy = useRef(false);
   const [looking, setLooking] = useState(false);
   const [fxRate, setFxRate] = useState<number>(() => (editing ? rateOfAsset(editing) : 1));
   const [touched, setTouched] = useState<Record<string, boolean>>({});
 
-  const formErrors = useMemo(
-    () =>
-      validateAssetForm(form, {
-        quantityAsset: isQuantityAsset(assetClass),
-        editing: !!editing,
-        isEtf: assetClass === "etf",
-        today: today(),
-      }),
-    [form, assetClass, editing],
-  );
+  const formErrors = useMemo(() => {
+    const errors = validateAssetForm(form, {
+      quantityAsset: isQuantityAsset(assetClass),
+      editing: !!editing,
+      isEtf: assetClass === "etf",
+      today: today(),
+    });
+    // Quantidade sem preço gravava a compra a 0 €, sem avisar.
+    if (
+      isQuantityAsset(assetClass) &&
+      !editing &&
+      num(form.quantity) > 0 &&
+      form.purchase_price.trim() === ""
+    )
+      errors.purchase_price = "Indica o preço de compra.";
+    return errors;
+  }, [form, assetClass, editing]);
   const err = (k: keyof AssetFormValues) => (touched[k] ? formErrors[k] : undefined);
   const touch = (k: keyof AssetFormValues) => () => setTouched((t) => ({ ...t, [k]: true }));
 
@@ -195,15 +213,15 @@ export function AssetFormDialog({
         ...f,
         name: f.name.trim() || info.name,
         currency: info.currency,
-        current_price: String(info.price),
-        purchase_price: f.purchase_price || String(info.price),
-        annual_yield: info.annualYield != null ? info.annualYield.toFixed(2) : f.annual_yield,
+        current_price: decimalInput(info.price),
+        purchase_price: f.purchase_price || decimalInput(info.price),
+        annual_yield: info.annualYield != null ? formatNumber(info.annualYield, 2) : f.annual_yield,
         frequency: info.frequency ?? f.frequency,
       }));
       toast.success(
         info.annualYield != null
-          ? `${info.name}: ${info.price} ${info.currency} · yield ${formatNumber(info.annualYield, 2)} %`
-          : `${info.name}: ${info.price} ${info.currency}`,
+          ? `${info.name}: ${formatMoney(info.price, info.currency)} · yield ${formatPct(info.annualYield, 2)}`
+          : `${info.name}: ${formatMoney(info.price, info.currency)}`,
         { id },
       );
     } catch (e) {
@@ -232,8 +250,9 @@ export function AssetFormDialog({
       current_value: true,
       annual_yield: true,
     });
-    if (Object.keys(formErrors).length > 0) return;
+    if (busy.current || Object.keys(formErrors).length > 0) return;
     const isin = form.isin.trim().toUpperCase();
+    busy.current = true;
     setSaving(true);
     try {
       const quantity = num(form.quantity);
@@ -286,16 +305,23 @@ export function AssetFormDialog({
         const created = (await createFn({
           data: { ...payload, quantity: 0, average_price: 0, invested_amount: 0, current_value: 0 },
         })) as { id: string };
-        await buyFn({
-          data: {
-            assetId: created.id,
-            quantity,
-            price_native: purchaseNative,
-            fee_native: 0,
-            traded_at: form.purchase_date,
-            notes: null,
-          },
-        });
+        try {
+          await buyFn({
+            data: {
+              assetId: created.id,
+              quantity,
+              price_native: purchaseNative,
+              fee_native: 0,
+              traded_at: form.purchase_date,
+              notes: null,
+            },
+          });
+        } catch (e) {
+          // Sem a compra, o ativo ficava na carteira a zero e cada nova tentativa criava
+          // outro igual. Foi criado agora mesmo e está vazio: desfaz-se.
+          await deleteFn({ data: { id: created.id } }).catch(() => undefined);
+          throw e;
+        }
         createdId = created.id;
         toast.success("Ativo adicionado.");
       } else {
@@ -319,6 +345,7 @@ export function AssetFormDialog({
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Erro ao guardar.");
     } finally {
+      busy.current = false;
       setSaving(false);
     }
   };
@@ -326,6 +353,8 @@ export function AssetFormDialog({
   const set =
     (key: keyof FormState) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
       setForm((f) => ({ ...f, [key]: e.target.value }));
+      // O câmbio guardado é o da moeda anterior: volta a pedir-se ao gravar.
+      if (key === "currency") setFxRate(1);
       setTouched((t) => ({ ...t, [key]: true }));
     };
 
@@ -339,24 +368,27 @@ export function AssetFormDialog({
         }}
         className="space-y-4"
       >
+        <UnsavedGuard unsaved={!saving && form !== initial} />
         {isSecurity(assetClass) && (
           <>
-            <Field label="Ticker">
-              <div className="flex gap-2">
+            <div className="flex items-end gap-2">
+              <Field label="Ticker" className="min-w-0 flex-1">
                 <TextInput
                   value={form.ticker}
                   onChange={set("ticker")}
                   placeholder="Ex.: O, VICI, VWCE.DE"
                   autoComplete="off"
+                  autoCapitalize="characters"
+                  spellCheck={false}
                 />
-                {assetClass !== "etf" && (
-                  <Button type="button" variant="outline" onClick={lookup} loading={looking}>
-                    {!looking && <Search aria-hidden className="h-4 w-4" />}
-                    {looking ? "A procurar…" : "Procurar"}
-                  </Button>
-                )}
-              </div>
-            </Field>
+              </Field>
+              {assetClass !== "etf" && (
+                <Button type="button" variant="outline" onClick={lookup} loading={looking}>
+                  {!looking && <Search aria-hidden className="h-4 w-4" />}
+                  {looking ? "A procurar…" : "Procurar"}
+                </Button>
+              )}
+            </div>
 
             {assetClass === "etf" && (
               <Field
@@ -424,7 +456,7 @@ export function AssetFormDialog({
                   value={form.vault_ref}
                   onChange={set("vault_ref")}
                   autoComplete="off"
-                  placeholder="Ex.: 1057-CH408"
+                  placeholder="Ex.: referência do depósito"
                 />
               </Field>
               <Field
@@ -580,7 +612,7 @@ export function AssetFormDialog({
         )}
 
         <div className="flex justify-end gap-2 pt-2">
-          <Button type="button" variant="outline" onClick={onClose}>
+          <Button type="button" variant="outline" onClick={onClose} disabled={saving}>
             Cancelar
           </Button>
           <Button type="submit" loading={saving}>

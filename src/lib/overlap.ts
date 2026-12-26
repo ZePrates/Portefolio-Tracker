@@ -5,7 +5,7 @@
  */
 
 import { equityHolding } from "@/lib/etf-sheet";
-import { holdingIndex } from "@/lib/holding-identity";
+import { issuerResolver } from "@/lib/holding-identity";
 
 export interface EtfHoldings {
   assetId: string;
@@ -25,36 +25,32 @@ export interface OverlapPair {
   top: Array<{ name: string; weight: number }>;
 }
 
-function weightsOf(etf: EtfHoldings): EtfHoldings["holdings"] {
-  const rows = new Map<EtfHoldings["holdings"][number], EtfHoldings["holdings"][number]>();
-  const find = holdingIndex(etf.holdings);
+/** Peso de cada empresa num ETF (as classes A e C da mesma empresa somam). */
+function weightsOf(etf: EtfHoldings, keyOf: (h: EtfHoldings["holdings"][number]) => string) {
+  const companies = new Map<string, { name: string; weight: number }>();
   for (const h of etf.holdings) {
     if (!Number.isFinite(h.weight) || h.weight <= 0) continue;
-    const representative = find(h) ?? h;
-    const prior = rows.get(representative);
+    const key = keyOf(h);
+    const prior = companies.get(key);
     if (prior) prior.weight += h.weight;
-    else rows.set(representative, { ...h });
+    else companies.set(key, { name: h.name, weight: h.weight });
   }
-  return [...rows.values()];
+  return companies;
 }
 
 export function etfOverlap(etfs: EtfHoldings[], topN = 5): OverlapPair[] {
-  const maps = etfs.map((e) => ({ etf: e, w: weightsOf(e) })).filter((x) => x.w.length > 0);
+  const keyOf = issuerResolver(etfs.flatMap((e) => e.holdings));
+  const maps = etfs.map((e) => ({ etf: e, w: weightsOf(e, keyOf) })).filter((x) => x.w.size > 0);
   const pairs: OverlapPair[] = [];
   for (let i = 0; i < maps.length; i++) {
     for (let j = i + 1; j < maps.length; j++) {
       const A = maps[i];
       const B = maps[j];
       if (!A || !B) continue;
-      const find = holdingIndex(B.w);
-      const used = new Set<EtfHoldings["holdings"][number]>();
       const shared: Array<{ name: string; weight: number }> = [];
-      for (const va of A.w) {
-        const vb = find(va);
-        if (vb && !used.has(vb)) {
-          used.add(vb);
-          shared.push({ name: va.name, weight: Math.min(va.weight, vb.weight) });
-        }
+      for (const [key, va] of A.w) {
+        const vb = B.w.get(key);
+        if (vb) shared.push({ name: va.name, weight: Math.min(va.weight, vb.weight) });
       }
       shared.sort((x, y) => y.weight - x.weight);
       pairs.push({
@@ -75,9 +71,9 @@ export function etfOverlap(etfs: EtfHoldings[], topN = 5): OverlapPair[] {
 /* Sobreposição na carteira (página Risco)                             */
 /* ------------------------------------------------------------------ */
 
-/** A partir daqui dois ETFs são quase o mesmo investimento. */
+/** A partir daqui, mais de metade do valor dos dois ETFs está nas mesmas empresas. */
 export const OVERLAP_HIGH = 0.5;
-/** A partir daqui a sobreposição já pesa na diversificação. */
+/** A partir daqui, mais de um quarto do valor dos dois ETFs está nas mesmas empresas. */
 export const OVERLAP_MEDIUM = 0.25;
 
 export type OverlapLevel = "high" | "medium" | "low";

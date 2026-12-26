@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseYahooHistory, toYahooSymbol, yahooSymbolFor } from "./yahoo";
+import { parseYahooHistory, parseYahooQuote, toYahooSymbol, yahooSymbolFor } from "./yahoo";
 
 describe("toYahooSymbol", () => {
   it("converte os sufixos de bolsa do Base44", () => {
@@ -60,5 +60,56 @@ describe("parseYahooHistory", () => {
 
   it("sem resultados devolve null", () => {
     expect(parseYahooHistory({ chart: { result: null } })).toBeNull();
+  });
+});
+
+describe("parseYahooQuote", () => {
+  const at = (iso: string) => Date.parse(iso) / 1000;
+  const json = (meta: Record<string, unknown>, closes: (number | null)[] = []) => ({
+    chart: {
+      result: [
+        {
+          meta: { regularMarketTime: at("2026-12-23T16:30:00Z"), ...meta },
+          timestamp: [
+            at("2026-12-21T08:00:00Z"),
+            at("2026-12-22T08:00:00Z"),
+            at("2026-12-23T08:00:00Z"),
+          ],
+          indicators: { quote: [{ close: closes }] },
+          events: { dividends: { a: { amount: 12, date: at("2026-06-01T08:00:00Z") } } },
+        },
+      ],
+    },
+  });
+
+  it("GBp são cêntimos de libra: preço e dividendos com fator 0,01", () => {
+    const q = parseYahooQuote(json({ regularMarketPrice: 1250, currency: "GBp" }), "X.L")!;
+    expect(q.currency).toBe("GBP");
+    expect(q.price * q.factor).toBeCloseTo(12.5, 10);
+    expect(q.dividends[0]!.amount * q.factor).toBeCloseTo(0.12, 10);
+  });
+
+  it("GBP, USD e EUR não levam fator; ZAc e ILA levam", () => {
+    const of = (currency: string) => {
+      const q = parseYahooQuote(json({ regularMarketPrice: 100, currency }), "X")!;
+      return [q.currency, q.factor];
+    };
+    expect(of("GBP")).toEqual(["GBP", 1]);
+    expect(of("USD")).toEqual(["USD", 1]);
+    expect(of("ZAc")).toEqual(["ZAR", 0.01]);
+    expect(of("ILA")).toEqual(["ILS", 0.01]);
+  });
+
+  it("sem moeda não assume EUR", () => {
+    expect(parseYahooQuote(json({ regularMarketPrice: 100 }), "X")).toBeNull();
+  });
+
+  it("o fecho anterior é o do último dia antes da cotação", () => {
+    const q = parseYahooQuote(
+      json({ regularMarketPrice: 100, currency: "USD" }, [90, null, 100]),
+      "X",
+    )!;
+    expect(q.previousClose).toBe(90);
+    expect(q.quotedAt).toBe("2026-12-23T16:30:00.000Z");
   });
 });

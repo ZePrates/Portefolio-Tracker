@@ -1,8 +1,9 @@
 import type { ReactNode } from "react";
 import { Trash2 } from "lucide-react";
 import type { MetalSummary } from "@/lib/metals";
-import { formatDatePt, formatNumber, formatPct, formatQuantity } from "@/lib/format";
+import { formatDatePt, formatNumber, formatPct } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { IconButton } from "@/components/ui-bits";
 import { privateEUR, privateText } from "@/components/private-value";
 
 export interface MetalExpenseRow {
@@ -27,6 +28,12 @@ const perGram = (v: number, hidden: boolean) =>
 const grams = (v: number, hidden = false) =>
   privateText(`${formatNumber(v, 2)}${NBSP}g`, hidden, `000,00${NBSP}g`);
 
+/** Gramas e preço por grama sem unidade, para as colunas das tabelas. */
+const gramsOnly = (v: number, hidden: boolean) =>
+  privateText(formatNumber(v, 2).replace("-", "−"), hidden, "000,00");
+const gramPrice = (v: number, hidden: boolean) =>
+  privateText(formatNumber(v, 4), hidden, "00,0000");
+
 /**
  * Ficha de um metal em custódia: quanto se pagou (ágio incluído), quanto
  * vale hoje à recompra, de onde vem o resultado e o histórico de taxas
@@ -49,6 +56,15 @@ export function MetalPositionPanel({
     .filter(Boolean)
     .join(" · ");
   const discountPct = s.discount * 100;
+  const deleteFee = (e: MetalExpenseRow) => (
+    <IconButton
+      label={`Apagar a taxa de ${formatDatePt(e.incurred_at)}`}
+      className="shrink-0 hover:bg-destructive/15 hover:text-destructive"
+      onClick={() => onDeleteExpense(e)}
+    >
+      <Trash2 aria-hidden className="h-4 w-4" />
+    </IconButton>
+  );
 
   return (
     <div className="space-y-5">
@@ -128,45 +144,89 @@ export function MetalPositionPanel({
         {s.lots.length === 0 ? (
           <p className="text-sm text-muted-foreground">Sem compras em aberto.</p>
         ) : (
-          <div className="overflow-x-auto rounded-lg border border-border">
-            <table className="w-full text-sm">
-              <thead className="text-xs uppercase text-muted-foreground">
-                <tr className="border-b border-border text-left">
-                  <th className="px-3 py-2 font-medium">Data</th>
-                  <th className="px-3 py-2 text-right font-medium">Pago</th>
-                  <th className="px-3 py-2 text-right font-medium">€/g pago</th>
-                  <th className="px-3 py-2 text-right font-medium">Spot</th>
-                  <th className="px-3 py-2 text-right font-medium">Ágio</th>
-                  <th className="px-3 py-2 text-right font-medium">Gramas</th>
-                  <th className="px-3 py-2 text-right font-medium">Hoje</th>
-                  <th className="px-3 py-2 text-right font-medium">Resultado</th>
-                </tr>
-              </thead>
-              <tbody>
-                {s.lots.map((l) => (
-                  <tr key={l.id} className="border-b border-border/60 last:border-0">
-                    <td className="px-3 py-2">{formatDatePt(l.traded_at)}</td>
-                    <td className="px-3 py-2 text-right">{privateEUR(l.paid, hidden)}</td>
-                    <td className="px-3 py-2 text-right">{formatNumber(l.paidPerGram, 4)}</td>
-                    <td className="px-3 py-2 text-right">{formatNumber(l.spotAtPurchase, 4)}</td>
-                    <td className="px-3 py-2 text-right">
-                      {l.premiumRate != null ? formatPct(l.premiumRate * 100, 2) : "—"}
-                    </td>
-                    <td
-                      className="px-3 py-2 text-right"
-                      title={`Comprados ${formatQuantity(l.gramsBought)} g`}
-                    >
-                      {formatNumber(l.gramsNow, 2)}
-                    </td>
-                    <td className="px-3 py-2 text-right">{privateEUR(l.valueNow, hidden)}</td>
-                    <td className={cn("px-3 py-2 text-right", tone(l.pl))}>
+          <>
+            {/* Telemóvel: as 8 colunas não cabem e o resultado ficava fora do ecrã */}
+            <ul className="divide-y divide-border/60 rounded-lg border border-border text-sm sm:hidden">
+              {s.lots.map((l) => (
+                <li key={l.id} className="space-y-0.5 px-3 py-2">
+                  <div className="flex items-baseline justify-between gap-3">
+                    <span className="font-medium">{formatDatePt(l.traded_at)}</span>
+                    <span className={cn("num font-medium", tone(l.pl))}>
                       {privateEUR(l.pl, hidden)}
-                    </td>
+                    </span>
+                  </div>
+                  <p className="num text-xs text-muted-foreground">
+                    Pago {privateEUR(l.paid, hidden)} · hoje {privateEUR(l.valueNow, hidden)}
+                  </p>
+                  <p className="num text-xs text-muted-foreground">
+                    {gramsOnly(l.gramsNow, hidden)} g a {gramPrice(l.paidPerGram, hidden)} €/g (spot{" "}
+                    {gramPrice(l.spotAtPurchase, hidden)}
+                    {l.premiumRate != null ? `, ágio ${formatPct(l.premiumRate * 100, 2)}` : ""})
+                  </p>
+                </li>
+              ))}
+            </ul>
+            <div className="hidden overflow-x-auto rounded-lg border border-border sm:block">
+              <table className="w-full text-sm">
+                <caption className="sr-only">Compras em aberto</caption>
+                <thead className="text-xs uppercase text-muted-foreground">
+                  <tr className="border-b border-border text-left">
+                    <th scope="col" className="px-3 py-2 font-medium">
+                      Data
+                    </th>
+                    <th scope="col" className="px-3 py-2 text-right font-medium">
+                      Pago
+                    </th>
+                    <th scope="col" className="px-3 py-2 text-right font-medium">
+                      €/g pago
+                    </th>
+                    <th scope="col" className="px-3 py-2 text-right font-medium">
+                      Spot
+                    </th>
+                    <th scope="col" className="px-3 py-2 text-right font-medium">
+                      Ágio
+                    </th>
+                    <th scope="col" className="px-3 py-2 text-right font-medium">
+                      Gramas
+                    </th>
+                    <th scope="col" className="px-3 py-2 text-right font-medium">
+                      Hoje
+                    </th>
+                    <th scope="col" className="px-3 py-2 text-right font-medium">
+                      Resultado
+                    </th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody>
+                  {s.lots.map((l) => (
+                    <tr key={l.id} className="border-b border-border/60 last:border-0">
+                      <td className="px-3 py-2">{formatDatePt(l.traded_at)}</td>
+                      <td className="px-3 py-2 text-right">{privateEUR(l.paid, hidden)}</td>
+                      <td className="px-3 py-2 text-right">{gramPrice(l.paidPerGram, hidden)}</td>
+                      <td className="px-3 py-2 text-right">
+                        {gramPrice(l.spotAtPurchase, hidden)}
+                      </td>
+                      <td className="px-3 py-2 text-right">
+                        {l.premiumRate != null ? formatPct(l.premiumRate * 100, 2) : "—"}
+                      </td>
+                      <td className="px-3 py-2 text-right">
+                        {gramsOnly(l.gramsNow, hidden)}
+                        {Math.abs(l.gramsBought - l.gramsNow) >= 0.005 && (
+                          <span className="block whitespace-nowrap text-xs text-muted-foreground">
+                            de {gramsOnly(l.gramsBought, hidden)}
+                          </span>
+                        )}
+                      </td>
+                      <td className="px-3 py-2 text-right">{privateEUR(l.valueNow, hidden)}</td>
+                      <td className={cn("px-3 py-2 text-right", tone(l.pl))}>
+                        {privateEUR(l.pl, hidden)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
         )}
         <p className="mt-1 text-xs text-muted-foreground">
           Custódia coletiva: cada taxa retira gramas a todas as compras na proporção; o valor pago
@@ -182,50 +242,79 @@ export function MetalPositionPanel({
         {expenses.length === 0 ? (
           <p className="text-sm text-muted-foreground">Sem taxas registadas.</p>
         ) : (
-          <div className="max-h-56 overflow-auto rounded-lg border border-border">
-            <table className="w-full text-sm">
-              <thead className="sticky top-0 z-10 bg-popover text-xs uppercase text-muted-foreground">
-                <tr className="border-b border-border text-left">
-                  <th className="px-3 py-2 font-medium">Data</th>
-                  <th className="px-3 py-2 text-right font-medium">Gramas</th>
-                  <th className="px-3 py-2 text-right font-medium">€/g</th>
-                  <th className="px-3 py-2 text-right font-medium">Valor</th>
-                  <th className="px-3 py-2 text-right font-medium">
-                    <span className="sr-only">Ações</span>
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {expenses.map((e) => (
-                  <tr key={e.id} className="border-b border-border/60 last:border-0">
-                    <td className="px-3 py-2">{formatDatePt(e.incurred_at)}</td>
-                    <td className="px-3 py-2 text-right">
-                      {Number(e.grams_deducted) > 0
-                        ? `−${formatNumber(Number(e.grams_deducted), 2)}`
-                        : "pago em €"}
-                    </td>
-                    <td className="px-3 py-2 text-right">
-                      {e.price_per_gram != null ? formatNumber(Number(e.price_per_gram), 4) : "—"}
-                    </td>
-                    <td className="px-3 py-2 text-right">{privateEUR(Number(e.amount), hidden)}</td>
-                    <td className="px-3 py-2">
-                      <div className="flex justify-end">
-                        <button
-                          type="button"
-                          aria-label="Apagar taxa"
-                          title="Apagar"
-                          className="rounded-lg p-1.5 text-muted-foreground transition-colors hover:bg-destructive/15 hover:text-destructive"
-                          onClick={() => onDeleteExpense(e)}
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </button>
-                      </div>
-                    </td>
+          <>
+            <ul className="divide-y divide-border/60 rounded-lg border border-border text-sm sm:hidden">
+              {expenses.map((e) => (
+                <li key={e.id} className="flex items-center gap-2 py-1.5 pl-3 pr-1">
+                  <div className="min-w-0 flex-1">
+                    <p className="font-medium">
+                      {privateEUR(Number(e.amount), hidden)}{" "}
+                      <span className="font-normal text-muted-foreground">
+                        {formatDatePt(e.incurred_at)}
+                      </span>
+                    </p>
+                    <p className="num text-xs text-muted-foreground">
+                      {Number(e.grams_deducted) > 0 ? (
+                        <>
+                          {gramsOnly(-Number(e.grams_deducted), hidden)} g
+                          {e.price_per_gram != null &&
+                            ` a ${formatNumber(Number(e.price_per_gram), 4)} €/g`}
+                        </>
+                      ) : (
+                        "Pago em dinheiro"
+                      )}
+                    </p>
+                  </div>
+                  {deleteFee(e)}
+                </li>
+              ))}
+            </ul>
+            <div className="hidden max-h-56 overflow-auto rounded-lg border border-border sm:block">
+              <table className="w-full text-sm">
+                <caption className="sr-only">Taxas de armazenamento</caption>
+                <thead className="sticky top-0 z-10 bg-popover text-xs uppercase text-muted-foreground">
+                  <tr className="border-b border-border text-left">
+                    <th scope="col" className="px-3 py-2 font-medium">
+                      Data
+                    </th>
+                    <th scope="col" className="px-3 py-2 text-right font-medium">
+                      Gramas
+                    </th>
+                    <th scope="col" className="px-3 py-2 text-right font-medium">
+                      €/g
+                    </th>
+                    <th scope="col" className="px-3 py-2 text-right font-medium">
+                      Valor
+                    </th>
+                    <th scope="col" className="px-3 py-2 text-right font-medium">
+                      <span className="sr-only">Ações</span>
+                    </th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody>
+                  {expenses.map((e) => (
+                    <tr key={e.id} className="border-b border-border/60 last:border-0">
+                      <td className="px-3 py-2">{formatDatePt(e.incurred_at)}</td>
+                      <td className="px-3 py-2 text-right">
+                        {Number(e.grams_deducted) > 0
+                          ? gramsOnly(-Number(e.grams_deducted), hidden)
+                          : "pago em €"}
+                      </td>
+                      <td className="px-3 py-2 text-right">
+                        {e.price_per_gram != null ? formatNumber(Number(e.price_per_gram), 4) : "—"}
+                      </td>
+                      <td className="px-3 py-2 text-right">
+                        {privateEUR(Number(e.amount), hidden)}
+                      </td>
+                      <td className="px-3 py-2">
+                        <div className="flex justify-end">{deleteFee(e)}</div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
         )}
       </section>
     </div>

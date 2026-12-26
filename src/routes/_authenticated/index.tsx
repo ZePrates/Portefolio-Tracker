@@ -24,7 +24,7 @@ import { getAllocation, getFireProgress } from "@/lib/goals.functions";
 import { DashboardHero, DashboardHeroSkeleton } from "@/components/dashboard-hero";
 import { heroSeries, periodChange } from "@/lib/dashboard-period";
 import { listAssets, listDividends, listTransactions } from "@/lib/portfolio.functions";
-import { getExposure } from "@/lib/exposure.functions";
+import { getExposureSummary } from "@/lib/exposure.functions";
 import { getScramble } from "@/lib/scramble.functions";
 import { scramblePassiveIncome } from "@/lib/scramble";
 import { updateAllPrices } from "@/lib/prices.functions";
@@ -34,6 +34,7 @@ import { dismissDataQualityAlerts, getDataQualityAlerts } from "@/lib/data-quali
 import { alertKey, type DataQualityAlert } from "@/lib/data-quality";
 import { cn } from "@/lib/utils";
 import { type Asset, isOpenPosition } from "@/lib/portfolio-types";
+import { withAnnounced } from "@/lib/announced-dividends";
 import type { DividendRecord } from "@/lib/dividends";
 import {
   type PeriodKey,
@@ -101,11 +102,15 @@ function AlertList({
             <ShieldAlert aria-hidden className="h-3 w-3" />
             {a.severity === "error" ? "Erro" : a.severity === "warning" ? "Aviso" : "Info"}
           </Badge>
-          <p className="min-w-0 flex-1 text-sm">{a.message}</p>
+          <p className="min-w-0 flex-1 text-sm">
+            {/* Sem o nome, "Preço com mais de 3 dias" não dizia de que ativo se tratava. */}
+            {a.assetName && <span className="font-medium">{a.assetName}: </span>}
+            {a.message}
+          </p>
           {a.href && (
             <Link
               to={a.href}
-              className="shrink-0 rounded-md bg-foreground/[0.06] px-2.5 py-1 text-sm font-medium transition-colors hover:bg-foreground/10"
+              className="tap shrink-0 rounded-md bg-foreground/[0.06] px-2.5 py-1 text-sm font-medium transition-colors hover:bg-foreground/10"
             >
               Abrir
             </Link>
@@ -113,9 +118,9 @@ function AlertList({
           <button
             type="button"
             onClick={() => onDismiss(a)}
-            aria-label="Dispensar aviso"
+            aria-label={`Dispensar aviso: ${a.assetName ? `${a.assetName}, ` : ""}${a.message}`}
             title="Dispensar aviso"
-            className="-m-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-foreground/10 hover:text-foreground"
+            className="tap -m-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-foreground/10 hover:text-foreground"
           >
             <X aria-hidden className="h-4 w-4" />
           </button>
@@ -145,7 +150,9 @@ function AlertsStrip({
 }) {
   const n = alerts.length;
   const title = `${n} ${n === 1 ? "aviso" : "avisos"} nos teus dados`;
-  const preview = alerts.slice(0, 2).map((a) => a.message);
+  const preview = alerts
+    .slice(0, 2)
+    .map((a) => (a.assetName ? `${a.assetName}: ${a.message}` : a.message));
   const extra = n - preview.length;
   const panelId = "alerts-strip-panel";
   return (
@@ -218,7 +225,7 @@ function DashboardPage() {
   const fetchAssets = useServerFn(listAssets);
   const fetchDividends = useServerFn(listDividends);
   const fetchTransactions = useServerFn(listTransactions);
-  const fetchExposure = useServerFn(getExposure);
+  const fetchExposure = useServerFn(getExposureSummary);
   const fetchFire = useServerFn(getFireProgress);
   const fetchAlerts = useServerFn(getDataQualityAlerts);
   const fetchSnapshots = useServerFn(listPortfolioSnapshots);
@@ -249,7 +256,7 @@ function DashboardPage() {
   const refreshPrices = async () => {
     if (refreshing) return;
     setRefreshing(true);
-    const toastId = toast.loading("A obter cotações...");
+    const toastId = toast.loading("A obter cotações…");
     try {
       const res = (await refreshFn({ data: { class: null } })) as {
         updated: number;
@@ -290,11 +297,11 @@ function DashboardPage() {
     queryFn: () => fetchDividends(),
   });
   const { data: txRaw } = useQuery({
-    queryKey: ["transactions", "all"],
+    queryKey: ["transactions"],
     queryFn: () => fetchTransactions({ data: { assetId: null } }),
   });
   const { data: exposureRaw } = useQuery({
-    queryKey: ["exposure"],
+    queryKey: ["exposure", "summary"],
     queryFn: () => fetchExposure(),
   });
   const { data: fire } = useQuery({ queryKey: ["fire"], queryFn: () => fetchFire() });
@@ -357,8 +364,11 @@ function DashboardPage() {
   const p2pIncome = useMemo(() => scramblePassiveIncome(scramble ?? null, todayISO()), [scramble]);
   const passive = useMemo(() => [...dividends, ...p2pIncome.records], [dividends, p2pIncome]);
   const upcomingIncome = useMemo(
-    () => (calendar ? [...calendar.events, ...p2pIncome.upcoming] : undefined),
-    [calendar, p2pIncome],
+    () =>
+      calendar
+        ? [...withAnnounced(calendar.events, dividends, todayISO()), ...p2pIncome.upcoming]
+        : undefined,
+    [calendar, dividends, p2pIncome],
   );
   const divs = useMemo(() => dividendSummary(passive, range), [passive, range]);
   const last12 = useMemo(() => dividendSummary(passive, periodRange("1y")).period, [passive]);
@@ -422,7 +432,9 @@ function DashboardPage() {
       className="min-h-11 sm:min-h-[34px] sm:py-1"
     >
       {!refreshing && <RefreshCw aria-hidden className="h-[15px] w-[15px]" />}
-      Atualizar<span className="hidden sm:inline"> cotações</span>
+      <span>
+        Atualizar<span className="hidden sm:inline"> cotações</span>
+      </span>
     </Button>
   );
 

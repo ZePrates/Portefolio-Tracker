@@ -1,6 +1,6 @@
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { CalendarDays } from "lucide-react";
 import {
   Badge,
@@ -15,12 +15,17 @@ import { DividendCalendarView } from "@/components/dividend-calendar-view";
 import { usePrivateMode } from "@/components/private-mode";
 import { getDividendCalendar } from "@/lib/insights.functions";
 import { todayLisbon } from "@/lib/dates";
-import type { ProjectedDividend } from "@/lib/dividend-calendar";
-import { formatDatePt, formatQuantity } from "@/lib/format";
-import { cn } from "@/lib/utils";
+import { listDividends } from "@/lib/portfolio.functions";
+import { withAnnounced, type CalendarEvent } from "@/lib/announced-dividends";
+import type { Dividend } from "@/lib/portfolio-types";
+import { formatDatePt } from "@/lib/format";
+import { privateQuantity } from "@/components/private-quantity";
 import { privateEUR, privateMoney } from "@/components/private-value";
 
 const HORIZONS = [6, 12, 24] as const;
+
+const originBadge = (e: CalendarEvent) =>
+  e.announced ? <Badge tone="info">Anunciado</Badge> : <Badge>Projetado</Badge>;
 
 /** Projeção dos próximos dividendos (separador "Calendário" da página Dividendos). */
 export function DividendCalendarPanel() {
@@ -31,9 +36,20 @@ export function DividendCalendarPanel() {
   const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ["dividend-calendar", months],
     queryFn: () => fetchCalendar({ data: { months } }),
+    placeholderData: keepPreviousData,
   });
+  const fetchDividends = useServerFn(listDividends);
+  const dividendsQ = useQuery({ queryKey: ["dividends"], queryFn: () => fetchDividends() });
 
-  const columns: Column<ProjectedDividend>[] = [
+  const today = todayLisbon();
+  const events = useMemo(
+    () => withAnnounced(data?.events ?? [], (dividendsQ.data ?? []) as Dividend[], today),
+    [data?.events, dividendsQ.data, today],
+  );
+  const announced = events.filter((e) => e.announced);
+  const sum = (rows: CalendarEvent[], key: "net" | "gross") => rows.reduce((s, e) => s + e[key], 0);
+
+  const columns: Column<CalendarEvent>[] = [
     {
       id: "payment",
       header: "Pagamento",
@@ -49,8 +65,14 @@ export function DividendCalendarPanel() {
       cell: (e) => <span className="font-medium">{e.assetName}</span>,
     },
     {
+      id: "origin",
+      header: "Origem",
+      sortValue: (e) => (e.announced ? 0 : 1),
+      cell: originBadge,
+    },
+    {
       id: "ex",
-      header: "Ex-date",
+      header: "Ex-dividendo",
       defaultHidden: true,
       sortValue: (e) => e.exDate,
       cell: (e) => formatDatePt(e.exDate),
@@ -60,7 +82,7 @@ export function DividendCalendarPanel() {
       header: "Qtd.",
       align: "right",
       sortValue: (e) => e.quantity,
-      cell: (e) => formatQuantity(e.quantity),
+      cell: (e) => privateQuantity(e.quantity, hidden),
     },
     {
       id: "perShare",
@@ -87,13 +109,15 @@ export function DividendCalendarPanel() {
     },
   ];
 
-  const card = (e: ProjectedDividend) => (
+  const card = (e: CalendarEvent) => (
     <div className="flex items-start justify-between gap-3">
       <div className="min-w-0">
         <p className="font-medium leading-snug">{e.assetName}</p>
         <p className="text-xs text-muted-foreground">
-          {formatDatePt(e.paymentDate)} · {formatQuantity(e.quantity)} un.
+          {formatDatePt(e.paymentDate)}
+          {e.quantity > 0 && <> · {privateQuantity(e.quantity, hidden)} un.</>}
         </p>
+        {e.announced && <div className="mt-1">{originBadge(e)}</div>}
       </div>
       <div className="shrink-0 text-right">
         <p className="num font-semibold">{privateEUR(e.net, hidden)}</p>
@@ -106,7 +130,8 @@ export function DividendCalendarPanel() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="max-w-xl text-sm text-muted-foreground">
-          Estimada a partir do histórico de cada ativo e da retenção na fonte do país.
+          Junta os dividendos já anunciados aos projetados pelo histórico de cada ativo, com a
+          retenção na fonte do país.
         </p>
         <Segmented
           label="Horizonte"
@@ -117,43 +142,55 @@ export function DividendCalendarPanel() {
         />
       </div>
 
-      {isError ? (
-        <ErrorState onRetry={() => void refetch()} />
-      ) : isLoading || !data ? (
+      {isError || dividendsQ.isError ? (
+        <ErrorState
+          onRetry={() => {
+            if (isError) void refetch();
+            if (dividendsQ.isError) void dividendsQ.refetch();
+          }}
+        />
+      ) : isLoading || dividendsQ.isLoading || !data ? (
         <KpiGridSkeleton count={3} />
       ) : (
         <>
           <div className="grid grid-cols-2 gap-3 md:gap-4 lg:grid-cols-3">
             <MetricCard
               label={`Líquido previsto (${months} meses)`}
-              value={privateEUR(data.totalNet, hidden)}
+              value={privateEUR(sum(events, "net"), hidden)}
+              sub={
+                announced.length > 0 ? (
+                  <>já anunciados: {privateEUR(sum(announced, "net"), hidden)}</>
+                ) : (
+                  "Só projeção: nada anunciado neste momento"
+                )
+              }
               className="col-span-2 lg:col-span-1"
             />
-            <MetricCard label="Bruto previsto" value={privateEUR(data.totalGross, hidden)} />
-            <MetricCard label="Pagamentos previstos" value={String(data.events.length)} />
+            <MetricCard label="Bruto previsto" value={privateEUR(sum(events, "gross"), hidden)} />
+            <MetricCard label="Pagamentos previstos" value={String(events.length)} />
           </div>
 
           <Card
             title="Calendário"
             icon={<CalendarDays aria-hidden className="h-4 w-4 text-primary" />}
-            description="Estimativa; os valores reais dependem das decisões de cada empresa."
+            description="Os projetados são estimativas: o valor real depende da decisão de cada empresa."
           >
-            {data.events.length === 0 ? (
+            {events.length === 0 ? (
               <p className="py-8 text-center text-sm text-muted-foreground">
                 Sem pagamentos projetados: faltam dividendos no histórico.
               </p>
             ) : (
-              <DividendCalendarView events={data.events} today={todayLisbon()} months={months} />
+              <DividendCalendarView events={events} today={today} months={months} />
             )}
           </Card>
 
-          {data.events.length > 0 && (
+          {events.length > 0 && (
             <section aria-labelledby="cal-lista" className="space-y-3">
               <h2 id="cal-lista" className="text-base font-semibold">
                 Pagamentos previstos
               </h2>
               <DataTable
-                rows={data.events}
+                rows={events}
                 columns={columns}
                 rowKey={(e) => `${e.assetId}-${e.exDate}-${e.paymentDate}`}
                 caption="Pagamentos de dividendos previstos"
@@ -171,9 +208,12 @@ export function DividendCalendarPanel() {
             <Card title="Fora da projeção" description="Ativos sem histórico suficiente.">
               <ul className="space-y-1.5 text-sm">
                 {data.skipped.map((s) => (
-                  <li key={s.assetId} className="flex items-center justify-between gap-3">
-                    <span className="min-w-0 truncate">{s.assetName}</span>
-                    <Badge className="shrink-0">{s.reason}</Badge>
+                  <li
+                    key={s.assetId}
+                    className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1"
+                  >
+                    <span className="min-w-0">{s.assetName}</span>
+                    <Badge>{s.reason}</Badge>
                   </li>
                 ))}
               </ul>

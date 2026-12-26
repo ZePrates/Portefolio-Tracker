@@ -17,6 +17,7 @@ import { ALL_NAV, CLASS_ROUTES, GO_SHORTCUTS, NAV_GROUPS } from "@/components/na
 import { usePrivateMode } from "@/components/private-mode";
 import { useTheme } from "@/components/theme";
 import { Modal } from "@/components/ui-bits";
+import { useCloseRequest, useReturnFocus } from "@/components/ui/close-request";
 import { listAssets } from "@/lib/portfolio.functions";
 import { type Asset, CLASS_LABELS } from "@/lib/portfolio-types";
 import { normalizeSearch } from "@/lib/table";
@@ -56,6 +57,8 @@ export function AppShellProvider({ children }: { children: ReactNode }) {
 
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
+  useCloseRequest(paletteOpen, () => setPaletteOpen(false));
+  const returnFocus = useReturnFocus();
 
   const { data: assetsRaw } = useQuery({
     queryKey: ["assets"],
@@ -118,7 +121,10 @@ export function AppShellProvider({ children }: { children: ReactNode }) {
       <DialogPrimitive.Root open={paletteOpen} onOpenChange={setPaletteOpen}>
         <DialogPrimitive.Portal>
           <DialogPrimitive.Overlay className="fixed inset-0 z-[60] bg-background/80 backdrop-blur-sm data-[state=open]:animate-in data-[state=open]:fade-in-0" />
-          <DialogPrimitive.Content className="fixed left-1/2 top-[12%] z-[60] w-[calc(100%-2rem)] max-w-xl -translate-x-1/2 overflow-hidden rounded-xl border border-border bg-popover text-popover-foreground shadow-xl data-[state=open]:animate-in data-[state=open]:zoom-in-95">
+          <DialogPrimitive.Content
+            {...returnFocus}
+            className="fixed left-1/2 top-[12%] z-[60] w-[calc(100%-2rem)] max-w-xl -translate-x-1/2 overflow-hidden rounded-xl border border-border bg-popover text-popover-foreground shadow-xl data-[state=open]:animate-in data-[state=open]:zoom-in-95"
+          >
             <DialogPrimitive.Title className="sr-only">Pesquisa global</DialogPrimitive.Title>
             <DialogPrimitive.Description className="sr-only">
               Pesquisa páginas, ativos e ações. Usa as setas para escolher e Enter para abrir.
@@ -138,7 +144,7 @@ export function AppShellProvider({ children }: { children: ReactNode }) {
                         <item.icon aria-hidden className="mr-2 h-4 w-4 opacity-70" />
                         {item.label}
                         {item.key && (
-                          <span className="ml-auto text-xs text-muted-foreground">
+                          <span className="ml-auto text-xs text-muted-foreground pointer-coarse:hidden">
                             g {item.key}
                           </span>
                         )}
@@ -173,7 +179,9 @@ export function AppShellProvider({ children }: { children: ReactNode }) {
                   >
                     <Eye aria-hidden className="mr-2 h-4 w-4 opacity-70" />
                     {hidden ? "Mostrar valores" : "Esconder valores"} (modo privado)
-                    <span className="ml-auto text-xs text-muted-foreground">p</span>
+                    <span className="ml-auto text-xs text-muted-foreground pointer-coarse:hidden">
+                      p
+                    </span>
                   </CommandItem>
                   {(
                     [
@@ -203,7 +211,9 @@ export function AppShellProvider({ children }: { children: ReactNode }) {
                   >
                     <Keyboard aria-hidden className="mr-2 h-4 w-4 opacity-70" />
                     Atalhos de teclado
-                    <span className="ml-auto text-xs text-muted-foreground">?</span>
+                    <span className="ml-auto text-xs text-muted-foreground pointer-coarse:hidden">
+                      ?
+                    </span>
                   </CommandItem>
                 </CommandGroup>
               </CommandList>

@@ -130,6 +130,100 @@ describe("computeLookThrough", () => {
   });
 });
 
+describe("computeLookThrough — composição real dos ETFs", () => {
+  const row = (name: string, weight: number, over = {}) => ({
+    name,
+    symbol: null,
+    weight,
+    country: null,
+    sector: null,
+    ...over,
+  });
+
+  it("a liquidez de um ETF não é uma empresa, mas também não é composição em falta", () => {
+    const r = computeLookThrough(
+      [
+        pos({
+          assetId: "e",
+          value: 100,
+          holdings: [
+            row("Apple", 0.4, { asset_class: "Equity" }),
+            row("USD CASH", 0.6, { asset_class: "Cash" }),
+          ],
+        }),
+      ],
+      100,
+    );
+    expect(r.companies.map((c) => c.label)).toEqual(["Apple"]);
+    expect(r.unknownWeight).toBeCloseTo(0, 10);
+  });
+
+  it("um ETF por sincronizar é composição desconhecida, não uma empresa", () => {
+    const r = computeLookThrough(
+      [
+        pos({ assetId: "novo", value: 60 }),
+        pos({ assetId: "e", value: 40, holdings: [row("Apple", 1)] }),
+      ],
+      100,
+    );
+    expect(r.companies).toHaveLength(1);
+    expect(r.companies[0]?.weight).toBeCloseTo(0.4, 10);
+    expect(r.unknownWeight).toBeCloseTo(0.6, 10);
+  });
+
+  it("o simulador e a página usam a mesma identidade (GOOGL direta + GOOG na Vanguard)", () => {
+    const positions = [
+      pos({
+        assetId: "e",
+        value: 1000,
+        holdings: [row("Alphabet Inc", 0.05, { symbol: "GOOG", isin: "US02079K1079" })],
+      }),
+      pos({
+        assetId: "g",
+        name: "Google",
+        class: "acao_crescimento",
+        ticker: "GOOGL",
+        value: 100,
+      }),
+    ];
+    const r = computeLookThrough(positions, 1100);
+    expect(r.companies[0]?.weight).toBeCloseTo(150 / 1100, 10);
+    expect(computeExposure(positions).companies[0]?.pct).toBeCloseTo(15000 / 1100, 8);
+  });
+});
+
+describe("avisos de concentração", () => {
+  it("com metais e P2P e os ETFs completos, não há aviso de dados incompletos", () => {
+    const us = [{ dimension: "country" as const, value: "France", weight: 1 }];
+    const positions = [
+      pos({ assetId: "a", name: "A", class: "acao_dividendo", value: 90, exposures: us }),
+      pos({ assetId: "m", name: "Prata", class: "metal", value: 10 }),
+    ];
+    const r = portfolioIntelligence(
+      [a("a", 90, "acao_dividendo"), a("m", 10, "metal")],
+      computeExposure(positions),
+      positions,
+    );
+    expect(r.risks.some((x) => x.includes("incompletos"))).toBe(false);
+  });
+
+  it("nunca sugere vender nem reduzir o número de ETFs", () => {
+    const positions = [
+      pos({
+        assetId: "e",
+        value: 1000,
+        holdings: [
+          { name: "Apple", symbol: "AAPL", weight: 0.6, country: "US", sector: "Technology" },
+        ],
+      }),
+    ];
+    const r = portfolioIntelligence([a("e", 1000, "etf")], computeExposure(positions), positions);
+    expect(r.risks.length).toBeGreaterThan(1);
+    const text = r.recommendations.join(" ");
+    expect(text).not.toMatch(/consolid|menos ETFs|reduzir o número|evitar/i);
+  });
+});
+
 describe("exposure coverage (dimensão geografia/setor, não muda com esta correção)", () =>
   it("sinaliza cobertura incompleta e reduz a confiança do score", () => {
     const r = portfolioIntelligence([a("A", 900, "etf"), a("B", 100, "reit")], {
@@ -151,7 +245,8 @@ describe("exposure coverage (dimensão geografia/setor, não muda com esta corre
         topSector: 0,
         topCurrency: 0,
       },
-      coverage: 70,
+      coverage: 60,
+      securitiesCoverage: 70,
     });
     expect(r.metrics.coverage).toBe(70);
     expect(r.risks.some((x) => x.includes("cobertura de 70,0\u00a0%"))).toBe(true);

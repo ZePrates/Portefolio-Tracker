@@ -36,11 +36,31 @@ describe("etfOverlap", () => {
       {
         assetId: "b",
         name: "B",
-        holdings: [{ name: "Apple", isin: "US5949181045", symbol: "SAME", weight: 0.2 }],
+        holdings: [{ name: "Microsoft", isin: "US5949181045", symbol: "SAME", weight: 0.2 }],
       },
     ]);
     expect(pairs[0]?.overlap).toBe(0);
     expect(pairs[0]?.commonCount).toBe(0);
+  });
+  it("compara por empresa quando as gestoras publicam classes diferentes (Alphabet)", () => {
+    const [pair] = etfOverlap([
+      {
+        assetId: "ishares",
+        name: "A",
+        holdings: [
+          { name: "ALPHABET CLASS A", isin: "US02079K3059", symbol: "GOOGL", weight: 0.026 },
+          { name: "ALPHABET CLASS C", isin: "US02079K1079", symbol: "GOOG", weight: 0.024 },
+        ],
+      },
+      {
+        assetId: "vanguard",
+        name: "B",
+        holdings: [{ name: "Alphabet Inc", isin: "US02079K1079", symbol: "GOOG", weight: 0.049 }],
+      },
+    ]);
+    // Antes só casava a classe C: 2,4 % em vez de 4,9 %.
+    expect(pair?.overlap).toBeCloseTo(0.049);
+    expect(pair?.commonCount).toBe(1);
   });
   const world = {
     assetId: "vwce",

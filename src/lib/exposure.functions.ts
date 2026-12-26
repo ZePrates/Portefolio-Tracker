@@ -358,7 +358,6 @@ export interface AssetExposureMeta {
   holdingsSyncedAt: string | null;
 }
 
-/** Leitura consolidada: lê exclusivamente da base de dados (sem chamadas externas). */
 /** Carrega posições, exposições e holdings e calcula o relatório de exposição (partilhado com o assistente). */
 export async function loadExposure(supabase: SupabaseClient<Database>) {
   const [assetsRes, exposuresRes, holdingsRes, profilesRes] = await Promise.all([
@@ -367,7 +366,14 @@ export async function loadExposure(supabase: SupabaseClient<Database>) {
       supabase.from("asset_exposures").select("*").order("id").range(from, to),
     ),
     readExposurePages((from, to) =>
-      supabase.from("etf_holdings").select("*").order("id").range(from, to),
+      supabase
+        .from("etf_holdings")
+        // Só as colunas usadas: são milhares de linhas e o resto era mais de metade do peso.
+        .select(
+          "asset_id, holding_name, holding_symbol, isin, asset_class, weight, country, sector, currency, as_of_date, source",
+        )
+        .order("id")
+        .range(from, to),
     ),
     supabase.from("asset_profiles").select("*"),
   ]);
@@ -476,6 +482,24 @@ export async function loadExposure(supabase: SupabaseClient<Database>) {
 export const getExposure = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(({ context }) => loadExposure(context.supabase));
+
+/** Resumo para o Dashboard: só os 5 maiores países, setores e empresas, sem as composições. */
+export const getExposureSummary = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const { report } = await loadExposure(context.supabase);
+    const top = (list: { value: string; amount: number; pct: number }[]) =>
+      list.slice(0, 5).map(({ value, amount, pct }) => ({ value, amount, pct }));
+    return {
+      report: {
+        country: top(report.country),
+        sector: top(report.sector),
+        companies: report.companies
+          .slice(0, 5)
+          .map(({ name, amount, pct }) => ({ name, amount, pct })),
+      },
+    };
+  });
 
 export interface AssetExposureDetail {
   assetId: string;

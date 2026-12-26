@@ -5,6 +5,8 @@
 
 import { addDaysISO } from "@/lib/dates";
 import { replayLedger, totalQuantity, type LedgerEntry } from "@/lib/fifo";
+import { formatDatePt, formatPercent } from "@/lib/format";
+import { isolatedSpikes } from "@/lib/price-history";
 import { withholdingRateFor, type TaxableAsset } from "@/lib/tax";
 
 export type AlertSeverity = "error" | "warning" | "info";
@@ -18,6 +20,8 @@ export type AlertCode =
   | "missing_isin"
   | "etf_no_holdings"
   | "etf_low_coverage"
+  | "etf_stale_composition"
+  | "suspect_close"
   | "dividend_without_tax"
   | "unknown_withholding"
   | "estimated_payment_dates"
@@ -71,6 +75,10 @@ export interface DqInput {
   dividends: DqDividend[];
   /** Soma dos pesos das holdings conhecidas por ETF (0..1). */
   holdingsCoverage: Map<string, number>;
+  /** Data de referência mais recente da composição de cada ETF (YYYY-MM-DD). */
+  holdingsAsOf?: Map<string, string>;
+  /** Fechos diários recentes por ativo, para assinalar picos de um só dia. */
+  closes?: Map<string, { date: string; close: number }[]>;
   today: string;
   /** Dias até um preço ser considerado desatualizado. */
   stalePriceDays?: number;
@@ -80,6 +88,10 @@ export interface DqInput {
 
 /** Sem importar há mais de um mês, o calendário e os juros ficam desatualizados. */
 const P2P_STALE_DAYS = 40;
+/** As gestoras publicam a composição todos os meses; 60 dias dão folga ao atraso. */
+const COMPOSITION_STALE_DAYS = 60;
+/** Um pico mais antigo já não mexe no minigráfico nem nas variações 1S e 1M. */
+const SPIKE_RECENT_DAYS = 35;
 
 const SEVERITY_ORDER: Record<AlertSeverity, number> = { error: 0, warning: 1, info: 2 };
 
@@ -105,7 +117,7 @@ export function dataQualityAlerts(input: DqInput): DataQualityAlert[] {
 
     // Livro de movimentos vs agregados guardados.
     const txs = txByAsset.get(a.id) ?? [];
-    if (txs.length > 0 && isSecurity(a.class)) {
+    if (txs.length > 0 && a.class !== "p2p") {
       try {
         const held = totalQuantity(replayLedger(txs).lots);
         if (Math.abs(held - (Number(a.quantity) || 0)) > 1e-6) {
@@ -113,7 +125,8 @@ export function dataQualityAlerts(input: DqInput): DataQualityAlert[] {
             ...ref,
             code: "ledger_mismatch",
             severity: "error",
-            message: `Quantidade guardada (${a.quantity}) difere do livro de movimentos (${Number(held.toFixed(6))}).`,
+            message:
+              "A quantidade guardada não bate certo com os movimentos: compara-a na ficha do ativo.",
           });
         }
       } catch (e) {
@@ -134,7 +147,7 @@ export function dataQualityAlerts(input: DqInput): DataQualityAlert[] {
         ...ref,
         code: "p2p_stale_import",
         severity: "warning",
-        message: `Último movimento importado a ${p2pLast}: importa os relatórios mais recentes da plataforma.`,
+        message: `Último movimento importado a ${formatDatePt(p2pLast)}: importa os relatórios mais recentes da plataforma.`,
       });
     }
 
@@ -149,7 +162,7 @@ export function dataQualityAlerts(input: DqInput): DataQualityAlert[] {
           code: "stale_price",
           severity: "warning",
           message: a.price_updated_at
-            ? `Preço com mais de ${staleDays} dias (última atualização ${a.price_updated_at.slice(0, 10)}).`
+            ? `Preço com mais de ${staleDays} dias (última atualização ${formatDatePt(a.price_updated_at)}).`
             : "Preço nunca atualizado automaticamente.",
         });
       }
@@ -189,6 +202,31 @@ export function dataQualityAlerts(input: DqInput): DataQualityAlert[] {
           message: `Composição conhecida cobre só ${Math.round(coverage * 100)}% do ETF.`,
         });
       }
+      const asOf = input.holdingsAsOf?.get(a.id);
+      if (coverage > 0 && asOf && asOf < addDaysISO(today, -COMPOSITION_STALE_DAYS)) {
+        out.push({
+          ...ref,
+          code: "etf_stale_composition",
+          severity: "warning",
+          message: `Composição com data de ${formatDatePt(asOf)} (mais de ${COMPOSITION_STALE_DAYS} dias): a exposição por empresa, país e setor pode já não ser esta.`,
+        });
+      }
+    }
+  }
+
+  // Fechos isolados: distorcem o minigráfico e as variações, não o valor atual.
+  for (const a of assets) {
+    const recent = isolatedSpikes(input.closes?.get(a.id) ?? []).filter(
+      (s) => s.date >= addDaysISO(today, -SPIKE_RECENT_DAYS),
+    );
+    for (const s of recent) {
+      out.push({
+        assetId: a.id,
+        assetName: a.name,
+        code: "suspect_close",
+        severity: "info",
+        message: `Fecho de ${formatDatePt(s.date)} parece errado na fonte (${formatPercent(s.changePct)}, desfeito no dia seguinte): distorce o minigráfico e as variações recentes, não o valor atual.`,
+      });
     }
   }
 
@@ -208,7 +246,9 @@ export function dataQualityAlerts(input: DqInput): DataQualityAlert[] {
     if (wht.rate > 0 && !(Number(d.tax_amount ?? 0) > 0)) {
       noTax.set(a.id, (noTax.get(a.id) ?? 0) + 1);
     }
-    if (d.payment_date_estimated) estimated.set(a.id, (estimated.get(a.id) ?? 0) + 1);
+    // Os que ainda não foram pagos não têm nada para confirmar.
+    if (d.payment_date_estimated && d.status !== "scheduled")
+      estimated.set(a.id, (estimated.get(a.id) ?? 0) + 1);
   }
   for (const [id, count] of noTax) {
     const a = assetById.get(id)!;
@@ -237,7 +277,7 @@ export function dataQualityAlerts(input: DqInput): DataQualityAlert[] {
       code: "estimated_payment_dates",
       severity: "info",
       count: estimatedTotal,
-      message: `${estimatedTotal} dividendo(s) com data de pagamento estimada (ex-date + 14 dias). Importa o extrato XTB para confirmar.`,
+      message: `${estimatedTotal} dividendo(s) com data de pagamento estimada. Importa o extrato XTB para confirmar.`,
     });
   }
 

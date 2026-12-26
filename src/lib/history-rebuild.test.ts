@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { rebuildHistory, type PriceHistory, type RebuildRow } from "@/lib/history-rebuild";
+import {
+  failedSources,
+  rebuildHistory,
+  snapshotAtClose,
+  type CloseAsset,
+  type PriceHistory,
+  type RebuildRow,
+} from "@/lib/history-rebuild";
 import { TROY_OUNCE_GRAMS } from "@/lib/prices";
 
 const row = (rows: RebuildRow[], date: string, scope = "total") =>
@@ -177,5 +184,176 @@ describe("rebuildHistory", () => {
     });
     expect(r.rows).toEqual([]);
     expect(r.from).toBeNull();
+  });
+});
+
+describe("compra e venda no mesmo dia", () => {
+  it("não deixa unidades fantasma, venham por que ordem vierem", () => {
+    const day = { assetId: "a", date: "2026-01-02", quantity: 10 };
+    const r = rebuildHistory({
+      assets: [{ id: "a", class: "etf", name: "A", symbol: "A" }],
+      transactions: [
+        { ...day, type: "sell", total: 105, realizedPl: 5 },
+        { ...day, type: "buy", total: 100, realizedPl: null },
+      ],
+      prices: new Map([["A", eur([["2026-01-02", 10.5]])]]),
+      fx: new Map(),
+      to: "2026-01-05",
+    });
+    // Antes: a venda corria primeiro, sobre zero, e as 10 unidades ficavam para sempre.
+    expect(r.rows).toEqual([]);
+  });
+});
+
+describe("snapshotAtClose", () => {
+  const asset = (p: Partial<CloseAsset> & { id: string }): CloseAsset => ({
+    class: "etf",
+    name: p.id,
+    symbol: null,
+    quantity: 0,
+    invested: 0,
+    value: 0,
+    unitPriceEur: 0,
+    ...p,
+  });
+  const base = { transactions: [], gramDeductions: [], p2pCash: [], fx: new Map() };
+
+  it("usa o que se detinha nesse dia e o fecho desse dia, não o preço de agora", () => {
+    const rows = snapshotAtClose({
+      ...base,
+      // Agora: 15 unidades a 13 € (5 compradas já no dia seguinte).
+      assets: [asset({ id: "a", quantity: 15, invested: 165, value: 195, unitPriceEur: 13 })],
+      transactions: [
+        {
+          assetId: "a",
+          type: "buy",
+          date: "2026-12-01",
+          quantity: 10,
+          total: 100,
+          realizedPl: null,
+        },
+        {
+          assetId: "a",
+          type: "buy",
+          date: "2026-12-08",
+          quantity: 5,
+          total: 65,
+          realizedPl: null,
+        },
+      ],
+      closes: new Map([
+        [
+          "a",
+          eur([
+            ["2026-12-04", 11],
+            ["2026-12-07", 12],
+            ["2026-12-08", 13],
+          ]),
+        ],
+      ]),
+      date: "2026-12-07",
+    });
+    expect(row(rows, "2026-12-07")).toMatchObject({ invested: 100, value: 120 });
+    expect(rows.every((r) => r.date === "2026-12-07")).toBe(true);
+  });
+
+  it("ao fim de semana vale o fecho de sexta", () => {
+    const rows = snapshotAtClose({
+      ...base,
+      assets: [asset({ id: "a", quantity: 10, invested: 100, value: 130, unitPriceEur: 13 })],
+      closes: new Map([["a", eur([["2026-12-04", 11]])]]),
+      date: "2026-12-06",
+    });
+    expect(row(rows, "2026-12-06")).toMatchObject({ invested: 100, value: 110 });
+  });
+
+  it("moeda estrangeira, prata e P2P: câmbio do dia, gramas e extrato até ao dia", () => {
+    const rows = snapshotAtClose({
+      assets: [
+        asset({ id: "us", class: "reit", quantity: 2, invested: 80, unitPriceEur: 99 }),
+        asset({ id: "ag", class: "metal", buybackDiscount: 0.03, unitPriceEur: 5 }),
+        asset({ id: "p", class: "p2p", invested: 700, value: 760 }),
+      ],
+      transactions: [
+        {
+          assetId: "ag",
+          type: "buy",
+          date: "2026-11-01",
+          quantity: 100,
+          total: 220,
+          realizedPl: null,
+        },
+      ],
+      gramDeductions: [
+        { assetId: "ag", date: "2026-12-04", grams: 10 },
+        { assetId: "ag", date: "2026-12-08", grams: 10 },
+      ],
+      p2pCash: [
+        { assetId: "p", date: "2026-06-01", type: "deposit", amount: 600 },
+        { assetId: "p", date: "2026-12-07", type: "interest", amount: 20 },
+        { assetId: "p", date: "2026-12-08", type: "deposit", amount: 100 },
+      ],
+      closes: new Map([
+        ["us", { currency: "USD", factor: 1, points: [{ date: "2026-12-07", value: 50 }] }],
+        [
+          "ag",
+          {
+            currency: "USD",
+            factor: 1,
+            points: [{ date: "2026-12-07", value: TROY_OUNCE_GRAMS * 2 }],
+          },
+        ],
+      ]),
+      fx: new Map([["USD", [{ date: "2026-12-07", value: 0.9 }]]]),
+      date: "2026-12-07",
+    });
+    expect(row(rows, "2026-12-07", "class:reit")).toMatchObject({ invested: 80, value: 90 });
+    // 90 g × 2 USD × 0,9 × 0,97 = 157,14
+    expect(row(rows, "2026-12-07", "class:metal")).toMatchObject({ invested: 220, value: 157.14 });
+    expect(row(rows, "2026-12-07", "class:p2p")).toMatchObject({ invested: 600, value: 620 });
+    expect(row(rows, "2026-12-07")).toMatchObject({ invested: 900, value: 867.14 });
+  });
+
+  it("sem fecho ou sem câmbio, fica o preço atual e não o de compra", () => {
+    const rows = snapshotAtClose({
+      ...base,
+      assets: [
+        asset({ id: "manual", quantity: 10, invested: 100, unitPriceEur: 13 }),
+        asset({ id: "us", quantity: 1, invested: 10, unitPriceEur: 45 }),
+        asset({
+          id: "ag",
+          class: "metal",
+          quantity: 10,
+          invested: 20,
+          unitPriceEur: 3,
+          buybackDiscount: 0.03,
+        }),
+        asset({ id: "p", class: "p2p", invested: 100, value: 105 }),
+      ],
+      closes: new Map([
+        ["us", { currency: "USD", factor: 1, points: [{ date: "2026-12-07", value: 50 }] }],
+      ]),
+      date: "2026-12-07",
+    });
+    expect(row(rows, "2026-12-07")).toMatchObject({ invested: 230, value: 310 });
+    expect(row(rows, "2026-12-07", "class:p2p")).toMatchObject({ invested: 100, value: 105 });
+  });
+});
+
+describe("failedSources", () => {
+  const assets = [
+    { id: "a", class: "etf", name: "AAA", symbol: "AAA" },
+    { id: "b", class: "etf", name: "BBB", symbol: "BBB" },
+    { id: "c", class: "etf", name: "CCC", symbol: "CCC" },
+  ];
+
+  it("acusa o que costuma existir e falhou; ignora o que nunca existiu", () => {
+    const prices = new Map([["AAA", { ...eur([["2026-01-02", 1]]), currency: "USD" }]]);
+    expect(failedSources({ assets, prices, fx: new Map(), served: new Set(["a", "b"]) })).toEqual([
+      "BBB",
+      "câmbio USD/EUR",
+    ]);
+    const fx = new Map([["USD", [{ date: "2026-01-02", value: 0.9 }]]]);
+    expect(failedSources({ assets, prices, fx, served: new Set(["a"]) })).toEqual([]);
   });
 });

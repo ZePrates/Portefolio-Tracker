@@ -5,12 +5,13 @@
  *   AFFO ≈ FFO − capex de manutenção (estimado em % das amortizações)
  *   NOI  ≈ EBITDA (rendas líquidas dos imóveis)
  *   Cap rate implícita = NOI / valor da empresa
- *   NAV  = NOI / cap rate de mercado − dívida líquida
+ *   NAV  = NOI / cap rate de mercado − dívida líquida − minoritários − preferenciais
  *
  * As contas públicas não trazem o capex de manutenção nem a ocupação: são
  * estimativas e devem ser confirmadas no relatório da empresa.
  */
 
+import { otherClaims } from "@/lib/valuation/financials";
 import { at, cagr, clamp, isNum, safeDiv, span } from "@/lib/valuation/stats";
 import type { AnnualStatements } from "@/lib/valuation/types";
 
@@ -132,9 +133,14 @@ export function analyzeReit(i: ReitInputs): ReitAnalysis {
     (isNum(at(s.operatingIncome)) && isNum(dep) ? at(s.operatingIncome)! + Math.abs(dep) : null);
   const noi = ebitda;
   const forwardFactor = 1 + clamp(i.forwardGrowth ?? 0, -0.3, 0.15);
-  const enterpriseValue = i.marketCap + netDebt + (at(s.minorityInterest) ?? 0);
+  // As mesmas parcelas no EV e no NAV: com a cap rate implícita no preço, o NAV
+  // por ação tem de dar o preço.
+  const claims = otherClaims(s);
+  const enterpriseValue = i.marketCap + netDebt + claims;
   const nav =
-    isNum(noi) && noi > 0 && i.capRate > 0 ? (noi * forwardFactor) / i.capRate - netDebt : null;
+    isNum(noi) && noi > 0 && i.capRate > 0
+      ? (noi * forwardFactor) / i.capRate - netDebt - claims
+      : null;
   const navPerShare = safeDiv(nav, i.shares);
   const dividends = isNum(i.dividendRate) ? i.dividendRate * i.shares : null;
   const sharesSeries = s.dilutedShares.some(isNum) ? s.dilutedShares : s.sharesOutstanding;

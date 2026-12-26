@@ -3,14 +3,20 @@ import {
   convertXtbToEur,
   hasStockTransfers,
   matchXtbSymbol,
+  mergeXtbRows,
   parseXtbCashOperations,
   parseXtbRows,
   xtbRowsFromWorkbook,
   parseXtbDate,
   planXtbImport,
   splitCsvLine,
+  staleAssets,
   xtbToYahoo,
+  type ExistingDividend,
+  type ExistingTx,
+  type XtbRawRow,
 } from "./xtb";
+import { brokerCoveredExDates } from "./dividends";
 import { replayLedger } from "./fifo";
 import { readXlsx } from "./xlsx";
 import { buildXlsx } from "./xlsx-test-utils";
@@ -508,5 +514,224 @@ describe("extrato XTB em Excel (formato novo, várias contas)", () => {
         ]),
       ),
     ).toBe(true);
+  });
+});
+
+describe("importação repetida, sobreposta ou a meio", () => {
+  const row = (p: Partial<XtbRawRow> & { id: string }): XtbRawRow => ({
+    line: 1,
+    type: "Dividend",
+    date: "2026-03-13",
+    symbol: "O.US",
+    comment: "O.US USD 0.2500/ SHR",
+    amount: 2,
+    ...p,
+  });
+  const asset = { id: "o", ticker: "O", price_source: "yahoo:O" };
+  const plan = (
+    rows: XtbRawRow[],
+    existing: { tx?: ExistingTx[]; div?: ExistingDividend[] } = {},
+  ) =>
+    planXtbImport({
+      parsed: parseXtbRows(rows),
+      assets: [asset],
+      existingTransactions: existing.tx ?? [],
+      existingDividends: existing.div ?? [],
+      validateLedger: (e) => {
+        replayLedger(e);
+      },
+    });
+  const estimate = (id: string, ex_date: string): ExistingDividend => ({
+    id,
+    asset_id: "o",
+    source: "yahoo",
+    source_event_id: `yahoo:O:${ex_date}`,
+    ex_date,
+    payment_date_estimated: true,
+  });
+  const imported = (id: string, p: Partial<ExistingDividend> = {}): ExistingDividend => ({
+    id: `db-${id}`,
+    asset_id: "o",
+    source: "xtb",
+    source_event_id: `xtb:${id}`,
+    ex_date: null,
+    payment_date: "2026-03-13",
+    payment_date_estimated: false,
+    gross_amount: 2,
+    ...p,
+  });
+
+  it("sincronizar e depois importar: o pagamento substitui a estimativa", () => {
+    const p = plan([row({ id: "10" })], { div: [estimate("y", "2026-02-27")] });
+    expect(p.dividends[0]).toMatchObject({ action: "confirm", confirmDividendId: "y" });
+  });
+
+  it("importar e depois sincronizar: a ex-date do Yahoo já está coberta", () => {
+    const p = plan([row({ id: "10" })]);
+    expect(p.dividends[0]!.action).toBe("insert");
+    expect([...brokerCoveredExDates(["2026-01-30", "2026-02-27"], [imported("10")])]).toEqual([
+      "2026-02-27",
+    ]);
+  });
+
+  it("retomar uma importação a meio não gasta a estimativa do mês anterior", () => {
+    const p = plan([row({ id: "10" }), row({ id: "12" })], {
+      div: [imported("10", { ex_date: "2026-02-27" }), estimate("jan", "2026-01-30")],
+    });
+    expect(p.dividends.map((d) => d.action)).toEqual(["duplicate", "insert"]);
+  });
+
+  it("extratos sobrepostos: a mesma operação só conta uma vez", () => {
+    const merged = mergeXtbRows([
+      { name: "a.xlsx", rows: [row({ id: "10" }), row({ id: "11" })] },
+      { name: "b.xlsx", rows: [row({ id: "11" }), row({ id: "12" })] },
+    ]);
+    expect(merged.map((r) => r.id)).toEqual(["10", "11", "12"]);
+    const bad = parseXtbRows(
+      mergeXtbRows([
+        { name: "a.csv", rows: [row({ id: "1", amount: Number.NaN, line: 7 })] },
+        { name: "b.csv", rows: [] },
+      ]),
+    );
+    expect(bad.errors).toEqual([
+      { line: 7, message: "a.csv: Linha inválida (Dividend): falta ou não se lê montante." },
+    ]);
+  });
+
+  it("compra e venda no mesmo dia seguem a ordem dos IDs (99 antes de 100)", () => {
+    const trade = (id: string, type: string, comment: string) =>
+      row({ id, type, comment, amount: 50 });
+    const buy = trade("99", "Stock purchase", "OPEN BUY 5 @ 10.00");
+    const sell = trade("100", "Stock sell", "CLOSE BUY 5 @ 10.00");
+    const p = plan([sell, buy]);
+    expect(p.trades.map((t) => [t.trade.kind, t.action])).toEqual([
+      ["buy", "insert"],
+      ["sell", "insert"],
+    ]);
+    // Venda nova no mesmo dia de uma compra que já existia.
+    const later = plan([sell], {
+      tx: [
+        {
+          id: "m",
+          asset_id: "o",
+          type: "buy",
+          quantity: 5,
+          price: 10,
+          traded_at: "2026-03-13",
+          created_at: "2026-03-13T10:00:00Z",
+        },
+      ],
+    });
+    expect(later.trades[0]!.action).toBe("insert");
+  });
+
+  it("avisa se já houver um movimento manual igual a poucos dias de distância", () => {
+    const p = plan(
+      [row({ id: "9", type: "Stock purchase", comment: "OPEN BUY 5 @ 10.00", amount: -50 })],
+      {
+        tx: [
+          {
+            id: "m",
+            asset_id: "o",
+            type: "buy",
+            quantity: 5,
+            price: 10,
+            traded_at: "2026-03-12",
+          },
+        ],
+      },
+    );
+    expect(p.trades[0]).toMatchObject({
+      action: "insert",
+      reason: expect.stringMatching(/12\/03\/2026/),
+    });
+  });
+
+  it("avisa quando uma ordem importada a meio tem mais execuções no extrato", () => {
+    const p = plan(
+      [
+        row({ id: "20", type: "Stock purchase", comment: "OPEN BUY 3/4 @ 10.00", amount: -30 }),
+        row({ id: "21", type: "Stock purchase", comment: "OPEN BUY 1/4 @ 10.00", amount: -10 }),
+      ],
+      {
+        tx: [
+          {
+            id: "t",
+            asset_id: "o",
+            type: "buy",
+            quantity: 3,
+            price: 10,
+            traded_at: "2026-03-13",
+            source_event_id: "xtb:20",
+          },
+        ],
+      },
+    );
+    expect(p.trades[0]).toMatchObject({
+      action: "duplicate",
+      reason: expect.stringMatching(/3 un\..*agora 4/),
+    });
+  });
+
+  describe("dividendo anulado pela XTB que já estava na app", () => {
+    const original = row({ id: "10" });
+    const correction = row({
+      id: "40",
+      date: "2026-03-20",
+      comment: "corr O.US USD 0.2500/ SHR from 2026-03-13",
+      amount: -2,
+    });
+    const repaid = row({ id: "30", date: "2026-03-18", amount: 1.9 });
+
+    it("o pagamento novo ocupa o registo antigo (não ficam os dois)", () => {
+      const p = plan([original, repaid, correction], { div: [imported("10")] });
+      expect(p.dividends).toEqual([
+        expect.objectContaining({ action: "confirm", confirmDividendId: "db-10" }),
+      ]);
+      expect(p.notices).toEqual([]);
+    });
+
+    it("mesmo que o extrato já não traga o original", () => {
+      const rows = [repaid, correction];
+      const p = plan(rows, { div: [imported("10")] });
+      expect(p.dividends[0]).toMatchObject({ action: "confirm", confirmDividendId: "db-10" });
+      expect(p.resolvedErrors).toEqual([parseXtbRows(rows).errors[0]!.message]);
+    });
+
+    it("sem pagamento novo, avisa que o antigo está a mais", () => {
+      const p = plan([original, correction], { div: [imported("10")] });
+      expect(p.dividends).toEqual([]);
+      expect(p.notices[0]).toMatch(/anulou o dividendo de 13\/03\/2026/);
+    });
+
+    it("repetir a importação depois disso não muda nada", () => {
+      const p = plan([original, repaid, correction], {
+        div: [imported("30", { payment_date: "2026-03-18", gross_amount: 1.9 })],
+      });
+      expect(p.dividends.map((d) => d.action)).toEqual(["duplicate"]);
+      expect(p.notices).toEqual([]);
+    });
+  });
+
+  it("staleAssets: posição que não bate com os movimentos", () => {
+    const tx = (type: string, quantity: number, asset_id = "o"): ExistingTx => ({
+      id: `${asset_id}-${type}`,
+      asset_id,
+      type,
+      quantity,
+      price: 1,
+      traded_at: "2026-01-01",
+    });
+    const txs = [tx("buy", 5), tx("sell", 2), tx("buy", 1, "z")];
+    expect(
+      staleAssets(
+        txs,
+        new Map([
+          ["o", 5],
+          ["z", 1],
+        ]),
+      ),
+    ).toEqual(["o"]);
+    expect(staleAssets(txs.slice(0, 2), new Map([["o", 3]]))).toEqual([]);
   });
 });

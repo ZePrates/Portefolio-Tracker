@@ -21,6 +21,8 @@ export function calendarAnniversary(iso: string, years: number): string {
   return `${ty}-${pad(m)}-${pad(Math.min(d, last))}`;
 }
 
+const EXCLUSION_START = "2024-01-01";
+
 export type ExcludedPct = 0 | 0.1 | 0.2 | 0.3;
 
 /** Anos completos de detenção e % do saldo excluída (art. 43.º, n.º 5 CIRS). */
@@ -32,6 +34,9 @@ export function holdingExclusion(
   let years = 0;
   while (years < 200 && calendarAnniversary(acquisitionDate, years + 1) <= real) years++;
   let excludedPct: ExcludedPct = 0;
+  // Regra da Lei 31/2024: a AT aplica-a aos rendimentos de 2024 e seguintes
+  // (Ofício Circulado 20278/2025); antes não havia exclusão.
+  if (real < EXCLUSION_START) return { years, excludedPct };
   if (real >= calendarAnniversary(acquisitionDate, 8)) excludedPct = 0.3;
   else if (real >= calendarAnniversary(acquisitionDate, 5)) excludedPct = 0.2;
   else if (real > calendarAnniversary(acquisitionDate, 2)) excludedPct = 0.1;
@@ -48,7 +53,10 @@ export function holdingExclusionApplies(assetClass: string | null | undefined): 
   );
 }
 
-/** Limite inferior do último escalão de IRS por ano de rendimentos (EUR). */
+/**
+ * Limite inferior do último escalão de IRS por ano de rendimentos (EUR), art. 68.º:
+ * Lei 55-A/2025 (2025) e DL 212/2026 (2026: mudou as taxas, não os limites).
+ */
 export const LAST_BRACKET_THRESHOLD: Readonly<Record<number, number>> = {
   2025: 83_696,
   2026: 86_634,

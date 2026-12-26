@@ -8,7 +8,6 @@ import { receivedLast12Months, type DividendRecord } from "@/lib/dividends";
 import { dbError } from "@/lib/errors";
 import {
   averageMonthlyContribution,
-  contributionWindowStart,
   fireDetails,
   fireProgress,
   PT_CAPITAL_GAINS_TAX,
@@ -133,17 +132,15 @@ export const getFireProgress = createServerFn({ method: "GET" })
       sb
         .from("dividends")
         .select(
-          "asset_id, asset_name, amount, gross_amount, net_amount, paid_at, payment_date, status",
+          "asset_id, asset_name, amount, gross_amount, net_amount, paid_at, payment_date, payment_date_estimated, status",
         ),
       // Juros P2P (Scramble) também são rendimento passivo; depósitos e levantamentos são aportes.
       sb
         .from("p2p_cash_movements")
         .select("asset_id, occurred_on, type, amount")
         .in("type", ["interest", "interest_increased", "deposit", "withdrawal"]),
-      sb
-        .from("transactions")
-        .select("type, traded_at, quantity, price, fee")
-        .gte("traded_at", contributionWindowStart(today)),
+      // Todos, e não só os da janela: a média precisa de saber se já investias antes.
+      sb.from("transactions").select("type, traded_at, quantity, price, fee"),
     ]);
     for (const r of [settingsRes, assetsRes, divRes, p2pRes, txRes])
       if (r.error) throw dbError(r.error);

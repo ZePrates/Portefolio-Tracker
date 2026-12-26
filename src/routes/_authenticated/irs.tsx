@@ -1,7 +1,7 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import { Download, TriangleAlert } from "lucide-react";
 import {
   Badge,
@@ -18,11 +18,21 @@ import {
 import { DataTable, type Column } from "@/components/data-table";
 import { usePrivateMode } from "@/components/private-mode";
 import { getTaxReport } from "@/lib/tax.functions";
-import type { CapitalGainLine, DividendTaxLine } from "@/lib/tax-report";
+import type { CapitalGainLine, DividendTaxLine, UnconfirmedDividend } from "@/lib/tax-report";
 import { taxReportCsv } from "@/lib/csv";
 import { downloadTextFile } from "@/lib/download";
 import { formatDatePt, formatPct, formatQuantity } from "@/lib/format";
-import { privateEUR } from "@/components/private-value";
+import { todayLisbon } from "@/lib/dates";
+import {
+  countryWithCode,
+  defaultTaxYear,
+  incomeEntries,
+  plainAmount,
+  toTsv,
+  type IncomeEntry,
+} from "@/lib/irs-summary";
+import { privateEUR, privateText } from "@/components/private-value";
+import { CopyAmount, CopyTableButton } from "@/components/copy-value";
 import { TaxYearOptionsPanel } from "@/components/tax-year-options";
 import { TaxDocumentsPanel, useTaxDocuments } from "@/components/tax-documents-panel";
 import { hasOfficialTotals, reconcileDocument } from "@/lib/tax-rules";
@@ -31,6 +41,7 @@ const FIXED_NOTICES = [
   "A exclusão parcial por detenção (art. 43.º, n.º 5) é calculada por lote; confirma com o contabilista a aplicação a lotes adquiridos antes de 2025.",
   "Anexo G ou J para o XTB: confirma no relatório do XTB (há sucursal em Portugal).",
   "Englobamento de dividendos a 50 % (art. 40.º-A): aplica-se a lucros distribuídos por entidades residentes em PT/UE/EEE; confirma para distribuições de ETFs.",
+  "Crédito do imposto pago lá fora (art. 81.º): na estimativa só desconta até ao limite da convenção com cada país; o que foi retido a mais pede-se de volta nesse país.",
   "FIFO por entidade depositária (art. 43.º, n.º 9): a app aplica FIFO por ativo — correto enquanto cada ativo estiver num só broker.",
 ];
 
@@ -45,18 +56,38 @@ export const Route = createFileRoute("/_authenticated/irs")({
       },
     ],
   }),
+  validateSearch: (search: Record<string, unknown>): { ano?: number } => {
+    const ano = Number(search["ano"]);
+    return Number.isInteger(ano) && ano >= 2000 && ano <= 2100 ? { ano } : {};
+  },
   component: IrsPage,
 });
+
+/** Linha de mais-valias com uma chave própria: dois lotes podem ter as mesmas datas e quantidade. */
+type GainRow = CapitalGainLine & { rowId: string };
+
+/** Avisos do cálculo com montantes dentro do texto: no modo privado ficam desfocados. */
+function maskAmounts(text: string, hidden: boolean) {
+  return text
+    .split(/(\d[\d.\s]*,\d{2}\s*€)/)
+    .map((part, i) => (i % 2 === 1 ? <span key={i}>{privateText(part, hidden)}</span> : part));
+}
 
 const ANNEX_LABEL = { G: "Anexo G", J: "Anexo J", E: "Anexo E" } as const;
 
 function IrsPage() {
   const { hidden } = usePrivateMode();
   const fetchTax = useServerFn(getTaxReport);
-  const thisYear = new Date().getFullYear();
-  const years = useMemo(() => Array.from({ length: 7 }, (_, i) => thisYear - i), [thisYear]);
-
-  const [year, setYear] = useState(thisYear);
+  const today = todayLisbon();
+  const thisYear = Number(today.slice(0, 4));
+  const { ano } = Route.useSearch();
+  const navigate = useNavigate({ from: Route.fullPath });
+  const year = ano ?? defaultTaxYear(today);
+  const setYear = (y: number) => void navigate({ search: { ano: y }, replace: true });
+  const years = useMemo(() => {
+    const list = Array.from({ length: 7 }, (_, i) => thisYear - i);
+    return list.includes(year) ? list : [...list, year].sort((a, b) => b - a);
+  }, [thisYear, year]);
   const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ["tax", year],
     queryFn: () => fetchTax({ data: { year, marginalRate: null } }),
@@ -65,7 +96,13 @@ function IrsPage() {
   const documents = docsQuery.data ?? [];
   const hasXtbTotals = documents.some((d) => d.source === "xtb" && hasOfficialTotals(d));
 
-  const gainColumns: Column<CapitalGainLine>[] = [
+  const gains = useMemo<GainRow[]>(
+    () => (data?.capitalGains ?? []).map((l, i) => ({ ...l, rowId: `${l.assetId}-${i}` })),
+    [data?.capitalGains],
+  );
+  const entries = useMemo(() => (data ? incomeEntries(data) : []), [data]);
+
+  const gainColumns: Column<GainRow>[] = [
     {
       id: "asset",
       header: "Ativo",
@@ -98,6 +135,7 @@ function IrsPage() {
       id: "qty",
       header: "Qtd.",
       align: "right",
+      defaultHidden: true,
       sortValue: (l) => l.quantity,
       cell: (l) => formatQuantity(l.quantity),
     },
@@ -106,22 +144,25 @@ function IrsPage() {
       header: "Valor aquisição",
       align: "right",
       sortValue: (l) => l.acquisitionValue,
-      cell: (l) => privateEUR(l.acquisitionValue, hidden),
+      cell: (l) => (
+        <CopyAmount value={l.acquisitionValue} label="Valor de aquisição" hidden={hidden} />
+      ),
     },
     {
       id: "realValue",
       header: "Valor realização",
       align: "right",
       sortValue: (l) => l.realizationValue,
-      cell: (l) => privateEUR(l.realizationValue, hidden),
+      cell: (l) => (
+        <CopyAmount value={l.realizationValue} label="Valor de realização" hidden={hidden} />
+      ),
     },
     {
       id: "expenses",
       header: "Despesas",
       align: "right",
-      defaultHidden: true,
       sortValue: (l) => l.expenses,
-      cell: (l) => privateEUR(l.expenses, hidden),
+      cell: (l) => <CopyAmount value={l.expenses} label="Despesas e encargos" hidden={hidden} />,
     },
     {
       id: "gain",
@@ -155,14 +196,13 @@ function IrsPage() {
     },
   ];
 
-  const gainCard = (l: CapitalGainLine) => (
+  const gainCard = (l: GainRow) => (
     <div className="space-y-2">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <p className="font-medium leading-snug">{l.assetName}</p>
           <p className="text-xs text-muted-foreground">
-            {ANNEX_LABEL[l.annex]} · {l.code}
-            {l.country ? ` · ${l.country}` : ""}
+            {ANNEX_LABEL[l.annex]} · {l.code} · {countryWithCode(l.country)}
           </p>
         </div>
         <Delta value={l.gain} className="shrink-0">
@@ -173,14 +213,26 @@ function IrsPage() {
         <div>
           <dt className="text-muted-foreground">Aquisição</dt>
           <dd className="num font-medium">
-            {formatDatePt(l.acquisitionDate)} · {privateEUR(l.acquisitionValue, hidden)}
+            <span className="block">{formatDatePt(l.acquisitionDate)}</span>
+            <CopyAmount value={l.acquisitionValue} label="Valor de aquisição" hidden={hidden} />
           </dd>
         </div>
         <div>
           <dt className="text-muted-foreground">Realização</dt>
           <dd className="num font-medium">
-            {formatDatePt(l.realizationDate)} · {privateEUR(l.realizationValue, hidden)}
+            <span className="block">{formatDatePt(l.realizationDate)}</span>
+            <CopyAmount value={l.realizationValue} label="Valor de realização" hidden={hidden} />
           </dd>
+        </div>
+        <div>
+          <dt className="text-muted-foreground">Despesas e encargos</dt>
+          <dd className="font-medium">
+            <CopyAmount value={l.expenses} label="Despesas e encargos" hidden={hidden} />
+          </dd>
+        </div>
+        <div>
+          <dt className="text-muted-foreground">Quantidade</dt>
+          <dd className="num font-medium">{formatQuantity(l.quantity)}</dd>
         </div>
       </dl>
       <div className="flex flex-wrap gap-1">
@@ -206,7 +258,7 @@ function IrsPage() {
           <p className="font-medium">{l.assetName}</p>
           <p className="text-xs text-muted-foreground">
             {ANNEX_LABEL[l.annex]} · {l.code}
-            {l.country ? ` · ${l.country}` : ""} · {l.count}{" "}
+            {` · ${countryWithCode(l.country)}`} · {l.count}{" "}
             {l.count === 1 ? "pagamento" : "pagamentos"}
           </p>
         </div>
@@ -231,16 +283,7 @@ function IrsPage() {
       header: "Líquido",
       align: "right",
       sortValue: (l) => l.net,
-      cell: (l) => (
-        <span>
-          {privateEUR(l.net, hidden)}
-          {l.hasEstimatedDates && (
-            <span className="block">
-              <Badge tone="warn">datas estimadas</Badge>
-            </span>
-          )}
-        </span>
-      ),
+      cell: (l) => privateEUR(l.net, hidden),
     },
   ];
 
@@ -250,8 +293,7 @@ function IrsPage() {
         <div className="min-w-0">
           <p className="font-medium leading-snug">{l.assetName}</p>
           <p className="text-xs text-muted-foreground">
-            {ANNEX_LABEL[l.annex]} · {l.code}
-            {l.country ? ` · ${l.country}` : ""}
+            {ANNEX_LABEL[l.annex]} · {l.code} · {countryWithCode(l.country)}
           </p>
         </div>
         <div className="shrink-0 text-right">
@@ -261,7 +303,6 @@ function IrsPage() {
           </p>
         </div>
       </div>
-      {l.hasEstimatedDates && <Badge tone="warn">datas de pagamento estimadas</Badge>}
     </div>
   );
 
@@ -271,11 +312,15 @@ function IrsPage() {
     <div className="space-y-6">
       <PageHeader
         title="Resumo fiscal (IRS)"
-        subtitle="Mais-valias pelo método FIFO e dividendos do ano, organizados pelos Anexos G, J e E."
+        subtitle={
+          year >= thisYear
+            ? `O ano de ${year} ainda está a decorrer: os valores vão até ${formatDatePt(today)}.`
+            : `Ano completo. A declaração de ${year} entrega-se de 1 de abril a 30 de junho de ${year + 1}.`
+        }
         actions={
           <Button
             variant="outline"
-            disabled={!data}
+            disabled={!data || docsQuery.isLoading}
             onClick={() =>
               data &&
               downloadTextFile(
@@ -296,28 +341,15 @@ function IrsPage() {
         }
       />
 
-      <Card>
-        <div className="max-w-xs">
-          <Field label="Ano fiscal">
-            <SelectInput value={year} onChange={(e) => setYear(Number(e.target.value))}>
-              {years.map((y) => (
-                <option key={y} value={y}>
-                  {y}
-                </option>
-              ))}
-            </SelectInput>
-          </Field>
-        </div>
-      </Card>
-
-      {data && (
-        <TaxYearOptionsPanel
-          key={`${year}-${data.settings?.updated_at ?? "novo"}`}
-          year={year}
-          settings={data.settings}
-          onSaved={() => void refetch()}
-        />
-      )}
+      <Field label="Ano fiscal" className="max-w-56">
+        <SelectInput value={year} onChange={(e) => setYear(Number(e.target.value))}>
+          {years.map((y) => (
+            <option key={y} value={y}>
+              {y === thisYear ? `${y} (a decorrer)` : y}
+            </option>
+          ))}
+        </SelectInput>
+      </Field>
 
       {isError ? (
         <ErrorState onRetry={() => void refetch()} />
@@ -376,10 +408,16 @@ function IrsPage() {
 
           {hasXtbTotals && (
             <div className="rounded-lg border border-info/40 bg-info/10 p-3 text-sm">
-              Tens um relatório oficial do XTB com totais: usa os valores oficiais na declaração e
-              vê a reconciliação em "Relatórios oficiais {year}".
+              Tens um relatório oficial da XTB com totais: usa os valores oficiais na declaração e
+              vê as diferenças em{" "}
+              <a href="#irs-docs" className="font-medium underline underline-offset-2">
+                Relatórios oficiais {year}
+              </a>
+              .
             </div>
           )}
+
+          <DeclarationCard year={year} entries={entries} gains={gains} hidden={hidden} />
 
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="rounded-lg border border-border bg-card p-3 text-sm">
@@ -423,27 +461,41 @@ function IrsPage() {
               </p>
               <ul className="mt-1 list-inside list-disc space-y-0.5 text-muted-foreground">
                 {data.warnings.map((w) => (
-                  <li key={w}>{w}</li>
+                  <li key={w}>{maskAmounts(w, hidden)}</li>
                 ))}
               </ul>
             </div>
           )}
 
+          <TaxYearOptionsPanel
+            key={`${year}-${data.settings?.updated_at ?? "novo"}`}
+            year={year}
+            settings={data.settings}
+            onSaved={() => void refetch()}
+          />
+
           <section aria-labelledby="irs-gains" className="space-y-3">
-            <h2 id="irs-gains" className="text-base font-semibold">
-              Mais-valias {year} ({data.capitalGains.length})
-            </h2>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 id="irs-gains" className="scroll-mt-20 text-base font-semibold">
+                Mais-valias {year} ({data.capitalGains.length})
+              </h2>
+              {gains.length > 0 && (
+                <CopyTableButton
+                  what={`Mais-valias de ${year}`}
+                  disabled={hidden}
+                  text={() => gainsTsv(gains)}
+                />
+              )}
+            </div>
             {data.capitalGains.length === 0 ? (
               <p className="rounded-xl border border-dashed border-border bg-card/50 px-4 py-8 text-center text-sm text-muted-foreground">
                 Sem vendas em {year}: não há mais-valias a declarar.
               </p>
             ) : (
               <DataTable
-                rows={data.capitalGains}
+                rows={gains}
                 columns={gainColumns}
-                rowKey={(l) =>
-                  `${l.assetId}-${l.acquisitionDate}-${l.realizationDate}-${l.quantity}`
-                }
+                rowKey={(l) => l.rowId}
                 caption={`Mais-valias de ${year} por lote`}
                 storageKey="irs-gains"
                 defaultSort={{ id: "real", dir: "asc" }}
@@ -475,6 +527,10 @@ function IrsPage() {
             )}
           </section>
 
+          {data.unconfirmedDividends.length > 0 && (
+            <UnconfirmedCard year={year} rows={data.unconfirmedDividends} hidden={hidden} />
+          )}
+
           {(data.interest.length > 0 || data.bonuses.length > 0) && (
             <section aria-labelledby="irs-p2p" className="space-y-3">
               <h2 id="irs-p2p" className="text-base font-semibold">
@@ -490,7 +546,7 @@ function IrsPage() {
                       <p className="font-medium leading-snug">{l.assetName}</p>
                       <p className="text-xs text-muted-foreground">
                         {ANNEX_LABEL[l.annex]} · quadro 8A · {l.code} (juros sem retenção em
-                        Portugal){l.country ? ` · ${l.country}` : ""} · {l.count}{" "}
+                        Portugal) · {countryWithCode(l.country)} · {l.count}{" "}
                         {l.count === 1 ? "pagamento" : "pagamentos"}
                       </p>
                     </div>
@@ -521,6 +577,8 @@ function IrsPage() {
           )}
 
           <TaxDocumentsPanel
+            error={docsQuery.isError}
+            loading={docsQuery.isLoading}
             year={year}
             appTotals={data.bySource}
             hidden={hidden}
@@ -546,5 +604,155 @@ function IrsPage() {
         </>
       )}
     </div>
+  );
+}
+
+/** Dividendos à espera do extrato: não contam para o ano enquanto não se confirmarem. */
+function UnconfirmedCard({
+  year,
+  rows,
+  hidden,
+}: {
+  year: number;
+  rows: UnconfirmedDividend[];
+  hidden: boolean;
+}) {
+  return (
+    <Card
+      title={`Dividendos por confirmar (${rows.length})`}
+      description={`Estimativas que ficam fora dos totais de ${year}. O extrato da XTB confirma o valor e a data.`}
+      action={
+        <Link to="/importar" className="py-1 font-medium underline underline-offset-2">
+          Importar extrato
+        </Link>
+      }
+    >
+      <ul className="divide-y divide-border/60">
+        {rows.map((r) => (
+          <li
+            key={`${r.assetId ?? r.assetName}-${r.exDate ?? ""}-${r.paymentDate}`}
+            className="flex items-start justify-between gap-3 py-2.5 text-sm first:pt-0 last:pb-0"
+          >
+            <div className="min-w-0">
+              <p className="font-medium">{r.assetName}</p>
+              <p className="num text-xs text-muted-foreground">
+                pagamento estimado {formatDatePt(r.paymentDate)}
+              </p>
+              {r.yearUncertain && (
+                <Badge tone="warn" className="mt-1">
+                  pode contar noutro ano
+                </Badge>
+              )}
+            </div>
+            <span className="num shrink-0 text-right">
+              {privateEUR(r.gross, hidden)}
+              <span className="block text-xs text-muted-foreground">bruto estimado</span>
+            </span>
+          </li>
+        ))}
+      </ul>
+    </Card>
+  );
+}
+
+/** Mais-valias por lote, na ordem dos campos da declaração, para colar numa folha de cálculo. */
+function gainsTsv(rows: GainRow[]): string {
+  return toTsv([
+    [
+      "Anexo",
+      "Código",
+      "País",
+      "Ativo",
+      "ISIN",
+      "Data realização",
+      "Valor realização",
+      "Data aquisição",
+      "Valor aquisição",
+      "Despesas",
+    ],
+    ...rows.map((l) => [
+      ANNEX_LABEL[l.annex],
+      l.code,
+      countryWithCode(l.country),
+      l.assetName,
+      l.isin ?? "",
+      formatDatePt(l.realizationDate),
+      plainAmount(l.realizationValue),
+      formatDatePt(l.acquisitionDate),
+      plainAmount(l.acquisitionValue),
+      plainAmount(l.expenses),
+    ]),
+  ]);
+}
+
+/**
+ * O que se escreve na declaração, já somado: rendimentos por anexo, código e
+ * país. As mais-valias declaram-se lote a lote e ficam na lista mais abaixo.
+ */
+function DeclarationCard({
+  year,
+  entries,
+  gains,
+  hidden,
+}: {
+  year: number;
+  entries: IncomeEntry[];
+  gains: GainRow[];
+  hidden: boolean;
+}) {
+  if (entries.length === 0 && gains.length === 0) return null;
+  return (
+    <Card
+      title="Para passar à declaração"
+      description="Toca num valor para o copiar. Dividendos e juros já vêm somados por anexo, código e país."
+    >
+      {entries.length > 0 && (
+        <ul className="divide-y divide-border/60">
+          {entries.map((e) => (
+            <li
+              key={`${e.annex}-${e.code}-${e.country ?? "?"}`}
+              className="flex flex-wrap items-start justify-between gap-x-6 gap-y-1 py-3 first:pt-0"
+            >
+              <div className="min-w-0 basis-full sm:basis-0 sm:flex-1">
+                <p className="text-sm font-medium">
+                  {ANNEX_LABEL[e.annex]}
+                  {e.annex === "J" ? " · quadro 8A" : ""} · {e.code} · {countryWithCode(e.country)}
+                </p>
+                <p className="text-xs text-muted-foreground">{e.assets.join(", ")}</p>
+              </div>
+              <dl className="flex gap-x-6 text-sm">
+                <div>
+                  <dt className="text-xs text-muted-foreground">Rendimento bruto</dt>
+                  <dd className="font-medium">
+                    <CopyAmount value={e.gross} label="Rendimento bruto" hidden={hidden} />
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-xs text-muted-foreground">
+                    {e.annex === "J" ? "Imposto pago lá fora" : "Retenção na fonte"}
+                  </dt>
+                  <dd className="font-medium">
+                    <CopyAmount value={e.taxWithheld} label="Imposto retido" hidden={hidden} />
+                  </dd>
+                </div>
+              </dl>
+            </li>
+          ))}
+        </ul>
+      )}
+      <p className="mt-3 text-sm text-muted-foreground">
+        {gains.length > 0 ? (
+          <>
+            Mais-valias: {gains.length} {gains.length === 1 ? "lote" : "lotes"} a declarar um a um,{" "}
+            <a href="#irs-gains" className="font-medium text-foreground underline">
+              na lista abaixo
+            </a>
+            .
+          </>
+        ) : (
+          `Sem vendas em ${year}: não há mais-valias a declarar.`
+        )}
+      </p>
+    </Card>
   );
 }

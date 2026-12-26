@@ -41,6 +41,12 @@ export interface PerfTransaction {
 export interface ValuationPoint {
   date: string;
   value: number;
+  /**
+   * Capital líquido (depósitos − levantamentos) das classes sem livro de
+   * movimentos (P2P) incluído em `value`. Sem ele, um depósito na Scramble
+   * contava como ganho da carteira.
+   */
+  offLedgerCapital?: number;
 }
 
 /** Fluxo de capital: positivo = aporte, negativo = levantamento/venda. */
@@ -184,6 +190,65 @@ export function twrFlows(
   return [...map.entries()]
     .map(([date, amount]) => ({ date, amount }))
     .sort((a, b) => a.date.localeCompare(b.date));
+}
+
+/**
+ * Depósitos e levantamentos das classes sem livro de movimentos (P2P),
+ * deduzidos da variação do capital investido entre fotografias. A primeira
+ * fotografia com capital conta como entrada nesse dia.
+ */
+export function offLedgerFlows(valuations: ValuationPoint[]): CashFlow[] {
+  const out: CashFlow[] = [];
+  let prev = 0;
+  for (const v of [...valuations].sort((a, b) => a.date.localeCompare(b.date))) {
+    if (v.offLedgerCapital == null) continue;
+    const amount = v.offLedgerCapital - prev;
+    if (Math.abs(amount) > 0.005) out.push({ date: v.date, amount });
+    prev = v.offLedgerCapital;
+  }
+  return out;
+}
+
+/** Fotografia de partida: a última antes do período, ou a primeira dentro dele. */
+export function baselineFor(
+  valuations: ValuationPoint[],
+  range: DateRange,
+  today: string,
+): ValuationPoint | null {
+  const before = valuations.filter((v) => v.date < range.from);
+  const base =
+    before.length > 0 ? before[before.length - 1]! : valuations.find((v) => v.date >= range.from);
+  return base && base.date < today ? base : null;
+}
+
+/**
+ * Valorizações de um período, da fotografia de partida até ao fim. Quando o
+ * período chega a hoje, o último ponto é o valor atual (e não a fotografia de
+ * hoje, que pode ser de antes da última cotação). Vazio sem fotografia de
+ * partida. Dashboard e Desempenho usam esta mesma janela.
+ */
+export function periodValuations(
+  valuations: ValuationPoint[],
+  range: DateRange,
+  live: ValuationPoint,
+): ValuationPoint[] {
+  const base = baselineFor(valuations, range, live.date);
+  if (!base || base.date > range.to) return [];
+  const inside = valuations.filter(
+    (v) => v.date >= base.date && v.date <= range.to && v.date < live.date,
+  );
+  return range.to >= live.date ? [...inside, live] : inside;
+}
+
+/** Ganho em EUR entre a primeira e a última valorização, sem os fluxos do meio. */
+export function gainBetween(points: ValuationPoint[], flows: CashFlow[]): number | null {
+  const first = points[0];
+  const last = points[points.length - 1];
+  if (!first || !last || first === last) return null;
+  const net = flows
+    .filter((f) => f.date > first.date && f.date <= last.date)
+    .reduce((s, f) => s + f.amount, 0);
+  return last.value - first.value - net;
 }
 
 /* ------------------------------------------------------------------ */
@@ -373,6 +438,24 @@ export interface DrawdownResult {
 }
 
 /**
+ * Índice de rentabilidade (base 100): encadeia os retornos do TWR, por isso só
+ * se move com o mercado. A queda máxima mede-se aqui: no valor da carteira, um
+ * aporte durante a queda esconde parte dela e uma venda parece uma queda.
+ */
+export function returnIndex(valuations: ValuationPoint[], flows: CashFlow[]): ValuationPoint[] {
+  const { periods } = twr(valuations, [...flows, ...offLedgerFlows(valuations)]);
+  const first = periods[0];
+  if (!first) return [];
+  const out: ValuationPoint[] = [{ date: first.from, value: 100 }];
+  let index = 100;
+  for (const p of periods) {
+    index *= 1 + p.r;
+    out.push({ date: p.to, value: index });
+  }
+  return out;
+}
+
+/**
  * Drawdown sobre uma série real de valores (peak-to-trough):
  *   dd_t = V_t / max(V_0..V_t) − 1
  */
@@ -522,6 +605,12 @@ export function performanceByClass(
   dividends: DividendRecord[],
   range: DateRange,
   today = todayISO(),
+  /**
+   * Livro de movimentos: dá o realizado dentro do período e o custo do que foi
+   * vendido. Sem ele, usa-se o realizado desde o início e a base não inclui o
+   * custo das vendas (as posições fechadas ficam com investido = 0).
+   */
+  transactions?: PerfTransaction[],
 ): ClassPerformance[] {
   const byId = new Map(assets.map((a) => [a.id, a]));
   const divByClass = new Map<AssetClass, number>();
@@ -538,12 +627,21 @@ export function performanceByClass(
     const rows = assets.filter((a) => a.class === c);
     const value = rows.reduce((s, a) => s + assetCurrentValue(a), 0);
     const invested = rows.reduce((s, a) => s + assetInvested(a), 0);
-    const realized = rows.reduce((s, a) => s + (Number(a.realized_pl) || 0), 0);
+    const sales = transactions?.filter(
+      (t) => t.type === "sell" && t.asset_id && byId.get(t.asset_id)?.class === c,
+    );
+    const realized = sales
+      ? sales
+          .filter((t) => inRange(t.traded_at, range))
+          .reduce((s, t) => s + (Number(t.realized_pl ?? 0) || 0), 0)
+      : rows.reduce((s, a) => s + (Number(a.realized_pl) || 0), 0);
     const divs = divByClass.get(c) ?? 0;
     const unrealized = value - invested;
-    const closedCost = rows
-      .filter((a) => !isOpenPosition(a))
-      .reduce((s, a) => s + (Number(a.invested_amount) || 0), 0);
+    const closedCost = sales
+      ? soldCostBasis(sales)
+      : rows
+          .filter((a) => !isOpenPosition(a))
+          .reduce((s, a) => s + (Number(a.invested_amount) || 0), 0);
     const basis = invested + closedCost;
     const totalResult = unrealized + realized + divs;
     return {
@@ -613,15 +711,14 @@ export function returnsByClass(
       return m == null || d < m ? d : m;
     }, null);
     const valuations = valuationsFromSnapshots(snapshots, `class:${c}`).filter(
-      (v) =>
-        v.date >= range.from && v.date <= range.to && (firstFlow == null || v.date >= firstFlow),
-    );
-    const flows = twrFlows(tx, divs, today).filter(
-      (f) => f.date >= range.from && f.date <= range.to,
+      (v) => firstFlow == null || v.date >= firstFlow,
     );
     return {
       class: c,
-      twr: twr(valuations, flows),
+      twr: twr(
+        periodValuations(valuations, range, { date: today, value }),
+        twrFlows(tx, divs, today),
+      ),
       mwr: xirr(xirrFlows(tx, divs, value, today)),
     };
   });
@@ -633,13 +730,18 @@ export function returnsByClass(
 
 export interface PeriodPerformance {
   range: DateRange;
-  /** Valorização latente atual (posições abertas). */
+  /** Valorização latente atual (posições abertas), desde a compra. */
   unrealized: number;
   /** Realizado dentro do período. */
   realized: number;
   /** Dividendos líquidos recebidos dentro do período. */
   dividends: number;
-  /** Resultado absoluto em EUR do período (sem dupla contagem). */
+  /**
+   * Resultado em EUR do período: variação do valor sem aportes nem
+   * levantamentos, com os dividendos (igual à variação do Dashboard). Num
+   * período que cobre todo o histórico, ou sem fotografia de partida, é a soma
+   * latente + realizado + dividendos.
+   */
   absolute: number;
   /** Retorno simples: resultado / capital investido de base. */
   simplePct: number | null;
@@ -676,12 +778,27 @@ export function periodPerformance(
 
   // Custo das unidades vendidas vem do ledger (ver dashboard.soldCostBasis).
   const basis = costBasis + soldCostBasis(transactions);
-  const absolute = unrealized + realized + divs;
 
-  const inWindow = valuations.filter((v) => v.date >= range.from && v.date <= range.to);
-  const flows = twrFlows(transactions, dividends, today).filter(
-    (f) => f.date >= range.from && f.date <= range.to,
-  );
+  // P2P: o valor está na carteira, mas os depósitos não estão no livro de
+  // movimentos; vêm do capital investido das fotografias.
+  const offLedger = open.filter((a) => NO_LEDGER_CLASSES.has(a.class));
+  const offLedgerValue = offLedger.reduce((s, a) => s + assetCurrentValue(a), 0);
+  const known = valuations.some((v) => v.offLedgerCapital != null);
+  const live: ValuationPoint = {
+    date: today,
+    value: currentValue,
+    ...(known ? { offLedgerCapital: offLedger.reduce((s, a) => s + assetInvested(a), 0) } : {}),
+  };
+  const capital = offLedgerFlows([...valuations.filter((v) => v.date < today), live]);
+  const flows = [...twrFlows(transactions, dividends, today), ...capital];
+
+  const window = periodValuations(valuations, range, live);
+  // Nada antes do período: o resultado é o de sempre, contado desde a primeira compra.
+  const coversAll =
+    transactions.every((t) => t.traded_at.slice(0, 10) >= range.from) &&
+    valuations.every((v) => v.date >= range.from);
+  const lifetime = unrealized + realized + divs;
+  const absolute = coversAll ? lifetime : (gainBetween(window, flows) ?? lifetime);
 
   return {
     range,
@@ -691,19 +808,49 @@ export function periodPerformance(
     absolute,
     simplePct: basis > 0 ? (absolute / basis) * 100 : null,
     basis,
-    twr: twr(inWindow, flows),
-    mwr: xirr(xirrFlows(transactions, dividends, currentValue, today)),
+    twr: twr(window, flows),
+    // Sem o capital do P2P conhecido, o seu valor fica de fora: contaria todo como ganho.
+    mwr: xirr([
+      ...xirrFlows(
+        transactions,
+        dividends,
+        known ? currentValue : currentValue - offLedgerValue,
+        today,
+      ),
+      ...capital.map((f) => ({ date: f.date, amount: -f.amount })),
+    ]),
   };
 }
 
-/** Valorizações reais (fotografias) de um âmbito, para TWR e drawdown. */
+/**
+ * Valorizações reais (fotografias) de um âmbito, para TWR e drawdown. Na
+ * carteira total leva também o capital investido no P2P em cada dia (ver
+ * `ValuationPoint.offLedgerCapital`).
+ */
 export function valuationsFromSnapshots(
-  snapshots: Array<{ snapshotDate: string; scope: string; marketValue: number | null }>,
+  snapshots: Array<{
+    snapshotDate: string;
+    scope: string;
+    marketValue: number | null;
+    investedAmount?: number | null;
+  }>,
   scope = "total",
 ): ValuationPoint[] {
+  const capital = new Map<string, number>();
+  if (scope === "total") {
+    for (const s of snapshots) {
+      if (!s.scope.startsWith("class:") || s.investedAmount == null) continue;
+      if (!NO_LEDGER_CLASSES.has(s.scope.slice(6) as AssetClass)) continue;
+      capital.set(s.snapshotDate, (capital.get(s.snapshotDate) ?? 0) + Number(s.investedAmount));
+    }
+  }
   return snapshots
     .filter((s) => s.scope === scope && s.marketValue != null && Number.isFinite(s.marketValue))
-    .map((s) => ({ date: s.snapshotDate, value: Number(s.marketValue) }))
+    .map((s) => ({
+      date: s.snapshotDate,
+      value: Number(s.marketValue),
+      ...(capital.size > 0 ? { offLedgerCapital: capital.get(s.snapshotDate) ?? 0 } : {}),
+    }))
     .sort((a, b) => a.date.localeCompare(b.date));
 }
 
@@ -750,7 +897,8 @@ export interface CapitalPoint {
 }
 
 /**
- * Evolução do capital: capital investido e dividendos do ledger, com o valor
+ * Evolução do capital: capital investido (ledger e depósitos P2P das
+ * fotografias) e dividendos do ledger, com o valor
  * de mercado das fotografias reais (e o valor de hoje no fim). Nas datas sem
  * fotografia o valor fica null — nunca é estimado.
  */
@@ -767,15 +915,18 @@ export function capitalEvolution(
   dates.add(today);
   const byValue = new Map(valuations.map((v) => [v.date, v.value]));
   byValue.set(today, currentValue);
+  const capital = new Map(valuations.map((v) => [v.date, v.offLedgerCapital]));
+  let offLedger = 0;
 
   const out: CapitalPoint[] = [];
   let i = 0;
   let last: LedgerSeriesPoint | null = null;
   for (const date of [...dates].sort()) {
     while (i < series.length && series[i]!.date <= date) last = series[i++]!;
+    offLedger = capital.get(date) ?? offLedger;
     out.push({
       date,
-      invested: last?.netInvested ?? 0,
+      invested: (last?.netInvested ?? 0) + offLedger,
       dividends: last?.dividends ?? 0,
       value: byValue.get(date) ?? null,
     });

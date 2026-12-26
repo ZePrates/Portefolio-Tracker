@@ -10,6 +10,20 @@ type ExtraColumns = {
   };
   transactions: { premium_rate: number | null };
   asset_expenses: { grams_deducted: number; price_per_gram: number | null };
+  asset_profiles: {
+    manager_slug: string | null;
+    provider_ref: import("./types").Json | null;
+    holdings_status: "full" | "partial" | "error" | null;
+    holdings_coverage: number | null;
+    holdings_synced_at: string | null;
+    holdings_error: string | null;
+  };
+  etf_holdings: {
+    isin: string | null;
+    asset_class: string | null;
+    exchange: string | null;
+    market_value: number | null;
+  };
 };
 
 type TaxDocumentRow = {

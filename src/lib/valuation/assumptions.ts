@@ -15,6 +15,7 @@ import {
 } from "@/lib/valuation/damodaran";
 import { MATURE_MARKET_ERP } from "@/lib/valuation/damodaran-data";
 import { investedCapitalSeries } from "@/lib/valuation/economic-profit";
+import { commonEquityAt } from "@/lib/valuation/financials";
 import { reitReference } from "@/lib/valuation/reit";
 import { at, avgLast, clamp, isNum, median, safeDiv, seriesCagr } from "@/lib/valuation/stats";
 import type { CompanyData } from "@/lib/valuation/types";
@@ -124,11 +125,16 @@ export function deriveAssumptions(
   const baseRevenue = isNum(ttmRevenue) && ttmRevenue > 0 ? ttmRevenue : at(s.revenue);
   const baseRevenueSource =
     isNum(ttmRevenue) && ttmRevenue > 0 ? "12 meses" : isNum(baseRevenue) ? "último ano" : null;
-  const baseEbit =
-    baseRevenueSource === "12 meses" && isNum(data.trailing.operatingIncome)
-      ? data.trailing.operatingIncome
+  // Sem o resultado operacional dos 12 meses, usa-se a margem do último ano: o
+  // EBIT anual sobre a receita de 12 meses misturava períodos diferentes.
+  const annualMargin = safeDiv(at(s.operatingIncome), at(s.revenue));
+  const ttmEbit = baseRevenueSource === "12 meses" ? data.trailing.operatingIncome : null;
+  const baseMargin = isNum(ttmEbit) ? safeDiv(ttmEbit, baseRevenue) : annualMargin;
+  const baseEbit = isNum(ttmEbit)
+    ? ttmEbit
+    : isNum(annualMargin) && isNum(baseRevenue)
+      ? annualMargin * baseRevenue
       : at(s.operatingIncome);
-  const baseMargin = safeDiv(baseEbit, baseRevenue);
   const margins = s.revenue.map((r, i) => safeDiv(s.operatingIncome[i], r));
   const historicalMargin = avgLast(margins, 3);
 
@@ -233,7 +239,7 @@ export function deriveAssumptions(
   const ni = at(s.netIncome);
   const divPaid = Math.abs(at(s.dividendsPaid) ?? 0);
   const payout = isNum(ni) && ni > 0 && divPaid > 0 ? clamp(divPaid / ni, 0, 1.5) : m.payoutRatio;
-  const eq = at(s.equity);
+  const eq = commonEquityAt(s, s.periods.length - 1);
   const roe = isNum(ni) && isNum(eq) && eq > 0 ? ni / eq : null;
   const sustainable =
     isNum(roe) && isNum(payout) ? clamp(roe * (1 - Math.min(payout, 1)), -0.05, 0.25) : null;

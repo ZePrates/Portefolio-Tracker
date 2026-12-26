@@ -70,9 +70,9 @@ describe("dividendReport", () => {
 
   it("separa recebidos e por receber, líquido e bruto", () => {
     const r = dividendReport(rows, { year: 2026, today: "2026-10-31" });
-    expect(r.received).toEqual({ net: 22, gross: 27.5, tax: 5.5, count: 3 });
+    expect(r.received).toEqual({ net: 20, gross: 25, tax: 5, count: 2 });
     expect(r.scheduled).toEqual({ net: 9, count: 1 });
-    expect(r.receivedWithEstimatedDate).toBe(1);
+    expect(r.unconfirmed).toEqual({ net: 2, count: 1 });
   });
   it("filtra por ano e por nome de ativo sem acentos", () => {
     const r = dividendReport(rows, { year: 2026, asset: "REALTY", today: "2026-10-31" });
@@ -84,7 +84,7 @@ describe("dividendReport", () => {
     ]);
   });
   it("sem filtros soma todos os anos", () => {
-    expect(dividendReport(rows, { today: "2026-10-31" }).received.net).toBe(23);
+    expect(dividendReport(rows, { today: "2026-10-31" }).received.net).toBe(21);
   });
 });
 

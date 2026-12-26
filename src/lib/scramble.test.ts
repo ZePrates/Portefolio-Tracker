@@ -4,7 +4,9 @@ import {
   classifyCashType,
   maturityDateFor,
   parseRoundKey,
+  parseScrambleAmount,
   parseScrambleCsv,
+  parseScrambleDate,
   paymentDateFor,
   planScrambleImport,
   scramblePassiveIncome,
@@ -99,6 +101,39 @@ const PORTFOLIO_CSV = [
 const TODAY = "2026-10-09";
 
 describe("leitura dos CSV", () => {
+  it("montantes em formato inglês e português", () => {
+    expect(parseScrambleAmount("1234.56")).toBe(1234.56);
+    expect(parseScrambleAmount("€1,234.56")).toBe(1234.56);
+    expect(parseScrambleAmount("1.234,56 €")).toBe(1234.56); // antes: 1,23456
+    expect(parseScrambleAmount("\u22125,80")).toBe(-5.8);
+    expect(parseScrambleAmount("")).toBeNull();
+    expect(parseScrambleAmount("abc")).toBeNull();
+  });
+
+  it("recusa datas que não existem", () => {
+    expect(parseScrambleDate("28.02.2026")).toBe("2026-02-28");
+    expect(parseScrambleDate("31.02.2026")).toBeNull();
+    expect(parseScrambleDate("2026-02-31")).toBeNull();
+  });
+
+  it("o período a substituir abrange todas as linhas e aceita hífenes", () => {
+    const csv = (period: string) =>
+      [
+        `Período,${period}`,
+        "Data,Tipo,Descrição,Montante (€),Saldo (€)",
+        "05.10.2026,Juros recebidos,x,5.80,10.00",
+        "28.08.2026,Depósito do investidor,x,4.20,4.20",
+      ].join("\n");
+    expect(parseScrambleCsv(csv("01.09.2026 – 30.09.2026")).period).toEqual({
+      from: "2026-08-28",
+      to: "2026-10-05",
+    });
+    expect(parseScrambleCsv(csv("01-01-2026 - 31-12-2026")).period).toEqual({
+      from: "2026-01-01",
+      to: "2026-12-31",
+    });
+  });
+
   it("lê movimentos de caixa com período e tipos", () => {
     const p = parseScrambleCsv(CASH_CSV);
     expect(p.errors).toEqual([]);

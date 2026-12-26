@@ -108,15 +108,27 @@ export function ScramblePanel() {
       const ordered = [...ready].sort(
         (a, b) => IMPORT_ORDER[a.plan!.kind] - IMPORT_ORDER[b.plan!.kind],
       );
-      for (const f of ordered) await commitFn({ data: { csv: f.csv } });
+      let warning: string | null = null;
+      for (const f of ordered) {
+        const res = await commitFn({ data: { csv: f.csv } });
+        // Só conta o último: cada importação volta a tirar a fotografia do dia.
+        warning = res.warning;
+      }
+      return { warning };
     },
-    onSuccess: async () => {
+    onSuccess: async ({ warning }) => {
       await invalidatePortfolio(queryClient);
-      toast.success("Scramble atualizada.");
+      // A importação ficou feita; o aviso diz o que falta e fica mais tempo no ecrã.
+      if (warning) toast.warning(warning, { duration: 12_000 });
+      else toast.success("Scramble atualizada.");
       setFiles([]);
       setShowImport(false);
     },
-    onError: (e: Error) => toast.error(e.message),
+    onError: (e: Error) => {
+      // São vários ficheiros: o primeiro pode já ter entrado, por isso atualiza-se na mesma.
+      void invalidatePortfolio(queryClient);
+      toast.error(e.message);
+    },
   });
 
   const runCommit = async () => {
@@ -178,7 +190,7 @@ export function ScramblePanel() {
       >
         <FileUp aria-hidden className="h-6 w-6 text-muted-foreground" />
         <span className="text-sm font-medium">
-          {reading ? "A ler…" : "Arrasta os CSV para aqui ou clica para escolher"}
+          {reading ? "A ler…" : "Escolhe os CSV (ou arrasta-os para aqui)"}
         </span>
         <span className="text-xs text-muted-foreground">Podes escolher os dois de uma vez</span>
         <input
@@ -519,10 +531,18 @@ export function ScramblePanel() {
                   <caption className="sr-only">Juros e bónus por ano</caption>
                   <thead>
                     <tr className="text-left text-xs text-muted-foreground">
-                      <th className="pb-1 font-medium">Ano</th>
-                      <th className="pb-1 text-right font-medium">Juros</th>
-                      <th className="pb-1 text-right font-medium">Bónus</th>
-                      <th className="pb-1 text-right font-medium">Imposto (28 %)</th>
+                      <th scope="col" className="pb-1 font-medium">
+                        Ano
+                      </th>
+                      <th scope="col" className="pb-1 text-right font-medium">
+                        Juros
+                      </th>
+                      <th scope="col" className="pb-1 text-right font-medium">
+                        Bónus
+                      </th>
+                      <th scope="col" className="pb-1 text-right font-medium">
+                        Imposto (28 %)
+                      </th>
                     </tr>
                   </thead>
                   <tbody>

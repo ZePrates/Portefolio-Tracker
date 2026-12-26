@@ -4,12 +4,15 @@
  * Tudo o que o assistente diz com números vem destas funções (ou do código que
  * já alimenta a interface). O modelo só escolhe a ferramenta e explica o resultado.
  */
-import { isReceived, grossOf, netOf, taxOf, type DividendRecord } from "@/lib/dividends";
+import { grossOf, netOf, paymentState, taxOf, type DividendRecord } from "@/lib/dividends";
 
 export interface ChatTurn {
   role: "user" | "assistant";
   content: string;
 }
+
+/** Tamanho máximo de cada mensagem do histórico (limite que o servidor aceita). */
+export const MAX_TURN_CHARS = 4000;
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
@@ -34,8 +37,8 @@ export interface DividendReport {
   asset: string | null;
   received: { net: number; gross: number; tax: number; count: number };
   scheduled: { net: number; count: number };
-  /** Eventos recebidos cuja data de pagamento é uma estimativa (ainda não confirmada pelo extrato). */
-  receivedWithEstimatedDate: number;
+  /** A data prevista já passou, mas o extrato ainda não confirmou: não conta como recebido. */
+  unconfirmed: { net: number; count: number };
   byAsset: Array<{ asset: string; net: number; gross: number; count: number }>;
   byMonth: Array<{ month: string; net: number }>;
 }
@@ -52,8 +55,11 @@ export function dividendReport(
     if (opts.year != null && dateOf(d).slice(0, 4) !== String(opts.year)) return false;
     return true;
   });
-  const received = selected.filter((d) => isReceived(d, opts.today));
-  const scheduled = selected.filter((d) => !isReceived(d, opts.today));
+  const inState = (state: ReturnType<typeof paymentState>) =>
+    selected.filter((d) => paymentState(d, opts.today) === state);
+  const received = inState("received");
+  const scheduled = inState("scheduled");
+  const unconfirmed = inState("unconfirmed");
 
   const byAsset = new Map<string, { net: number; gross: number; count: number }>();
   const byMonth = new Map<string, number>();
@@ -80,7 +86,10 @@ export function dividendReport(
       net: round2(scheduled.reduce((s, d) => s + netOf(d), 0)),
       count: scheduled.length,
     },
-    receivedWithEstimatedDate: received.filter((d) => d.payment_date_estimated === true).length,
+    unconfirmed: {
+      net: round2(unconfirmed.reduce((s, d) => s + netOf(d), 0)),
+      count: unconfirmed.length,
+    },
     byAsset: [...byAsset.entries()]
       .map(([asset, v]) => ({
         asset,

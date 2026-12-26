@@ -14,7 +14,7 @@ export const Route = createFileRoute("/api/public/cron/backup")({
         const denied = await authenticateCronRequest(request);
         if (denied) return denied;
 
-        const { passphraseProblem } = await import("@/lib/backup");
+        const { BACKUP_BUCKET, passphraseProblem } = await import("@/lib/backup");
         const { serviceKeyProblem } = await import("@/lib/daily-snapshot");
         const passphrase = process.env["BACKUP_PASSPHRASE"];
         const problem =
@@ -44,8 +44,14 @@ export const Route = createFileRoute("/api/public/cron/backup")({
               if (error) throw new Error(`Leitura de ${table}: ${error.code}`);
               return (data ?? []) as Record<string, unknown>[];
             },
+            readFile: async (path) => {
+              const { data, error } = await admin.storage.from(BACKUP_BUCKET).download(path);
+              if (error || !data) throw new Error(error?.message ?? "vazio");
+              return Buffer.from(await data.arrayBuffer());
+            },
           });
-          return Response.json(result);
+          // 207: a cópia ficou guardada, mas sem algum ficheiro; o GitHub avisa por email.
+          return Response.json(result, { status: result.filesSkipped > 0 ? 207 : 200 });
         } catch (e) {
           console.error("[backup]", e);
           return Response.json(

@@ -1,5 +1,5 @@
 /** Partes puras da interface do assistente (sugestões por página, histórico a enviar). */
-import type { ChatTurn } from "@/lib/assistant-data";
+import { MAX_TURN_CHARS, type ChatTurn } from "@/lib/assistant-data";
 
 export interface PanelMessage {
   id: number;
@@ -68,5 +68,5 @@ export function historyToSend(messages: PanelMessage[], maxMessages = 16): ChatT
   return messages
     .filter((m) => !m.error)
     .slice(-maxMessages)
-    .map((m) => ({ role: m.role, content: m.content }));
+    .map((m) => ({ role: m.role, content: m.content.slice(0, MAX_TURN_CHARS) }));
 }

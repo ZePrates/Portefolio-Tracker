@@ -19,24 +19,24 @@ Corrigi três problemas reais (a fotografia fantasma, a data do snapshot diário
 
 ## 2. Dados (Supabase)
 
-| Verificação                                                | Resultado                                                                                                                                   |
-| ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| Fotografias: total vs soma das classes (investido e valor) | ✅ 0 divergências, depois de apagar as 210 linhas fantasma                                                                                  |
-| Fotografias: dias sem total desde 19/02/2024               | ⚠️ 1 dia em falta: **26/10/2026** (ver 3.1)                                                                                                 |
-| Quantidade guardada vs livro de movimentos                 | ✅ 0 divergências                                                                                                                           |
-| Transações, dividendos, holdings e exposições órfãos       | ✅ 0                                                                                                                                        |
-| Holdings de ETFs fechados                                  | ✅ 0                                                                                                                                        |
-| Duplicados aparentes (1 transação, 16 dividendos)          | ✅ Falsos: a XTB parte cada pagamento por lote (O 4+4, KMB 1+1) e cada linha tem ID de evento próprio; a VWCE de 19/02/2024 são duas ordens |
-| Dividendos dos EUA sem retenção                            | ✅ 0 (o F2 de 07/10 está resolvido nos dados)                                                                                               |
-| Câmbio das transações em moeda estrangeira                 | ✅ 36 históricas, 8 do broker, 1 atual (compra de hoje)                                                                                     |
-| Preços com mais de 3 dias                                  | ✅ 0                                                                                                                                        |
-| Ações e REITs sem ISIN                                     | ℹ️ 32 de 32 (ver 5.3)                                                                                                                       |
-| Tabela `security_profiles`                                 | ℹ️ 0 linhas e nenhum código a usa (ver 5.4)                                                                                                 |
+| Verificação                                                | Resultado                                                                                                                   |
+| ---------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| Fotografias: total vs soma das classes (investido e valor) | ✅ 0 divergências, depois de apagar as 210 linhas fantasma                                                                  |
+| Fotografias: dias sem total desde 19/02/2024               | ⚠️ 1 dia em falta: **26/10/2026** (ver 3.1)                                                                                 |
+| Quantidade guardada vs livro de movimentos                 | ✅ 0 divergências                                                                                                           |
+| Transações, dividendos, holdings e exposições órfãos       | ✅ 0                                                                                                                        |
+| Holdings de ETFs fechados                                  | ✅ 0                                                                                                                        |
+| Duplicados aparentes (1 transação, 16 dividendos)          | ✅ Falsos: a XTB parte cada pagamento por lote e cada linha tem ID de evento próprio; a transação são duas ordens distintas |
+| Dividendos dos EUA sem retenção                            | ✅ 0 (o F2 de 07/10 está resolvido nos dados)                                                                               |
+| Câmbio das transações em moeda estrangeira                 | ✅ 36 históricas, 8 do broker, 1 atual (compra de hoje)                                                                     |
+| Preços com mais de 3 dias                                  | ✅ 0                                                                                                                        |
+| Ações e REITs sem ISIN                                     | ℹ️ 32 de 32 (ver 5.3)                                                                                                       |
+| Tabela `security_profiles`                                 | ℹ️ 0 linhas e nenhum código a usa (ver 5.4)                                                                                 |
 
 ### 2.1 Corrigido: posição fantasma
 
-Entre 17/02 e 14/09/2025 havia 210 fotografias `class:acao_dividendo` com 183,11 € investidos, de uma reconstrução antiga (`rebuild`), sem nenhuma transação correspondente. As fotografias do total estavam certas; a soma das classes não.
-Efeito: o TWR desde o início das ações de dividendos dava −99,7% e o gráfico da classe mostrava um período que não existiu. **Apagadas** (com confirmação), numa transação limitada a essa classe, datas, origem e valor.
+Entre 17/02 e 14/09/2025 havia 210 fotografias `class:acao_dividendo` com um valor investido que não existia, de uma reconstrução antiga (`rebuild`), sem nenhuma transação correspondente. As fotografias do total estavam certas; a soma das classes não.
+Efeito: o TWR desde o início das ações de dividendos dava um valor absurdo e o gráfico da classe mostrava um período que não existiu. **Apagadas** (com confirmação), numa transação limitada a essa classe, datas, origem e valor.
 
 ## 3. Infraestrutura
 
@@ -104,8 +104,8 @@ O `.env` que esteve no histórico (F5) tinha só `SUPABASE_URL`, `PROJECT_ID` e 
 | PR       | Mudança                                                                                                                                                                                             |
 | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | #72      | Depósitos P2P ("Investor pay-in") e look-through agrupado por ISIN                                                                                                                                  |
-| —        | 14 movimentos da Scramble reclassificados na BD (investido do P2P = 600 €)                                                                                                                          |
-| #73      | Yield com mudança de cadência dos dividendos (STAG mensal → trimestral)                                                                                                                             |
+| —        | 14 movimentos da Scramble reclassificados na BD (capital investido do P2P)                                                                                                                          |
+| #73      | Yield com mudança de cadência dos dividendos (mensal → trimestral)                                                                                                                                  |
 | #74      | Atualização de preços grava a frequência dos dividendos                                                                                                                                             |
 | #75      | TWR e XIRR por classe                                                                                                                                                                               |
 | #76      | Riscos de concentração com a identidade ISIN                                                                                                                                                        |

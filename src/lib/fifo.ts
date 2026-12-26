@@ -1,5 +1,5 @@
 /** Lógica pura de custo FIFO — testável isoladamente. */
-import { formatDatePt } from "@/lib/format";
+import { formatDatePt, formatQuantity } from "@/lib/format";
 
 export interface LedgerEntry {
   /** Id da transação (a compra é o lote). */
@@ -56,10 +56,18 @@ export interface SaleResult {
   remainingCost: number;
 }
 
+/**
+ * Ordem do livro: data e, no mesmo dia, as vendas no fim. Os movimentos não têm
+ * hora: uma compra registada depois da venda do mesmo dia fazia a venda parecer
+ * inválida. Em FIFO, pôr as compras primeiro não muda os lotes que a venda
+ * consome (as do próprio dia são sempre as últimas da fila).
+ */
 function sortLedger(entries: LedgerEntry[]): LedgerEntry[] {
   return [...entries].sort((a, b) => {
     const d = a.traded_at.localeCompare(b.traded_at);
     if (d !== 0) return d;
+    const sells = Number(a.type === "sell") - Number(b.type === "sell");
+    if (sells !== 0) return sells;
     return (a.created_at ?? "").localeCompare(b.created_at ?? "");
   });
 }
@@ -145,7 +153,9 @@ export function applySale(lots: FifoLot[], quantity: number, price: number, fee 
   const held = totalQuantity(working);
   if (quantity <= 0) throw new Error("A quantidade vendida tem de ser positiva.");
   if (quantity > held + 1e-9) {
-    throw new Error(`Não podes vender ${quantity} unidades: só tens ${Number(held.toFixed(6))}.`);
+    throw new Error(
+      `Não podes vender ${formatQuantity(quantity)} unidades: só tens ${formatQuantity(held)}.`,
+    );
   }
   const breakdown = consume(working, quantity);
   const costBasis = breakdown.reduce((s, b) => s + b.cost, 0);

@@ -4,9 +4,11 @@
 //
 // Pede a frase-chave (a BACKUP_PASSPHRASE da Vercel) ou lê-a dessa variável de
 // ambiente. Não precisa de instalar nada nem de rede. O JSON fica sem cifra:
-// apaga-o depois de o usares.
+// apaga-o depois de o usares. Os relatórios do IRS saem para a pasta
+// <saida>-ficheiros, ao lado do JSON.
 import { createDecipheriv, scryptSync } from "node:crypto";
-import { readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join, resolve, sep } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { gunzipSync } from "node:zlib";
 
@@ -38,13 +40,20 @@ try {
   const decipher = createDecipheriv("aes-256-gcm", key, file.subarray(21, 33));
   decipher.setAuthTag(file.subarray(33, 49));
   const zipped = Buffer.concat([decipher.update(file.subarray(49)), decipher.final()]);
-  const json = gunzipSync(zipped);
-  writeFileSync(output, json, { mode: 0o600 });
-  const content = JSON.parse(json.toString("utf8"));
+  const { files = [], ...content } = JSON.parse(gunzipSync(zipped).toString("utf8"));
+  writeFileSync(output, JSON.stringify(content), { mode: 0o600 });
   console.log(`Cópia de ${content.createdAt}`);
   for (const [table, rows] of Object.entries(content.tables)) {
     console.log(`  ${table}: ${rows.length} linhas`);
   }
+  const folder = resolve(`${output.replace(/\.json$/i, "")}-ficheiros`);
+  for (const f of files) {
+    const target = resolve(join(folder, f.path));
+    if (!target.startsWith(folder + sep)) continue; // nunca escrever fora da pasta
+    mkdirSync(dirname(target), { recursive: true });
+    writeFileSync(target, Buffer.from(f.data, "base64"), { mode: 0o600 });
+  }
+  if (files.length > 0) console.log(`  ${files.length} ficheiros do IRS em ${folder}`);
 } catch {
   console.error("Não abriu: frase-chave errada ou ficheiro estragado.");
   process.exit(1);

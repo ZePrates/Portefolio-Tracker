@@ -8,11 +8,13 @@ import { getPosition } from "@/lib/portfolio.functions";
 import { deleteExpense, listExpenses } from "@/lib/expenses.functions";
 import type { MetalSummary } from "@/lib/metals";
 import { MetalPositionPanel, type MetalExpenseRow } from "@/components/metal-position-panel";
-import { formatDatePt, formatNumber, formatQuantity } from "@/lib/format";
+import { formatDatePt, formatNumber, formatTimePt } from "@/lib/format";
 import { usePrivateMode } from "@/components/private-mode";
-import { Modal, useConfirm } from "@/components/ui-bits";
+import { ErrorState, Modal, useConfirm } from "@/components/ui-bits";
+import { Skeleton } from "@/components/ui/skeleton";
 import { EtfPositionSheet } from "@/components/etf-position-sheet";
 import { privateEUR } from "@/components/private-value";
+import { privateQuantity } from "@/components/private-quantity";
 import { Stat } from "@/components/asset-position-bits";
 import { pnlTone as tone } from "@/lib/utils";
 import { TradePanel } from "@/components/asset-position-trade";
@@ -24,6 +26,21 @@ import {
 } from "@/components/asset-position-dividends";
 import { UnderlyingExposure } from "@/components/asset-underlying-exposure";
 import { AssetPriceChart } from "@/components/asset-price-chart";
+
+/** Enquanto a posição carrega, a folha já abre com a altura certa. */
+function PositionSkeleton() {
+  return (
+    <div role="status" aria-label="A carregar a posição" className="space-y-5">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        {Array.from({ length: 4 }, (_, i) => (
+          <Skeleton key={i} className="h-16" />
+        ))}
+      </div>
+      <Skeleton className="h-60 w-full" />
+      <Skeleton className="h-10 w-40" />
+    </div>
+  );
+}
 
 interface Props {
   asset: Asset | null;
@@ -43,7 +60,7 @@ export function AssetPositionModal({ asset, onClose }: Props) {
   const deleteExpenseFn = useServerFn(deleteExpense);
   const [removingExpense, setRemovingExpense] = useState(false);
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ["position", asset?.id],
     queryFn: () => positionFn({ data: { assetId: asset!.id } }),
     enabled: !!asset,
@@ -108,8 +125,10 @@ export function AssetPositionModal({ asset, onClose }: Props) {
   return (
     <Modal open={!!asset} onClose={onClose} title={asset.name} size="lg">
       <div className="space-y-5">
-        {isLoading || !pos ? (
-          <p className="text-sm text-muted-foreground">A carregar posição…</p>
+        {isError && !pos ? (
+          <ErrorState title="Não foi possível abrir esta posição" onRetry={() => void refetch()} />
+        ) : isLoading || !pos ? (
+          <PositionSkeleton />
         ) : (
           <>
             {asset.class === "etf" ? (
@@ -133,7 +152,7 @@ export function AssetPositionModal({ asset, onClose }: Props) {
               />
             ) : (
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                <Stat label="Quantidade" value={formatQuantity(pos.quantity)} />
+                <Stat label="Quantidade" value={privateQuantity(pos.quantity, hidden)} />
                 <Stat label="Custo (FIFO)" value={privateEUR(pos.costBasis, hidden)} />
                 <Stat
                   label="P/L não realizado"
@@ -168,7 +187,7 @@ export function AssetPositionModal({ asset, onClose }: Props) {
               <p className="text-xs text-muted-foreground">
                 Preço: {asset.price_source ?? "manual"}
                 {asset.price_updated_at
-                  ? ` · atualizado em ${new Date(asset.price_updated_at).toLocaleString("pt-PT")}`
+                  ? ` · atualizado em ${formatDatePt(asset.price_updated_at)}, ${formatTimePt(asset.price_updated_at)}`
                   : ""}
                 {asset.fx_rate && asset.native_currency !== "EUR"
                   ? ` · câmbio ${asset.native_currency}→EUR ${formatNumber(asset.fx_rate, 4)}`

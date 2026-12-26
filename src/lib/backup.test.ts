@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -8,11 +8,13 @@ import {
   BACKUP_TABLES,
   backupPathname,
   backupsToDelete,
+  filesToBackup,
   passphraseProblem,
 } from "./backup";
 import {
   decryptBackup,
   encryptBackup,
+  readFiles,
   runBackup,
   type BackupStore,
   type ReadPage,
@@ -39,7 +41,12 @@ const reader =
     return Array.from({ length: Math.max(0, end - from) }, (_, i) => ({ id: from + i, n: "ç €" }));
   };
 
-const base = { date: "2026-12-20", now: "2026-12-20T20:17:00.000Z", passphrase: PASS };
+const base = {
+  date: "2026-12-20",
+  now: "2026-12-20T20:17:00.000Z",
+  passphrase: PASS,
+  readFile: async (path: string) => Buffer.from(`conteúdo de ${path}`),
+};
 
 describe("cópia de segurança", () => {
   it("todas as tabelas das migrações estão na cópia ou excluídas de propósito", () => {
@@ -115,14 +122,56 @@ describe("cópia de segurança", () => {
         createdAt: base.now,
         tables: { assets: [{ id: "a", name: "Ação" }] },
       };
-      writeFileSync(join(dir, "c.ptbk"), encryptBackup(content, PASS));
+      const files = [
+        { path: "u1/2026/relatorio.pdf", data: Buffer.from("%PDF teste").toString("base64") },
+        { path: "../../fora.pdf", data: "eA==" },
+      ];
+      writeFileSync(join(dir, "c.ptbk"), encryptBackup({ ...content, files }, PASS));
       execFileSync("node", ["scripts/abrir-copia.mjs", join(dir, "c.ptbk"), join(dir, "c.json")], {
         env: { ...process.env, BACKUP_PASSPHRASE: PASS },
       });
       expect(JSON.parse(readFileSync(join(dir, "c.json"), "utf8"))).toEqual(content);
+      expect(readFileSync(join(dir, "c-ficheiros/u1/2026/relatorio.pdf"), "utf8")).toBe(
+        "%PDF teste",
+      );
+      // Um caminho que saia da pasta é ignorado.
+      expect(existsSync(join(dir, "fora.pdf"))).toBe(false);
+      expect(existsSync(join(dir, "..", "fora.pdf"))).toBe(false);
     } finally {
       rmSync(dir, { recursive: true });
     }
+  });
+
+  it("leva os ficheiros do IRS, dos anos mais recentes para os mais antigos", async () => {
+    const docs = [
+      { id: "1", tax_year: 2024, file_path: "u/2024/a.pdf" },
+      { id: "2", tax_year: 2026, file_path: "u/2026/b.pdf" },
+      { id: "3", tax_year: 2025, file_path: null },
+    ];
+    expect(filesToBackup(docs)).toEqual(["u/2026/b.pdf", "u/2024/a.pdf"]);
+    const { files, store } = memoryStore();
+    const plain = reader({ assets: 1, transactions: 1 });
+    const result = await runBackup({
+      ...base,
+      store,
+      readPage: async (table, order, from, to) =>
+        table === "tax_documents" ? docs.slice(from, to + 1) : plain(table, order, from, to),
+    });
+    expect(result).toMatchObject({ files: 2, filesSkipped: 0 });
+    const saved = decryptBackup(files.get(backupPathname(base.date))!, PASS);
+    expect(Buffer.from(saved.files![0]!.data, "base64").toString()).toBe(
+      "conteúdo de u/2026/b.pdf",
+    );
+  });
+
+  it("um ficheiro em falta ou acima do limite não impede a cópia dos outros", async () => {
+    const read = async (path: string) => {
+      if (path === "falta") throw new Error("não existe");
+      return Buffer.alloc(path === "grande" ? 90 : 10);
+    };
+    const r = await readFiles(["a", "falta", "grande", "b"], read, 50);
+    expect(r.files.map((f) => f.path)).toEqual(["a", "b"]);
+    expect(r.skipped).toBe(2);
   });
 
   it("exige uma frase-chave com 16 caracteres", () => {

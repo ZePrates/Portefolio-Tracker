@@ -7,8 +7,10 @@ import {
   cashFlowsFromLedger,
   contributionByAsset,
   drawdown,
+  offLedgerFlows,
   performanceByClass,
   periodPerformance,
+  returnIndex,
   returnsByClass,
   twr,
   xirr,
@@ -20,6 +22,7 @@ import {
 import type { Asset } from "@/lib/portfolio-types";
 import type { DividendRecord } from "@/lib/dividends";
 import { periodRange } from "@/lib/dashboard";
+import { periodChange } from "@/lib/dashboard-period";
 
 const TODAY = "2026-09-10";
 const ALL = periodRange("all", TODAY);
@@ -455,5 +458,278 @@ describe("classStackSeries", () => {
       { from: "2026-01-02", to: "2026-01-03" },
     );
     expect(r.points.map((p) => p.date)).toEqual(["2026-01-03"]);
+  });
+});
+
+describe("P2P na carteira total (sem livro de movimentos)", () => {
+  const assets = [
+    asset({ id: "e", class: "etf", quantity: 10, average_price: 100, current_price: 110 }),
+    asset({ id: "p", class: "p2p", invested_amount: 600, current_value: 630 }),
+  ];
+  const tx = [buy("2025-09-10", 10, 100, "e")];
+  const snap = (date: string, scope: string, invested: number, marketValue: number) => ({
+    snapshotDate: date,
+    scope,
+    investedAmount: invested,
+    marketValue,
+  });
+  const snaps = [
+    snap("2025-09-10", "total", 1000, 1000),
+    snap("2026-05-31", "total", 1000, 1000),
+    snap("2026-06-01", "total", 1600, 1600),
+    snap("2026-06-01", "class:p2p", 600, 600),
+    snap("2026-09-09", "total", 1600, 1700),
+    snap("2026-09-09", "class:p2p", 600, 630),
+  ];
+  const vals = valuationsFromSnapshots(snaps);
+
+  it("o depósito é um fluxo, na data em que o capital entrou", () => {
+    expect(offLedgerFlows(vals)).toEqual([{ date: "2026-06-01", amount: 600 }]);
+  });
+
+  it("TWR: 600 € depositados não são rendimento", () => {
+    // 1000 → 1000 | +600 → 1600 (0 %) | 1600 → 1700 → 1730 hoje: 1730/1600 − 1 = 8,125 %.
+    const p = periodPerformance(assets, tx, [], ALL, vals, TODAY);
+    expect(p.twr.totalPct).toBeCloseTo(8.125, 8);
+  });
+
+  it("XIRR: o depósito sai do bolso do investidor", () => {
+    const p = periodPerformance(assets, tx, [], ALL, vals, TODAY);
+    const byHand = xirr([
+      { date: "2025-09-10", amount: -1000 },
+      { date: "2026-06-01", amount: -600 },
+      { date: TODAY, amount: 1730 },
+    ]);
+    expect(p.mwr.annualizedPct).toBeCloseTo(byHand.annualizedPct!, 6);
+    // Sem o depósito dava 73 %.
+    expect(p.mwr.annualizedPct).toBeLessThan(12);
+  });
+
+  it("sem fotografias do P2P, o XIRR deixa-o de fora em vez de o contar como ganho", () => {
+    const p = periodPerformance(assets, tx, [], ALL, [], TODAY);
+    expect(p.mwr.annualizedPct).toBeCloseTo(10, 6);
+  });
+
+  it("evolução do capital inclui os depósitos P2P no investido", () => {
+    const points = capitalEvolution(buildLedgerSeries(tx, [], TODAY), vals, 1730, TODAY);
+    expect(points.map((p) => [p.date, p.invested])).toEqual([
+      ["2025-09-10", 1000],
+      ["2026-05-31", 1000],
+      ["2026-06-01", 1600],
+      ["2026-09-09", 1600],
+      [TODAY, 1600],
+    ]);
+  });
+});
+
+describe("resultado do período", () => {
+  const assets = [
+    asset({ id: "a", quantity: 10, average_price: 100, current_price: 150, realized_pl: 0 }),
+  ];
+  const tx = [buy("2025-01-10", 10, 100)];
+  const vals = [
+    { date: "2025-01-10", value: 1000 },
+    { date: "2025-12-31", value: 1400 },
+    { date: "2026-09-09", value: 1480 },
+  ];
+
+  it("hoje e este ano: variação do período, não o lucro latente desde a compra", () => {
+    const of = (p: "today" | "ytd") =>
+      periodPerformance(assets, tx, [], periodRange(p, TODAY), vals, TODAY);
+    expect(of("today").absolute).toBeCloseTo(20, 8);
+    expect(of("today").twr.totalPct).toBeCloseTo((1500 / 1480 - 1) * 100, 8);
+    // Parte do fecho do ano anterior e acaba no valor de hoje.
+    expect(of("ytd").absolute).toBeCloseTo(100, 8);
+    expect(of("ytd").twr.totalPct).toBeCloseTo((1500 / 1400 - 1) * 100, 8);
+  });
+
+  it("todo o período, ou sem fotografia de partida: latente + realizado + dividendos", () => {
+    expect(periodPerformance(assets, tx, [], ALL, vals, TODAY).absolute).toBeCloseTo(500, 8);
+    const none = periodPerformance(assets, tx, [], periodRange("ytd", TODAY), [], TODAY);
+    expect(none.absolute).toBeCloseTo(500, 8);
+  });
+});
+
+describe("desempenho por classe com vendas", () => {
+  it("a base inclui o custo do que foi vendido e o realizado respeita o período", () => {
+    // Vendido por 180 o que custou 150 (+30, em 2025); detido: custou 100, vale 110.
+    const assets = [
+      asset({ id: "c", class: "reit", status: "closed", realized_pl: 30 }),
+      asset({ id: "o", class: "reit", quantity: 1, average_price: 100, current_price: 110 }),
+    ];
+    const tx = [
+      buy("2025-01-01", 1, 150, "c"),
+      sell("2025-06-01", 1, 180, 30, "c"),
+      buy("2025-07-01", 1, 100, "o"),
+    ];
+    const all = performanceByClass(assets, [], ALL, TODAY, tx)[0]!;
+    expect(all.totalResult).toBeCloseTo(40, 8);
+    expect(all.returnPct).toBeCloseTo((40 / 250) * 100, 8);
+    const ytd = performanceByClass(assets, [], periodRange("ytd", TODAY), TODAY, tx)[0]!;
+    expect(ytd.realized).toBe(0);
+  });
+});
+
+describe("índice de rentabilidade e queda máxima", () => {
+  it("um aporte durante a queda não a esconde", () => {
+    // 1000 → 800 (−20 %) no dia em que entram mais 300: a carteira vale 1100.
+    const vals = [
+      { date: "2026-01-01", value: 1000 },
+      { date: "2026-01-02", value: 1100 },
+    ];
+    expect(drawdown(vals).maxPct).toBe(0);
+    const index = returnIndex(vals, [{ date: "2026-01-02", amount: 300 }]);
+    expect(drawdown(index).maxPct).toBeCloseTo(-20, 8);
+  });
+
+  it("uma venda não parece uma queda", () => {
+    const vals = [
+      { date: "2026-01-01", value: 1000 },
+      { date: "2026-01-02", value: 500 },
+    ];
+    const index = returnIndex(vals, [{ date: "2026-01-02", amount: -500 }]);
+    expect(drawdown(index).maxPct).toBeCloseTo(0, 8);
+  });
+});
+
+describe("propriedades com carteiras aleatórias", () => {
+  /** Gerador determinístico (mulberry32): a falha repete-se sempre igual. */
+  const rng = (seed: number) => () => {
+    seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  const day = (i: number) =>
+    new Date(Date.parse("2025-12-01T00:00:00Z") + i * 86_400_000).toISOString().slice(0, 10);
+
+  it("Dashboard e Desempenho dão o mesmo ganho e a mesma rentabilidade", () => {
+    for (let seed = 1; seed <= 60; seed++) {
+      const rand = rng(seed);
+      const days = 40 + Math.floor(rand() * 80);
+      const today = day(days);
+      let price = 10 + rand() * 90;
+      let qty = 1 + rand() * 5;
+      let cost = qty * price;
+      let p2p = 0;
+      const tx: PerfTransaction[] = [buy(day(0), qty, price)];
+      const snaps: Array<{
+        snapshotDate: string;
+        scope: string;
+        investedAmount: number;
+        marketValue: number;
+      }> = [];
+      const shoot = (i: number) => {
+        // Alguns dias ficam sem fotografia (exceto os de fluxos P2P, que se datam por ela).
+        const total = { snapshotDate: day(i), scope: "total" };
+        snaps.push({ ...total, investedAmount: cost + p2p, marketValue: qty * price + p2p });
+        if (p2p > 0)
+          snaps.push({ ...total, scope: "class:p2p", investedAmount: p2p, marketValue: p2p });
+      };
+      shoot(0);
+      for (let i = 1; i <= days; i++) {
+        price *= 1 + (rand() - 0.48) * 0.04;
+        if (rand() < 0.2) {
+          const q = rand() * 3;
+          tx.push(buy(day(i), q, price));
+          qty += q;
+          cost += q * price;
+        }
+        const deposit = rand() < 0.05;
+        if (deposit) p2p += 100;
+        if (i < days && (deposit || rand() < 0.8)) shoot(i);
+      }
+      const assets = [
+        asset({ id: "a", quantity: qty, average_price: cost / qty, current_price: price }),
+        ...(p2p > 0
+          ? [asset({ id: "p", class: "p2p", invested_amount: p2p, current_value: p2p })]
+          : []),
+      ];
+      const value = qty * price + p2p;
+      const vals = valuationsFromSnapshots(snaps);
+      const range = periodRange("month", today);
+      const perf = periodPerformance(assets, tx, [], range, vals, today);
+      const dash = periodChange({
+        isAll: false,
+        range,
+        today,
+        currentValue: value,
+        totalResult: 0,
+        totalReturnPct: null,
+        // A fotografia de hoje já tem o capital P2P do dia.
+        snapshots: [
+          ...snaps,
+          { snapshotDate: today, scope: "total", investedAmount: cost + p2p, marketValue: value },
+          ...(p2p > 0
+            ? [
+                {
+                  snapshotDate: today,
+                  scope: "class:p2p",
+                  investedAmount: p2p,
+                  marketValue: p2p,
+                },
+              ]
+            : []),
+        ],
+        transactions: tx,
+        dividends: [],
+      })!;
+      expect(dash.amount).toBeCloseTo(perf.absolute, 6);
+      expect(dash.pct!).toBeCloseTo(perf.twr.totalPct!, 6);
+      // Ganho total = só o que o preço fez às unidades compradas.
+      const all = periodPerformance(assets, tx, [], periodRange("all", today), vals, today);
+      expect(all.absolute).toBeCloseTo(qty * price - cost, 6);
+    }
+  });
+
+  it("com fotografia diária, o TWR é o do mercado sejam quais forem as compras", () => {
+    for (let seed = 1; seed <= 60; seed++) {
+      const rand = rng(seed);
+      const first = 10 + rand() * 90;
+      let price = first;
+      let qty = 1;
+      const tx = [buy(day(0), qty, price)];
+      const vals = [{ date: day(0), value: price }];
+      for (let i = 1; i <= 90; i++) {
+        price *= 1 + (rand() - 0.48) * 0.04;
+        if (rand() < 0.3) {
+          const q = rand() * 20;
+          tx.push(buy(day(i), q, price));
+          qty += q;
+        }
+        vals.push({ date: day(i), value: qty * price });
+      }
+      expect(twr(vals, twrFlows(tx, [], day(90))).totalPct).toBeCloseTo(
+        (price / first - 1) * 100,
+        6,
+      );
+    }
+  });
+});
+
+describe("XIRR com taxa conhecida", () => {
+  it("recupera a taxa que gerou o valor final, com vários aportes e levantamentos", () => {
+    const start = Date.parse("2024-01-01T00:00:00Z");
+    const date = (d: number) => new Date(start + d * 86_400_000).toISOString().slice(0, 10);
+    for (const rate of [-0.4, -0.05, 0.03, 0.12, 0.8, 3]) {
+      const flows = [
+        { day: 0, amount: -1000 },
+        { day: 120, amount: -500 },
+        { day: 120, amount: -250 },
+        { day: 400, amount: 300 },
+        { day: 610, amount: -800 },
+      ];
+      const end = 900;
+      const value = -flows.reduce(
+        (s, f) => s + f.amount * Math.pow(1 + rate, (end - f.day) / 365),
+        0,
+      );
+      if (value <= 0) continue;
+      const r = xirr([
+        ...flows.map((f) => ({ date: date(f.day), amount: f.amount })),
+        { date: date(end), amount: value },
+      ]);
+      expect(r.annualizedPct).toBeCloseTo(rate * 100, 5);
+    }
   });
 });

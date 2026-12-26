@@ -8,11 +8,21 @@
  * Mais-valias: uma linha por lote FIFO consumido (o IRS pede data e valor de
  * aquisição por lote), com valores em EUR ao câmbio de cada data.
  * Dividendos: por ativo/país, bruto, imposto retido no estrangeiro e líquido.
+ * Só entram pagamentos confirmados; as estimativas do Yahoo ficam à parte.
  */
 
 import { replayLedger, type LedgerEntry } from "@/lib/fifo";
-import { grossOf, isReceived, netOf, taxOf, type DividendRecord } from "@/lib/dividends";
-import { domicileOf, type TaxableAsset } from "@/lib/tax";
+import { addDaysISO } from "@/lib/dates";
+import {
+  grossOf,
+  isReceived,
+  netOf,
+  paymentState,
+  taxOf,
+  type DividendRecord,
+} from "@/lib/dividends";
+import { formatDatePt, formatPct } from "@/lib/format";
+import { domicileOf, treatyDividendLimit, type TaxableAsset } from "@/lib/tax";
 import {
   holdingExclusion,
   holdingExclusionApplies,
@@ -73,7 +83,7 @@ export interface TaxReportTransaction extends LedgerEntry {
 
 export interface TaxReportDividend extends DividendRecord {
   tax_amount?: number | null;
-  payment_date_estimated?: boolean | null;
+  ex_date?: string | null;
 }
 
 export type Annex = "G" | "J" | "E";
@@ -118,10 +128,27 @@ export interface DividendTaxLine {
   gross: number;
   /** Imposto retido no estrangeiro / na fonte (EUR). */
   taxWithheld: number;
+  /**
+   * Parte do imposto retido que dá crédito em Portugal a 28%: no máximo a taxa
+   * da convenção e o imposto português (art. 81.º CIRS). 0 nos nacionais.
+   */
+  creditableTax: number;
   net: number;
   count: number;
-  /** Há registos com data de pagamento estimada (confirmar com o extrato). */
+  /** Sempre falso desde que as estimativas saíram dos totais (ver `unconfirmedDividends`). */
   hasEstimatedDates: boolean;
+}
+
+/** Dividendo ainda sem extrato: não entra nos totais do ano. */
+export interface UnconfirmedDividend {
+  assetId: string | null;
+  assetName: string;
+  exDate: string | null;
+  /** Data de pagamento estimada. */
+  paymentDate: string;
+  gross: number;
+  /** A data está tão perto do fim do ano que o pagamento pode calhar no ano ao lado. */
+  yearUncertain: boolean;
 }
 
 /** Juros e bónus de plataformas estrangeiras (P2P), já em EUR. */
@@ -154,6 +181,8 @@ export interface TaxReport {
   year: number;
   capitalGains: CapitalGainLine[];
   dividends: DividendTaxLine[];
+  /** Dividendos estimados que podem pertencer ao ano, à espera do extrato. */
+  unconfirmedDividends: UnconfirmedDividend[];
   /** Juros P2P recebidos no ano (Anexo J, quadro 8A, código E21). */
   interest: InterestTaxLine[];
   /** Bónus recebidos no ano: enquadramento fiscal a confirmar. */
@@ -208,6 +237,36 @@ export interface TaxYearOptions {
 }
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
+
+/** Folga da data de pagamento estimada: o desfasamento real varia alguns dias. */
+const YEAR_TURN_DAYS = 10;
+
+/** Anos fiscais em que um pagamento estimado pode calhar (um ou dois). */
+function possibleTaxYears(paymentDate: string, exDate: string | null): string[] {
+  let from = addDaysISO(paymentDate, -YEAR_TURN_DAYS);
+  if (exDate && exDate > from) from = exDate;
+  const to = addDaysISO(paymentDate, YEAR_TURN_DAYS);
+  return [...new Set([from.slice(0, 4), to.slice(0, 4)])];
+}
+
+/**
+ * Crédito de imposto por dupla tributação internacional de uma linha: o menor
+ * entre o imposto retido, o máximo que a convenção permite reter e o imposto
+ * português sobre o mesmo rendimento (art. 81.º, n.ºs 1 e 2 CIRS; AT, FAQ 562).
+ */
+function foreignCredit(
+  line: { gross: number; taxWithheld: number; country: string | null },
+  portugueseTax: number,
+): number {
+  const limit = treatyDividendLimit(line.country);
+  return Math.min(
+    line.taxWithheld,
+    portugueseTax,
+    limit == null ? Number.POSITIVE_INFINITY : line.gross * limit,
+  );
+}
+
+const joinNames = (names: string[]) => [...new Set(names)].join(", ");
 
 function daysBetween(a: string, b: string): number {
   return (Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86_400_000;
@@ -321,8 +380,25 @@ export function annualTaxReport(input: {
 
   /* ---------------- Dividendos (pela data de pagamento) ---------------- */
   const divMap = new Map<string, DividendTaxLine>();
+  const unconfirmedDividends: UnconfirmedDividend[] = [];
   for (const d of dividends) {
-    if (!isReceived(d, today)) continue;
+    if (!isReceived(d, today)) {
+      const pay = (d.payment_date ?? d.paid_at).slice(0, 10);
+      const gross = grossOf(d);
+      const estimated = d.payment_date_estimated || paymentState(d, today) === "unconfirmed";
+      if (!pay || !estimated || !(gross > 0)) continue;
+      const possible = possibleTaxYears(pay, d.ex_date?.slice(0, 10) ?? null);
+      if (!possible.includes(y)) continue;
+      unconfirmedDividends.push({
+        assetId: d.asset_id,
+        assetName: d.asset_name,
+        exDate: d.ex_date?.slice(0, 10) ?? null,
+        paymentDate: pay,
+        gross: round2(gross),
+        yearUncertain: possible.length > 1,
+      });
+      continue;
+    }
     const payDate = (d.payment_date ?? d.paid_at).slice(0, 10);
     if (!payDate.startsWith(y)) continue;
     const asset = d.asset_id ? assetById.get(d.asset_id) : undefined;
@@ -336,6 +412,7 @@ export function annualTaxReport(input: {
       code: country === "PT" ? "E10" : "E11",
       gross: 0,
       taxWithheld: 0,
+      creditableTax: 0,
       net: 0,
       count: 0,
       hasEstimatedDates: false,
@@ -344,7 +421,6 @@ export function annualTaxReport(input: {
     line.taxWithheld += taxOf(d);
     line.net += netOf(d);
     line.count += 1;
-    line.hasEstimatedDates ||= !!d.payment_date_estimated;
     divMap.set(key, line);
   }
   const dividendLines = [...divMap.values()]
@@ -352,12 +428,30 @@ export function annualTaxReport(input: {
       ...l,
       gross: round2(l.gross),
       taxWithheld: round2(l.taxWithheld),
+      creditableTax: l.annex === "J" ? round2(foreignCredit(l, l.gross * PT_AUTONOMOUS_RATE)) : 0,
       net: round2(l.net),
     }))
     .sort((a, b) => b.gross - a.gross);
-  if (dividendLines.some((l) => l.hasEstimatedDates)) {
+  unconfirmedDividends.sort(
+    (a, b) => a.paymentDate.localeCompare(b.paymentDate) || a.assetName.localeCompare(b.assetName),
+  );
+  if (unconfirmedDividends.length > 0) {
     warnings.push(
-      "Há dividendos com data de pagamento estimada: confirma o ano com o extrato do broker.",
+      `Dividendos ainda estimados (${joinNames(unconfirmedDividends.map((d) => d.assetName))}): não entram nos totais de ${y}. Importa o extrato da XTB para os confirmar.`,
+    );
+  }
+  for (const d of unconfirmedDividends.filter((u) => u.yearUncertain)) {
+    warnings.push(
+      `${d.assetName}: o pagamento estimado para ${formatDatePt(d.paymentDate)} está junto à viragem do ano e conta no ano em que for realmente pago.`,
+    );
+  }
+  for (const l of dividendLines) {
+    const limit = treatyDividendLimit(l.country);
+    const rate = l.gross > 0 ? l.taxWithheld / l.gross : 0;
+    // Folga para o arredondamento ao cêntimo de pagamentos pequenos.
+    if (l.annex !== "J" || limit == null || rate <= limit + 0.02) continue;
+    warnings.push(
+      `${l.assetName}: foram retidos ${formatPct(rate * 100, 0)} no estrangeiro (${l.country}), mas a convenção só admite ${formatPct(limit * 100, 0)}. O excesso não dá crédito em Portugal; o reembolso pede-se às autoridades fiscais desse país.`,
     );
   }
   if (dividendLines.some((l) => l.country == null)) {
@@ -440,12 +534,10 @@ export function annualTaxReport(input: {
   };
 
   // Dividendos estrangeiros: 28% em PT, com crédito do imposto pago lá fora
-  // (limitado ao imposto português). Nacionais: retenção liberatória já feita.
+  // (limitado à convenção e ao imposto português). Nacionais: retenção liberatória já feita.
   const foreign = dividendLines.filter((l) => l.annex === "J");
   const dividendsTaxPt = round2(foreign.reduce((s, l) => s + l.gross * PT_AUTONOMOUS_RATE, 0));
-  const foreignTaxCredit = round2(
-    foreign.reduce((s, l) => s + Math.min(l.taxWithheld, l.gross * PT_AUTONOMOUS_RATE), 0),
-  );
+  const foreignTaxCredit = sum(foreign, (l) => l.creditableTax);
   const mandatory = mandatoryAggregation({
     year,
     shortTermGains: totals.shortTermNetGains,
@@ -495,15 +587,17 @@ export function annualTaxReport(input: {
   const mr = input.marginalRate ?? opts.marginalRate;
   if (typeof mr === "number" && mr >= 0 && mr < 1) {
     // Englobamento: dividendos de fonte UE/EEE contam 50%; mais-valias 100%.
-    const divBase = dividendLines.reduce(
-      (s, l) => s + l.gross * (l.country && EU_EEA.has(l.country) ? 0.5 : 1),
-      0,
-    );
+    const baseOf = (l: DividendTaxLine) => l.gross * (l.country && EU_EEA.has(l.country) ? 0.5 : 1);
+    const divBase = dividendLines.reduce((s, l) => s + baseOf(l), 0);
     // Juros contam a 100%.
     const interestBase = interestLines.reduce((s, l) => s + l.gross, 0);
+    // O crédito estrangeiro não passa do imposto português sobre cada rendimento;
+    // a retenção feita em Portugal é um pagamento por conta e desconta-se toda.
     const allCredit =
-      dividendLines.reduce((s, l) => s + l.taxWithheld, 0) +
-      interestLines.reduce((s, l) => s + l.taxWithheld, 0);
+      dividendLines.reduce(
+        (s, l) => s + (l.annex === "J" ? foreignCredit(l, baseOf(l) * mr) : l.taxWithheld),
+        0,
+      ) + interestLines.reduce((s, l) => s + Math.min(l.taxWithheld, l.gross * mr), 0);
     // Simulação com englobamento: as menos-valias reportáveis podem ser usadas.
     const usableCarry = Math.min(carry.available, Math.max(0, taxableNetGains));
     const total = Math.max(
@@ -553,6 +647,7 @@ export function annualTaxReport(input: {
     year,
     capitalGains,
     dividends: dividendLines,
+    unconfirmedDividends,
     interest: interestLines,
     bonuses: bonusLines,
     totals,

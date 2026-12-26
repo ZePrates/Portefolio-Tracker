@@ -38,10 +38,35 @@ export const BACKUP_KEEP = 12;
 export const BACKUP_PREFIX = "copias/portefolio-";
 const NAME = /^copias\/portefolio-\d{4}-\d{2}-\d{2}\.ptbk$/;
 
+/** Bucket privado com os relatórios fiscais; `tax_documents.file_path` aponta para lá. */
+export const BACKUP_BUCKET = "tax-documents";
+
+/**
+ * Limite do conjunto dos ficheiros copiados. A cópia é cifrada em memória e há 12
+ * guardadas: acima disto os mais antigos ficam de fora e a tarefa avisa.
+ */
+export const BACKUP_MAX_FILE_BYTES = 40 * 1024 * 1024;
+
+export interface BackupFile {
+  path: string;
+  /** Conteúdo em base64. */
+  data: string;
+}
+
 export interface BackupContent {
   version: 1;
   createdAt: string;
   tables: Record<string, Record<string, unknown>[]>;
+  /** Ficheiros do bucket (ausente nas cópias anteriores a 25/12/2026). */
+  files?: BackupFile[];
+}
+
+/** Ficheiros a copiar, dos anos mais recentes para os mais antigos. */
+export function filesToBackup(taxDocuments: readonly Record<string, unknown>[]): string[] {
+  const rows = taxDocuments
+    .filter((d) => typeof d["file_path"] === "string" && d["file_path"] !== "")
+    .sort((a, b) => Number(b["tax_year"]) - Number(a["tax_year"]));
+  return [...new Set(rows.map((d) => d["file_path"] as string))];
 }
 
 export function backupPathname(date: string): string {

@@ -172,7 +172,7 @@
   --info: oklch(0.74 0.12 240);
   --border: oklch(1 0 0 / 9%);
   --border-strong: oklch(1 0 0 / 20%);
-  --input: oklch(1 0 0 / 14%);
+  --input: oklch(1 0 0 / 36%);
   --ring: oklch(0.82 0.155 85);
   --chart-1: oklch(0.82 0.155 85);
   --chart-2: oklch(0.74 0.17 160);
@@ -199,6 +199,28 @@
 /* Números alinhados em colunas (tabelas, KPIs). */
 @utility num {
   font-variant-numeric: tabular-nums;
+}
+
+/*
+ * Em ecrãs táteis, a zona de toque de um controlo pequeno cresce até 44 px sem
+ * mudar o que se vê. Não usar dentro de contentores com scroll (cortam-na).
+ */
+@utility tap {
+  @media (pointer: coarse) {
+    &:not(.absolute, .fixed, .sticky) {
+      position: relative;
+    }
+
+    &::after {
+      content: "";
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: max(100%, 44px);
+      height: max(100%, 44px);
+      transform: translate(-50%, -50%);
+    }
+  }
 }
 
 /* Item de navegação da barra lateral: fundo neutro + barra e ícone dourados no ativo */
@@ -242,6 +264,18 @@
     -webkit-text-size-adjust: 100%;
   }
 
+  /* Barras fixas do telemóvel: o que recebe o foco nunca fica escondido por baixo delas. */
+  @media (width < 64rem) {
+    html {
+      scroll-padding-block: 4.5rem calc(5rem + env(safe-area-inset-bottom));
+    }
+  }
+
+  /* Os avisos continuam a poder tocar-se com um diálogo aberto (o Radix desliga o resto da página). */
+  [data-sonner-toast] {
+    pointer-events: auto;
+  }
+
   body {
     background-color: var(--color-background);
     color: var(--color-foreground);
@@ -269,6 +303,13 @@
       transition-duration: 0.01ms !important;
       scroll-behavior: auto !important;
     }
+  }
+}
+
+/* No telemóvel os avisos ficam acima da barra de navegação, não por cima dela. */
+@media (width < 64rem) {
+  [data-sonner-toaster][data-y-position="bottom"] {
+    bottom: calc(4.5rem + env(safe-area-inset-bottom)) !important;
   }
 }
 

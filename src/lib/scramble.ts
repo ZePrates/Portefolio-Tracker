@@ -11,6 +11,8 @@
  * "Movimentos de caixa" e "Movimentos do portefólio" (por ronda).
  */
 
+import { isValidISODate } from "@/lib/dates";
+import { parseNumberPt } from "@/lib/format";
 import { splitCsvLine } from "@/lib/xtb";
 import { xirr, type CashFlow } from "@/lib/performance";
 import type { DividendRecord } from "@/lib/dividends";
@@ -89,24 +91,22 @@ function norm(s: string): string {
   return s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
 }
 
-/** dd.mm.aaaa (ou dd/mm/aaaa, dd-mm-aaaa) → YYYY-MM-DD. */
+/** dd.mm.aaaa (ou dd/mm/aaaa, dd-mm-aaaa) → YYYY-MM-DD; null se a data não existir. */
 export function parseScrambleDate(s: string): string | null {
-  const m = s.trim().match(/^(\d{1,2})[./-](\d{1,2})[./-](\d{4})$/);
-  if (m) {
-    const [, d, mo, y] = m;
-    const iso = `${y}-${mo!.padStart(2, "0")}-${d!.padStart(2, "0")}`;
-    return Number.isNaN(Date.parse(`${iso}T00:00:00Z`)) ? null : iso;
-  }
-  return /^\d{4}-\d{2}-\d{2}$/.test(s.trim()) ? s.trim() : null;
+  const t = s.trim();
+  const m = t.match(/^(\d{1,2})[./-](\d{1,2})[./-](\d{4})$/);
+  const iso = m ? `${m[3]}-${m[2]!.padStart(2, "0")}-${m[1]!.padStart(2, "0")}` : t;
+  return isValidISODate(iso) ? iso : null;
 }
 
-/** Montantes do extrato: ponto decimal; tolera "€", espaços e vírgula decimal. */
+/** Montantes do extrato, em formato inglês (o da Scramble) ou português, com ou sem "€". */
 export function parseScrambleAmount(s: string): number | null {
-  let t = s.replace(/[€\s\u00a0]/g, "");
-  if (t === "") return null;
-  if (t.includes(",") && !t.includes(".")) t = t.replace(",", ".");
-  else t = t.replace(/,/g, "");
-  const n = Number(t);
+  const n = parseNumberPt(
+    s
+      .trim()
+      .replace(/\u2212/g, "-")
+      .replace(/^\+/, ""),
+  );
   return Number.isFinite(n) ? n : null;
 }
 
@@ -201,7 +201,8 @@ export function parseScrambleCsv(text: string): ScrambleParseResult {
     const cells = splitCsvLine(lines[i]!, ",").map((c) => c.trim());
     const first = norm(cells[0] ?? "");
     if (!period && /^(periodo|period)$/.test(first) && cells[1]) {
-      const parts = cells[1].split(/\s*[–—-]\s*/);
+      // O hífen só separa com espaços à volta: "01-01-2026 - 31-01-2026".
+      const parts = cells[1].split(/\s*[–—]\s*|\s+-\s+/);
       const from = parseScrambleDate(parts[0] ?? "");
       const to = parseScrambleDate(parts[1] ?? "");
       if (from && to) period = { from, to };
@@ -288,9 +289,16 @@ export function parseScrambleCsv(text: string): ScrambleParseResult {
   if (cash.length + rounds.length === 0 && errors.length === 0) {
     errors.push("O ficheiro não tem movimentos.");
   }
-  if (!period) {
-    const dates = [...cash.map((c) => c.date), ...rounds.map((r) => r.date)].sort();
-    if (dates.length > 0) period = { from: dates[0]!, to: dates[dates.length - 1]! };
+  // O período delimita o que a importação substitui: tem de abranger todas as
+  // linhas, ou as que ficassem de fora repetiam-se em cada importação.
+  const dates = [...cash.map((c) => c.date), ...rounds.map((r) => r.date)].sort();
+  if (dates.length > 0) {
+    const first = dates[0]!;
+    const last = dates[dates.length - 1]!;
+    period = {
+      from: period && period.from < first ? period.from : first,
+      to: period && period.to > last ? period.to : last,
+    };
   }
   return { kind, period, cash, rounds, errors };
 }

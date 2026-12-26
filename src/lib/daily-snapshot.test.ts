@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   cronSnapshotDate,
+  hasClosingSnapshot,
   dailySnapshotStatus,
   planOpenAppSnapshot,
   priceFreshness,
@@ -49,7 +50,7 @@ describe("runDailySnapshots", () => {
     });
   });
 
-  it("sincroniza os fechos depois da fotografia; uma falha não conta como erro", async () => {
+  it("sincroniza os fechos antes da fotografia; uma falha não conta como erro nem a impede", async () => {
     const calls: string[] = [];
     const r = await runDailySnapshots({
       listUserIds: async () => ["a", "b"],
@@ -63,7 +64,7 @@ describe("runDailySnapshots", () => {
         return { rows: 10, failed: ["X"] };
       },
     });
-    expect(calls).toEqual(["snap:a", "hist:a", "snap:b", "hist:b"]);
+    expect(calls).toEqual(["hist:a", "snap:a", "hist:b", "snap:b"]);
     expect(r.ok).toBe(2);
     expect(r.failed).toEqual([]);
     expect(r.historyRows).toBe(10);
@@ -162,5 +163,41 @@ describe("priceFreshness", () => {
 
   it("atravessa a mudança de hora sem erro de arredondamento", () => {
     expect(priceFreshness("2026-10-24", "2026-10-26", 3)).toEqual({ level: "old", days: 2 });
+  });
+});
+
+describe("cronSnapshotDate — atrasos longos", () => {
+  it("um atraso de mais de 9 horas continua a pertencer ao dia do agendamento", () => {
+    // A execução de 07/12/2026 correu às 07:14 UTC do dia seguinte.
+    expect(cronSnapshotDate(new Date("2026-12-08T07:14:45Z"))).toBe("2026-12-07");
+    expect(cronSnapshotDate(new Date("2026-12-10T09:54:06Z"))).toBe("2026-12-09");
+  });
+
+  it("execução manual a meio do dia refaz o dia anterior; à noite, o próprio dia", () => {
+    expect(cronSnapshotDate(new Date("2026-12-08T15:00:00Z"))).toBe("2026-12-07");
+    expect(cronSnapshotDate(new Date("2026-12-08T21:29:59Z"))).toBe("2026-12-07");
+    expect(cronSnapshotDate(new Date("2026-12-08T22:55:38Z"))).toBe("2026-12-08");
+  });
+
+  it("nos dias da mudança de hora não salta nem repete dias", () => {
+    for (const [run, day] of [
+      ["2026-03-28T21:30:00Z", "2026-03-28"],
+      ["2026-03-29T21:30:00Z", "2026-03-29"],
+      ["2026-03-30T00:30:00Z", "2026-03-29"],
+      ["2026-10-24T23:30:00Z", "2026-10-24"],
+      ["2026-10-25T21:30:00Z", "2026-10-25"],
+    ] as const) {
+      expect(cronSnapshotDate(new Date(run))).toBe(day);
+    }
+  });
+});
+
+describe("hasClosingSnapshot", () => {
+  it("a reserva só grava se a fotografia não for posterior ao fecho desse dia", () => {
+    // A Vercel gravou às 22:14 UTC; o GitHub corre horas depois.
+    expect(hasClosingSnapshot("2026-12-22", "2026-12-22T22:14:00+00:00")).toBe(true);
+    // Aberta a app às 16h: preços a meio da sessão, a tarefa tem de regravar.
+    expect(hasClosingSnapshot("2026-12-22", "2026-12-22T16:12:00+00:00")).toBe(false);
+    expect(hasClosingSnapshot("2026-12-22", null)).toBe(false);
   });
 });

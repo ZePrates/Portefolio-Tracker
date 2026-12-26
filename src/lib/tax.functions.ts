@@ -33,7 +33,7 @@ export const getTaxReport = createServerFn({ method: "GET" })
       sb
         .from("dividends")
         .select(
-          "asset_id, asset_name, amount, gross_amount, tax_amount, net_amount, paid_at, payment_date, payment_date_estimated, status, currency",
+          "asset_id, asset_name, amount, gross_amount, tax_amount, net_amount, paid_at, payment_date, payment_date_estimated, ex_date, status, currency",
         ),
       sb.from("asset_profiles").select("asset_id, domicile_country"),
       sb

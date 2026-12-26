@@ -1,15 +1,16 @@
 /** Acesso ao Yahoo Finance (dados estruturados, sem scraping de HTML e sem LLM). */
 
 import { fetchWithTimeout } from "@/lib/http";
-export interface YahooQuote {
-  price: number;
-  currency: string;
-  name: string;
-  dividends: Array<{ date: string; amount: number }>;
-}
+import {
+  parseYahooHistory,
+  parseYahooQuote,
+  type YahooChartJson,
+  type YahooHistory,
+  type YahooQuote,
+} from "@/lib/yahoo";
 
 export { toYahooSymbol, yahooSymbolFor } from "@/lib/yahoo";
-import { parseYahooHistory, type YahooChartJson, type YahooHistory } from "@/lib/yahoo";
+export type { YahooQuote } from "@/lib/yahoo";
 
 export async function fetchYahoo(symbol: string, range = "1d"): Promise<YahooQuote | null> {
   const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(
@@ -20,52 +21,15 @@ export async function fetchYahoo(symbol: string, range = "1d"): Promise<YahooQuo
       headers: { "User-Agent": "Mozilla/5.0", Accept: "application/json" },
     });
     if (!res.ok) return null;
-    const json = (await res.json()) as {
-      chart?: {
-        result?: Array<{
-          meta?: {
-            regularMarketPrice?: number;
-            currency?: string;
-            longName?: string;
-            shortName?: string;
-          };
-          events?: { dividends?: Record<string, { amount?: number; date?: number }> };
-        }>;
-      };
-    };
-    const result = json.chart?.result?.[0];
-    const meta = result?.meta;
-    const price = meta?.regularMarketPrice;
-    if (typeof price !== "number" || !Number.isFinite(price) || price <= 0) return null;
-    const divs = Object.values(result?.events?.dividends ?? {})
-      .filter((d) => typeof d.amount === "number" && typeof d.date === "number")
-      .map((d) => ({
-        date: new Date((d.date as number) * 1000).toISOString().slice(0, 10),
-        amount: d.amount as number,
-      }))
-      .sort((a, b) => (a.date < b.date ? -1 : 1));
-    return {
-      price,
-      currency: (meta?.currency || "EUR").toUpperCase(),
-      name: meta?.longName || meta?.shortName || symbol,
-      dividends: divs,
-    };
+    return parseYahooQuote((await res.json()) as YahooChartJson, symbol);
   } catch {
     return null;
   }
 }
 
-/** Normaliza cotações em cêntimos (GBX/ILA). */
+/** Preço na moeda principal (as cotações em cêntimos vêm com `factor` 0,01). */
 export function normalize(quote: YahooQuote): { price: number; currency: string; factor: number } {
-  let price = quote.price;
-  let cur = quote.currency;
-  let factor = 1;
-  if (cur === "GBX" || cur === "ILA") {
-    factor = 0.01;
-    price = price * factor;
-    cur = cur === "GBX" ? "GBP" : "ILS";
-  }
-  return { price, currency: cur, factor };
+  return { price: quote.price * quote.factor, currency: quote.currency, factor: quote.factor };
 }
 
 export async function getRateToEUR(
@@ -95,9 +59,14 @@ export async function getRateOnDate(
   const key = `${cur}@${date}`;
   if (cache.has(key)) return cache.get(key) ?? null;
 
+  // Usa-se de propósito a última barra, mesmo quando já é a do dia seguinte: nos pares
+  // de câmbio o Yahoo põe em cada barra diária um valor quase igual ao fecho da véspera.
+  // Conferido com câmbios publicados: 08/05/2025 fechou a 0,8905 e esta leitura deu 0,8909.
   const start = Math.floor(new Date(`${date}T00:00:00Z`).getTime() / 1000) - 7 * 86400;
   const end = Math.floor(new Date(`${date}T00:00:00Z`).getTime() / 1000) + 86400;
-  const url = `https://query1.finance.yahoo.com/v8/finance/chart/${cur}EUR=X?interval=1d&period1=${start}&period2=${end}`;
+  const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(
+    `${cur}EUR=X`,
+  )}?interval=1d&period1=${start}&period2=${end}`;
   let rate: number | null = null;
   try {
     const res = await fetchWithTimeout(url, {

@@ -123,6 +123,42 @@ export function priceTrends(
   return out;
 }
 
+/** Um pico isolado mede pelo menos isto e tantas vezes o movimento diário típico. */
+const SPIKE_MIN = 0.04;
+const SPIKE_TIMES_TYPICAL = 8;
+/** O fecho seguinte volta a menos disto do anterior ao pico. */
+const SPIKE_NET_MAX = 0.02;
+const SPIKE_MIN_RETURNS = 40;
+
+/**
+ * Fechos suspeitos: um salto de um só dia, desfeito no seguinte, muito acima do
+ * que o ativo costuma mexer (mediana das variações diárias, que o próprio pico
+ * não altera). Só assinala. O limite é alto de propósito: quedas do mercado
+ * inteiro revertidas no dia seguinte chegaram a 6–7 vezes o típico em ETFs e
+ * não são erro; o fecho errado que motivou a regra passava de 9.
+ */
+export function isolatedSpikes(
+  input: readonly { date: string; close: number }[],
+): { date: string; changePct: number }[] {
+  const rows = [...input]
+    .filter((r) => Number.isFinite(r.close) && r.close > 0)
+    .sort((a, b) => a.date.localeCompare(b.date));
+  const returns = rows.slice(1).map((r, i) => r.close / rows[i]!.close - 1);
+  if (returns.length < SPIKE_MIN_RETURNS) return [];
+  const sizes = returns.map(Math.abs).sort((a, b) => a - b);
+  const typical = sizes[Math.floor(sizes.length / 2)]!;
+  const limit = Math.max(SPIKE_MIN, SPIKE_TIMES_TYPICAL * typical);
+  const out: { date: string; changePct: number }[] = [];
+  for (let i = 0; i + 1 < returns.length; i++) {
+    const up = returns[i]!;
+    const back = returns[i + 1]!;
+    if (up * back >= 0 || Math.min(Math.abs(up), Math.abs(back)) < limit) continue;
+    if (Math.abs(rows[i + 2]!.close / rows[i]!.close - 1) > SPIKE_NET_MAX) continue;
+    out.push({ date: rows[i + 1]!.date, changePct: up * 100 });
+  }
+  return out;
+}
+
 export type HeatPeriod = "1D" | "1S" | "1M";
 
 /** Variação que satura a cor do mapa de calor em cada período. */

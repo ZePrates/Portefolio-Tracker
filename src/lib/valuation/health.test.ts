@@ -4,7 +4,9 @@ import {
   beneish,
   dupont,
   financialBalance,
+  isManufacturing,
   piotroskiAt,
+  piotroskiHistory,
   qualityMetrics,
 } from "@/lib/valuation/health";
 import { analyzeReit, reitScore } from "@/lib/valuation/reit";
@@ -35,6 +37,30 @@ describe("Altman Z-Score", () => {
   });
 });
 
+describe("Altman: indústria ou serviços", () => {
+  it("transporte, comércio e serviços não usam o modelo da indústria", () => {
+    for (const [sector, industry] of [
+      ["Industrials", "Airlines"],
+      ["Industrials", "Railroads"],
+      ["Industrials", "Staffing & Employment Services"],
+      ["Industrials", "Industrial Distribution"],
+      ["Consumer Cyclical", "Auto & Truck Dealerships"],
+      ["Consumer Cyclical", "Apparel Retail"],
+      ["Energy", "Oil & Gas Midstream"],
+      ["Technology", "Software - Application"],
+    ])
+      expect(isManufacturing(sector!, industry!)).toBe(false);
+    for (const [sector, industry] of [
+      ["Industrials", "Aerospace & Defense"],
+      ["Industrials", "Specialty Industrial Machinery"],
+      ["Consumer Cyclical", "Auto Manufacturers"],
+      ["Healthcare", "Drug Manufacturers - General"],
+      ["Energy", "Oil & Gas Integrated"],
+    ])
+      expect(isManufacturing(sector!, industry!)).toBe(true);
+  });
+});
+
 describe("Piotroski F-Score", () => {
   it("9 em 9 quando todos os critérios melhoram", () => {
     const s = makeStatements({ grossProfit: [320, 352, 387.2, 440] });
@@ -53,6 +79,22 @@ describe("Piotroski F-Score", () => {
     expect(r.criteria.find((c) => c.id === "shares")!.pass).toBe(false);
     expect(r.criteria.find((c) => c.id === "margin")!.pass).toBe(false);
     expect(r.score).toBe(7);
+  });
+});
+
+describe("Piotroski: endividamento", () => {
+  it("compara sempre a mesma medida de dívida nos dois anos", () => {
+    // Dívida total constante; no último ano o Yahoo não publica a de longo prazo.
+    const s = makeStatements({
+      totalDebt: [200, 200, 200, 200],
+      longTermDebt: [100, 100, 100, null],
+      totalAssets: [1000, 1000, 1000, 1000],
+    });
+    const last = piotroskiHistory(s).at(-1)!;
+    // Antes: 100/1000 → 200/1000 («subiu»), quando a dívida não mexeu.
+    const c = last.criteria.find((x) => x.id === "lever")!;
+    expect(c.detail).toContain("20,0");
+    expect(c.detail).not.toContain("10,0");
   });
 });
 
@@ -170,6 +212,27 @@ describe("REIT", () => {
     expect(r.navPerShare).toBeCloseTo((400 / 0.06 - 1900) / 100, 6);
     expect(r.premiumToNav!).toBeLessThan(0);
     expect(r.affoValue).toBeCloseTo(39, 8);
+  });
+
+  it("com a cap rate implícita no preço, o NAV por ação é o preço", () => {
+    // Identidade: EV = capitalização + dívida − caixa + minoritários + preferenciais.
+    const s = makeStatements({
+      minorityInterest: [0, 0, 0, 40],
+      preferredEquity: [0, 0, 0, 90],
+    });
+    const input = {
+      statements: s,
+      price: 30,
+      shares: 100,
+      marketCap: 3000,
+      dividendRate: 1,
+      capRate: 0.06,
+      pAffoTarget: 15,
+      maintenanceCapexPct: 0.1,
+      forwardGrowth: null,
+    };
+    const implied = analyzeReit(input).impliedCapRate!;
+    expect(analyzeReit({ ...input, capRate: implied }).navPerShare).toBeCloseTo(30, 8);
   });
 
   it("nota de 0 a 10", () => {

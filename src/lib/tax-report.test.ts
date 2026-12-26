@@ -181,10 +181,96 @@ describe("annualTaxReport — dividendos", () => {
     expect(r.autonomous.dividendsTaxDue).toBeCloseTo(24.2);
   });
 
-  it("dividendo de dezembro pago em janeiro conta no ano do pagamento e avisa se estimado", () => {
+  it("dividendo de dezembro pago em janeiro conta no ano do pagamento", () => {
+    const paid = dividends.map((d) => ({ ...d, payment_date_estimated: false }));
+    const at = (year: number) =>
+      annualTaxReport({ year, assets, transactions: [], dividends: paid, today: TODAY });
+    expect(at(2026).totals.dividendsGross).toBe(50);
+    expect(at(2025).totals.dividendsGross).toBe(140);
+  });
+
+  it("uma estimativa nunca entra nos totais: fica à parte e assinalada", () => {
     const r = annualTaxReport({ year: 2026, assets, transactions: [], dividends, today: TODAY });
-    expect(r.dividends[0]!.gross).toBe(50);
-    expect(r.warnings.join(" ")).toMatch(/estimada/);
+    expect(r.dividends).toEqual([]);
+    expect(r.totals.dividendsGross).toBe(0);
+    expect(r.autonomous.total).toBe(0);
+    expect(r.unconfirmedDividends).toEqual([
+      expect.objectContaining({ assetName: "Realty Income", gross: 50, yearUncertain: true }),
+    ]);
+    expect(r.warnings.join(" ")).toMatch(/ainda estimados \(Realty Income\)/);
+  });
+
+  it("viragem do ano: o pagamento estimado aparece nos dois anos em que pode calhar", () => {
+    const est = (ex_date: string, payment_date: string) => ({
+      asset_id: "us",
+      asset_name: "Realty Income",
+      amount: 10,
+      gross_amount: 10,
+      net_amount: 8.5,
+      ex_date,
+      paid_at: payment_date,
+      payment_date,
+      payment_date_estimated: true,
+      status: "scheduled",
+    });
+    const years = (d: ReturnType<typeof est>) =>
+      [2026, 2027].filter(
+        (year) =>
+          annualTaxReport({
+            year,
+            assets,
+            transactions: [],
+            dividends: [d],
+            today: "2026-12-25",
+          }).unconfirmedDividends.length > 0,
+      );
+    expect(years(est("2026-12-10", "2026-12-31"))).toEqual([2026, 2027]);
+    expect(years(est("2026-12-14", "2027-01-04"))).toEqual([2026, 2027]);
+    // Ex-date já em janeiro: nunca pode ter sido pago em dezembro.
+    expect(years(est("2027-01-02", "2027-01-08"))).toEqual([2027]);
+    expect(years(est("2026-12-31", "2027-01-15"))).toEqual([2027]);
+    expect(years(est("2026-11-30", "2026-12-15"))).toEqual([2026]);
+  });
+
+  it("o crédito não passa da taxa da convenção (Dinamarca: 27% retidos, 10% de limite)", () => {
+    const r = annualTaxReport({
+      year: 2025,
+      assets: [
+        { id: "dk", name: "Ação DK", class: "acao_dividendo", ticker: "XX", domicile: "DK" },
+      ],
+      transactions: [],
+      dividends: [
+        {
+          asset_id: "dk",
+          asset_name: "Ação DK",
+          amount: 100,
+          gross_amount: 100,
+          tax_amount: 27,
+          net_amount: 73,
+          paid_at: "2025-04-10",
+          status: "received",
+        },
+      ],
+      today: TODAY,
+      marginalRate: 0.4,
+    });
+    expect(r.dividends[0]).toMatchObject({ country: "DK", taxWithheld: 27, creditableTax: 10 });
+    expect(r.autonomous.dividendsTaxDue).toBe(18); // 28 − 10
+    expect(r.aggregated!.total).toBe(10); // 100 × 50% × 40% − 10
+    expect(r.warnings.join(" ")).toMatch(/convenção só admite 10/);
+  });
+
+  it("englobamento: o crédito não passa do imposto português sobre o rendimento", () => {
+    const r = annualTaxReport({
+      year: 2025,
+      assets,
+      transactions: [],
+      dividends,
+      today: TODAY,
+      marginalRate: 0.12,
+    });
+    // US: 100 × 12% = 12 < 15 retidos → 12; IE: 40 × 50% × 12% = 2,40, sem retenção.
+    expect(r.aggregated!.total).toBe(2.4);
   });
 
   it("englobamento: dividendos UE contam 50%", () => {

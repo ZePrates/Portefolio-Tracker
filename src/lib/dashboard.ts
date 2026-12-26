@@ -15,7 +15,7 @@ import {
   isOpenPosition,
 } from "@/lib/portfolio-types";
 import { isReceived, netOf, type DividendRecord } from "@/lib/dividends";
-import { todayLisbon } from "@/lib/dates";
+import { addDaysISO, isValidISODate, todayLisbon } from "@/lib/dates";
 
 export type PeriodKey = "today" | "month" | "ytd" | "1y" | "all" | "custom";
 
@@ -39,9 +39,9 @@ export function todayISO(): string {
 }
 
 function shiftYears(iso: string, years: number): string {
-  const d = new Date(`${iso}T00:00:00Z`);
-  d.setUTCFullYear(d.getUTCFullYear() + years);
-  return d.toISOString().slice(0, 10);
+  const moved = `${Number(iso.slice(0, 4)) + years}${iso.slice(4, 10)}`;
+  // 29/02 num ano comum: 28/02.
+  return moved.endsWith("-02-29") && !isValidISODate(moved) ? moved.replace("-29", "-28") : moved;
 }
 
 /** Intervalo de datas de um período. "all" começa em 1970-01-01. */
@@ -55,7 +55,9 @@ export function periodRange(period: PeriodKey, today = todayISO(), custom?: Date
     case "ytd":
       return { from: `${today.slice(0, 4)}-01-01`, to: today };
     case "1y":
-      return { from: shiftYears(today, -1), to: today };
+      // Começa no dia seguinte ao de há um ano: com os dois extremos, um dividendo
+      // pago no mesmo dia dos dois anos contava duas vezes nos "12 meses".
+      return { from: addDaysISO(shiftYears(today, -1), 1), to: today };
     default:
       return { from: "1970-01-01", to: today };
   }
@@ -171,7 +173,7 @@ export function portfolioSummary(
         d.asset_id !== null &&
         distributingIds.has(d.asset_id) &&
         isReceived(d, today) &&
-        (d.payment_date ?? d.paid_at) >= shiftYears(today, -1),
+        inRange(d.payment_date ?? d.paid_at, periodRange("1y", today)),
     )
     .reduce((s, d) => s + netOf(d), 0);
   const forwardAnnual = distributing.reduce(

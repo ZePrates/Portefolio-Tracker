@@ -12,8 +12,8 @@
  *   Withholding Tax "AAPL.US USD WHT 15%"        Amount −… (retenção em EUR)
  */
 
-import { parseNumberPt } from "@/lib/format";
-import { isValidISODate, isoDateLisbon } from "@/lib/dates";
+import { formatDatePt, formatQuantity, parseNumberPt } from "@/lib/format";
+import { addDaysISO, isValidISODate, isoDateLisbon } from "@/lib/dates";
 import { excelSerialToDate, type XlsxSheets } from "@/lib/xlsx";
 
 export interface XtbTrade {
@@ -43,11 +43,25 @@ export interface XtbDividend {
   perShareNative: number | null;
 }
 
+/** Dividendo que a XTB anulou com uma correção ("corr … from …"). */
+export interface XtbReversal {
+  symbol: string;
+  /** Data do dividendo anulado (a de "from"), se a correção a indicar. */
+  date: string | null;
+  /** Bruto anulado. */
+  amountEur: number;
+  /** ID da operação original, se vier no mesmo extrato. */
+  sourceId: string | null;
+  /** Erro registado por o original não vir no extrato; sai se já estiver na app. */
+  error: string | null;
+}
+
 export interface XtbParseResult {
   trades: XtbTrade[];
   dividends: XtbDividend[];
   ignored: Array<{ type: string; count: number }>;
   errors: Array<{ line: number; message: string }>;
+  reversals?: XtbReversal[];
 }
 
 /** Divide uma linha CSV respeitando aspas. */
@@ -113,6 +127,8 @@ const kindOf = (type: string): "buy" | "sell" | "dividend" | "withholding" | nul
 export interface XtbRawRow {
   /** Linha no ficheiro (para mensagens de erro). */
   line: number;
+  /** Nome do ficheiro, quando se juntam vários extratos. */
+  file?: string;
   id: string;
   type: string;
   /** Data da operação (YYYY-MM-DD) ou null se for inválida. */
@@ -252,6 +268,36 @@ export function xtbRowsFromWorkbook(sheets: XlsxSheets, fileName = ""): XtbWorkb
   return out;
 }
 
+/** Compara IDs de operações da XTB pela ordem em que foram criadas ("99" < "100"). */
+function compareIds(a: string, b: string): number {
+  const x = Number(a);
+  const y = Number(b);
+  return Number.isFinite(x) && Number.isFinite(y) && x !== y ? x - y : a.localeCompare(b);
+}
+
+/**
+ * Junta extratos da mesma moeda. Períodos sobrepostos repetem operações (o
+ * mesmo ID), que só contam uma vez; e uma correção pode anular um dividendo que
+ * veio noutro ficheiro, por isso as linhas têm de ser lidas em conjunto.
+ */
+export function mergeXtbRows(
+  files: ReadonlyArray<{ name: string; rows: readonly XtbRawRow[] }>,
+): XtbRawRow[] {
+  const seen = new Set<string>();
+  const out: XtbRawRow[] = [];
+  for (const f of files) {
+    for (const row of f.rows) {
+      if (row.id) {
+        const key = `${row.id}|${row.symbol}|${row.amount}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+      }
+      out.push(files.length > 1 ? { ...row, file: f.name } : row);
+    }
+  }
+  return out;
+}
+
 /**
  * Converte as linhas em movimentos e dividendos. Os montantes ficam na moeda
  * da conta (os campos `…Eur` só são euros numa conta em EUR — numa conta em
@@ -263,9 +309,15 @@ export function xtbRowsFromWorkbook(sheets: XlsxSheets, fileName = ""): XtbWorkb
 export function parseXtbRows(rows: XtbRawRow[]): XtbParseResult {
   const result: XtbParseResult = { trades: [], dividends: [], ignored: [], errors: [] };
   const ignored = new Map<string, number>();
-  const withholding: Array<{ id: string; key: string; amount: number }> = [];
+  const withholding: Array<{ id: string; key: string; amount: number; row: XtbRawRow }> = [];
   const rawDividends: Array<Omit<XtbDividend, "taxEur" | "netEur">> = [];
-  const corrections: Array<{ line: number; key: string; from: string | null; amount: number }> = [];
+  const corrections: Array<{ row: XtbRawRow; from: string | null; amount: number }> = [];
+  const reversals: XtbReversal[] = [];
+  const fail = (row: XtbRawRow, message: string) => {
+    const text = row.file ? `${row.file}: ${message}` : message;
+    result.errors.push({ line: row.line, message: text });
+    return text;
+  };
   const partial = new Map<string, XtbTrade & { total: number }>();
 
   for (const row of rows) {
@@ -284,7 +336,13 @@ export function parseXtbRows(rows: XtbRawRow[]): XtbParseResult {
       continue;
     }
     if (!date || !Number.isFinite(amount) || !symbol || !sourceId) {
-      result.errors.push({ line: row.line, message: `Linha inválida (${type}).` });
+      const missing = [
+        !date && "data",
+        !Number.isFinite(amount) && "montante",
+        !symbol && "símbolo",
+        !sourceId && "ID",
+      ].filter(Boolean);
+      fail(row, `Linha inválida (${type}): falta ou não se lê ${missing.join(", ")}.`);
       continue;
     }
 
@@ -294,10 +352,7 @@ export function parseXtbRows(rows: XtbRawRow[]): XtbParseResult {
       const orderTotal = m?.[3] ? parseNumberPt(m[3]) : null;
       const priceNative = m ? parseNumberPt(m[4]!) : Number.NaN;
       if (!(quantity > 0) || !(priceNative > 0)) {
-        result.errors.push({
-          line: row.line,
-          message: `Comentário sem quantidade/preço: "${row.comment}".`,
-        });
+        fail(row, `Comentário sem quantidade/preço: "${row.comment}".`);
         continue;
       }
       const amountEur = Math.abs(amount);
@@ -331,11 +386,11 @@ export function parseXtbRows(rows: XtbRawRow[]): XtbParseResult {
       }
       result.trades.push(trade);
     } else if (kind === "withholding") {
-      withholding.push({ id: sourceId, key: `${symbol}|${date}`, amount: Math.abs(amount) });
+      withholding.push({ id: sourceId, key: `${symbol}|${date}`, amount: Math.abs(amount), row });
     } else if (amount < 0) {
       // Correção ("corr NVO.US USD 1.2174/ SHR from 2026-04-08"): anula um dividendo já pago.
       const from = /\bfrom\s+(\d{4}-\d{2}-\d{2})/i.exec(row.comment)?.[1] ?? null;
-      corrections.push({ line: row.line, key: symbol, from, amount: -amount });
+      corrections.push({ row, from, amount: -amount });
     } else {
       const m = DIV_RE.exec(row.comment);
       rawDividends.push({
@@ -360,19 +415,24 @@ export function parseXtbRows(rows: XtbRawRow[]): XtbParseResult {
   for (const c of corrections) {
     const original = rawDividends.find(
       (d) =>
-        d.symbol === c.key &&
+        d.symbol === c.row.symbol &&
         !cancelled.has(d.sourceId) &&
         Math.abs(d.grossEur - c.amount) < 0.005 &&
         (c.from ? d.date === c.from : true),
     );
-    if (original) {
-      cancelled.add(original.sourceId);
-    } else {
-      result.errors.push({
-        line: c.line,
-        message: `Correção de dividendo sem o dividendo original (${c.key}${c.from ? ` de ${c.from}` : ""}).`,
-      });
-    }
+    if (original) cancelled.add(original.sourceId);
+    reversals.push({
+      symbol: c.row.symbol,
+      date: original?.date ?? c.from,
+      amountEur: c.amount,
+      sourceId: original?.sourceId ?? null,
+      error: original
+        ? null
+        : fail(
+            c.row,
+            `Correção de dividendo sem o dividendo original (${c.row.symbol}${c.from ? ` de ${c.from}` : ""}).`,
+          ),
+    });
   }
   if (cancelled.size) {
     ignored.set("Dividend (correção + original anulado)", cancelled.size);
@@ -390,10 +450,7 @@ export function parseXtbRows(rows: XtbRawRow[]): XtbParseResult {
       rawDividends.find((d) => keyOf(d) === w.key && !cancelled.has(d.sourceId)) ??
       rawDividends.find((d) => keyOf(d) === w.key);
     if (!target) {
-      result.errors.push({
-        line: 0,
-        message: `Retenção sem dividendo correspondente (${w.key.replace("|", " em ")}).`,
-      });
+      fail(w.row, `Retenção sem dividendo correspondente (${w.key.replace("|", " em ")}).`);
       continue;
     }
     tax.set(target.sourceId, (tax.get(target.sourceId) ?? 0) + w.amount);
@@ -405,6 +462,7 @@ export function parseXtbRows(rows: XtbRawRow[]): XtbParseResult {
   }
 
   result.ignored = [...ignored.entries()].map(([type, count]) => ({ type, count }));
+  if (reversals.length > 0) result.reversals = reversals;
   return result;
 }
 
@@ -454,7 +512,11 @@ export function convertXtbToEur(
       netEur: d.netEur * rate,
     });
   }
-  return { ...parsed, trades, dividends, errors };
+  const reversals = parsed.reversals?.map((x) => ({
+    ...x,
+    amountEur: x.amountEur * ((x.date && rateOn(x.date)) || 1),
+  }));
+  return { ...parsed, trades, dividends, errors, ...(reversals ? { reversals } : {}) };
 }
 
 /** Tipos de operação que indicam transferências de títulos entre contas XTB. */
@@ -548,6 +610,8 @@ export interface ExistingDividend {
   source_event_id: string | null;
   ex_date: string | null;
   payment_date_estimated: boolean;
+  payment_date?: string | null;
+  gross_amount?: number | null;
 }
 
 export type TradeAction =
@@ -576,7 +640,7 @@ export interface PlannedDividend {
   dividend: XtbDividend;
   assetId: string | null;
   action: DividendAction;
-  /** Registo estimado (Yahoo) que este dividendo confirma. */
+  /** Registo que este dividendo substitui: a estimativa do Yahoo ou o pagamento que a XTB anulou. */
   confirmDividendId?: string;
 }
 
@@ -584,13 +648,40 @@ export interface XtbImportPlan {
   trades: PlannedTrade[];
   dividends: PlannedDividend[];
   unmatchedSymbols: string[];
+  /** Avisos que pedem uma ação do utilizador (ex.: dividendo anulado ainda registado). */
+  notices: string[];
+  /** Erros de leitura que os registos já existentes na app resolvem. */
+  resolvedErrors: string[];
   summary: Record<TradeAction | `dividend_${DividendAction}`, number>;
 }
 
 export const xtbEventId = (sourceId: string) => `xtb:${sourceId}`;
 
+/**
+ * Ativos cuja quantidade guardada não corresponde aos movimentos: ficam assim se
+ * uma importação parar entre gravar os movimentos e recalcular a posição.
+ */
+export function staleAssets(
+  transactions: readonly ExistingTx[],
+  quantityOf: ReadonlyMap<string, number>,
+): string[] {
+  const held = new Map<string, number>();
+  for (const t of transactions) {
+    if (!t.asset_id) continue;
+    const sign = t.type === "buy" ? 1 : -1;
+    held.set(t.asset_id, (held.get(t.asset_id) ?? 0) + sign * Number(t.quantity));
+  }
+  return [...held]
+    .filter(([id, qty]) => Math.abs(qty - (quantityOf.get(id) ?? 0)) > 1e-6)
+    .map(([id]) => id);
+}
+
 /** Janela máxima entre ex-date (Yahoo) e pagamento (XTB) para os associar. */
 const DIVIDEND_MATCH_DAYS = 75;
+/** Prazo em que a XTB volta a pagar um dividendo que anulou. */
+const REPAYMENT_DAYS = 45;
+/** Diferença de dias em que um movimento manual igual pode ser o mesmo. */
+const LOOKALIKE_DAYS = 3;
 
 export function planXtbImport(input: {
   parsed: XtbParseResult;
@@ -607,17 +698,34 @@ export function planXtbImport(input: {
     return symbolToAsset.get(symbol) ?? null;
   };
 
-  const importedTx = new Set(existingTransactions.map((t) => t.source_event_id).filter(Boolean));
+  const importedTx = new Map(
+    existingTransactions
+      .filter((t) => t.source_event_id)
+      .map((t) => [t.source_event_id!, t] as const),
+  );
   const usedManual = new Set<string>();
 
   const trades: PlannedTrade[] = parsed.trades
     .slice()
-    .sort((a, b) => a.date.localeCompare(b.date) || a.sourceId.localeCompare(b.sourceId))
+    .sort((a, b) => a.date.localeCompare(b.date) || compareIds(a.sourceId, b.sourceId))
     .map((trade): PlannedTrade => {
       const assetId = assetFor(trade.symbol);
       if (!assetId) return { trade, assetId, action: "unmatched" };
-      if (importedTx.has(xtbEventId(trade.sourceId)))
-        return { trade, assetId, action: "duplicate" };
+      const imported = importedTx.get(xtbEventId(trade.sourceId));
+      if (imported) {
+        const before = Number(imported.quantity);
+        return {
+          trade,
+          assetId,
+          action: "duplicate",
+          // Extrato tirado a meio de uma ordem: as execuções seguintes juntam-se a esta.
+          ...(Math.abs(before - trade.quantity) > 1e-6
+            ? {
+                reason: `Já importado com ${formatQuantity(before)} un., mas o extrato tem agora ${formatQuantity(trade.quantity)}. Corrige o movimento à mão.`,
+              }
+            : {}),
+        };
+      }
       const manual = existingTransactions.find(
         (t) =>
           t.asset_id === assetId &&
@@ -631,7 +739,26 @@ export function planXtbImport(input: {
         usedManual.add(manual.id);
         return { trade, assetId, action: "reconcile", reconcileTxId: manual.id };
       }
-      return { trade, assetId, action: "insert" };
+      const lookalike = existingTransactions.find(
+        (t) =>
+          t.asset_id === assetId &&
+          !t.source_event_id &&
+          !usedManual.has(t.id) &&
+          t.type === trade.kind &&
+          t.traded_at.slice(0, 10) >= addDaysISO(trade.date, -LOOKALIKE_DAYS) &&
+          t.traded_at.slice(0, 10) <= addDaysISO(trade.date, LOOKALIKE_DAYS) &&
+          Math.abs(Number(t.quantity) - trade.quantity) < 1e-6,
+      );
+      return {
+        trade,
+        assetId,
+        action: "insert",
+        ...(lookalike
+          ? {
+              reason: `Tens um movimento manual igual a ${formatDatePt(lookalike.traded_at)}. Se for o mesmo, apaga-o para não contar a dobrar.`,
+            }
+          : {}),
+      };
     });
 
   // Valida o livro de cada ativo afetado com as alterações propostas.
@@ -648,7 +775,9 @@ export function planXtbImport(input: {
         const r = reconciled.get(t.id);
         return r ? { ...t, price: r.priceEur, fee: 0 } : t;
       });
-    for (const t of mine.filter((m) => m.action === "insert")) {
+    // Dentro do mesmo dia valem a ordem dos IDs da XTB e, antes deles, o que já existe.
+    mine.forEach((t, i) => {
+      if (t.action !== "insert") return;
       entries.push({
         id: xtbEventId(t.trade.sourceId),
         asset_id: assetId,
@@ -657,8 +786,9 @@ export function planXtbImport(input: {
         price: t.trade.priceEur,
         fee: 0,
         traded_at: t.trade.date,
+        created_at: `9999-${String(i).padStart(6, "0")}`,
       });
-    }
+    });
     try {
       input.validateLedger(entries);
     } catch (e) {
@@ -681,6 +811,8 @@ export function planXtbImport(input: {
     const assetId = assetFor(dividend.symbol);
     if (!assetId) return { dividend, assetId, action: "unmatched" };
     if (importedDiv.has(xtbEventId(dividend.sourceId))) {
+      // Os outros lotes deste dia também são novos (importação que ficou a meio).
+      confirmedOn.add(`${assetId}|${dividend.date}`);
       return { dividend, assetId, action: "duplicate" };
     }
     const from = new Date(`${dividend.date}T00:00:00Z`);
@@ -709,6 +841,57 @@ export function planXtbImport(input: {
     return { dividend, assetId, action: "insert" };
   });
 
+  // Dividendos que a XTB anulou e que já estavam na app: o pagamento novo passa
+  // a ocupar o registo antigo; sem pagamento novo, fica o aviso.
+  const notices: string[] = [];
+  const resolvedErrors: string[] = [];
+  const reversedIds = new Set<string>();
+  for (const rev of parsed.reversals ?? []) {
+    const assetId = assetFor(rev.symbol);
+    if (!assetId) continue;
+    const old = existingDividends.find(
+      (d) =>
+        !reversedIds.has(d.id) &&
+        (rev.sourceId
+          ? d.source_event_id === xtbEventId(rev.sourceId)
+          : d.source === "xtb" &&
+            d.asset_id === assetId &&
+            rev.date != null &&
+            d.payment_date?.slice(0, 10) === rev.date &&
+            Math.abs(Number(d.gross_amount) - rev.amountEur) < 0.02),
+    );
+    if (!old) {
+      // A anulação já foi tratada numa importação anterior.
+      continue;
+    }
+    reversedIds.add(old.id);
+    if (rev.error) resolvedErrors.push(rev.error);
+    const from = rev.date ?? old.payment_date?.slice(0, 10) ?? null;
+    const repaid = dividends
+      .filter(
+        (p) =>
+          p.assetId === assetId &&
+          p.action === "insert" &&
+          from != null &&
+          p.dividend.date >= from &&
+          p.dividend.date <= addDaysISO(from, REPAYMENT_DAYS),
+      )
+      .sort(
+        (a, b) =>
+          a.dividend.date.localeCompare(b.dividend.date) ||
+          Math.abs(a.dividend.grossEur - rev.amountEur) -
+            Math.abs(b.dividend.grossEur - rev.amountEur),
+      )[0];
+    if (repaid) {
+      repaid.action = "confirm";
+      repaid.confirmDividendId = old.id;
+    } else {
+      notices.push(
+        `${rev.symbol}: a XTB anulou o dividendo${from ? ` de ${formatDatePt(from)}` : ""}, que continua registado na app. Apaga-o em Dividendos para não contar a dobrar.`,
+      );
+    }
+  }
+
   const count = (rows: Array<{ action: string }>, a: string) =>
     rows.filter((r) => r.action === a).length;
   return {
@@ -718,6 +901,8 @@ export function planXtbImport(input: {
       .filter(([, v]) => v == null)
       .map(([k]) => k)
       .sort(),
+    notices,
+    resolvedErrors,
     summary: {
       insert: count(trades, "insert"),
       reconcile: count(trades, "reconcile"),

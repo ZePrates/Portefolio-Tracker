@@ -79,6 +79,8 @@ describe("monthClose", () => {
     const dividends = r.steps.find((s) => s.key === "dividends")!;
     expect(dividends.done).toBe(false);
     expect(dividends.pending).toEqual(["O · 30/09 · data estimada"]);
+    // A estimativa espera pelo extrato: não entra no recebido.
+    expect(r.dividendsNet).toBe(0);
     expect(r.steps.find((s) => s.key === "elementum")!.done).toBe(false);
     expect(r.steps.find((s) => s.key === "scramble")!.done).toBe(false);
   });

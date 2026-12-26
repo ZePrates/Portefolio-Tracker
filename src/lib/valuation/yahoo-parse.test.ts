@@ -68,6 +68,61 @@ describe("fundamentals-timeseries", () => {
   });
 });
 
+describe("12 meses e preferenciais", () => {
+  const series = (type: string, ...entries: ReturnType<typeof entry>[]) => ({
+    meta: { type: [type] },
+    [type]: entries,
+  });
+  const wrap = (...result: unknown[]) => ({ timeseries: { result } });
+
+  it("não mistura linhas de 12 meses de trimestres diferentes", () => {
+    const ts = parseTimeseries(
+      wrap(
+        series("annualTotalRevenue", entry("2025-12-31", 100)),
+        series("trailingTotalRevenue", entry("2026-09-30", 120)),
+        series("trailingEBITDA", entry("2026-09-30", 40)),
+        series("trailingOperatingIncome", entry("2026-03-31", 10)),
+      ),
+    );
+    expect(ts.trailing).toEqual({ TotalRevenue: 120, EBITDA: 40, OperatingIncome: null });
+  });
+
+  it("ignora 12 meses mais antigos do que as contas anuais", () => {
+    const ts = parseTimeseries(
+      wrap(
+        series("annualTotalRevenue", entry("2025-12-31", 100)),
+        series("trailingTotalRevenue", entry("2025-06-30", 80)),
+      ),
+    );
+    expect(ts.trailing["TotalRevenue"]).toBeNull();
+  });
+
+  it("preferenciais pela linha própria ou pela diferença para o capital comum", () => {
+    const s = buildStatements(
+      parseTimeseries(
+        wrap(
+          series(
+            "annualTotalRevenue",
+            entry("2023-12-31", 1),
+            entry("2024-12-31", 1),
+            entry("2025-12-31", 1),
+          ),
+          series(
+            "annualStockholdersEquity",
+            entry("2023-12-31", 500),
+            entry("2024-12-31", 500),
+            entry("2025-12-31", 500),
+          ),
+          series("annualCommonStockEquity", entry("2024-12-31", 430)),
+          series("annualPreferredStockEquity", entry("2025-12-31", 80)),
+        ),
+      ),
+      1,
+    );
+    expect(s.preferredEquity).toEqual([null, 70, 80]);
+  });
+});
+
 describe("quoteSummary", () => {
   it("cotações em cêntimos: preço em libras e capitalização coerente com as ações", () => {
     expect(normalizeCurrency("GBp")).toEqual({ currency: "GBP", factor: 0.01 });

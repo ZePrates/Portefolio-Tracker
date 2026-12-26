@@ -1,5 +1,5 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ChartColumn } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button, TextInput, Field } from "@/components/ui-bits";
@@ -30,6 +30,13 @@ function AuthPage() {
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+
+  // Com sessão válida não há nada a fazer aqui (marcador antigo, botão «voltar»).
+  useEffect(() => {
+    void supabase.auth.getSession().then(({ data }) => {
+      if (data.session) void navigate({ to: "/", replace: true });
+    });
+  }, [navigate]);
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -75,6 +82,7 @@ function AuthPage() {
             <Field label="Email">
               <TextInput
                 type="email"
+                autoComplete="email"
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
@@ -84,6 +92,7 @@ function AuthPage() {
             <Field label="Palavra-passe">
               <TextInput
                 type="password"
+                autoComplete={mode === "signin" ? "current-password" : "new-password"}
                 required
                 minLength={6}
                 value={password}

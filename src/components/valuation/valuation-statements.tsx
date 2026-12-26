@@ -39,6 +39,7 @@ const BALANCE: Line[] = [
   ["Capital próprio", "equity"],
   ["Resultados transitados", "retainedEarnings"],
   ["Interesses minoritários", "minorityInterest"],
+  ["Ações preferenciais", "preferredEquity"],
   ["Ações emitidas", "sharesOutstanding", "shares"],
 ];
 

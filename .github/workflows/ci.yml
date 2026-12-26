@@ -6,17 +6,30 @@ on:
   pull_request:
     branches: [main]
 
+# Um push novo no mesmo PR cancela a execução anterior; no main corre sempre até ao fim.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
 jobs:
   check:
     name: Lint, type-check e testes
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      # Ações fixadas pelo commit (uma tag pode ser movida); a versão fica no comentário.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
 
       - name: Instalar bun
-        uses: oven-sh/setup-bun@v2
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
-          bun-version: latest
+          # Fixada, para uma versão nova do bun não partir a CI sem mudanças no código.
+          bun-version: 1.5.0
 
       - name: Instalar dependências
         run: bun install --frozen-lockfile
@@ -30,8 +43,12 @@ jobs:
       - name: Testes
         run: bun run test
 
-      - name: Auditoria de dependências (informativa)
-        # Não bloqueia: a única vulnerabilidade restante (30/10/2026) é o zod 3,
-        # cuja correção só existe no zod 4 (migração maior). Ver docs/AUDITORIA-2026-10-30.md.
-        continue-on-error: true
-        run: bun audit
+      - name: Auditoria de dependências
+        # Não bloqueia (um aviso novo não pode travar um merge sem relação), mas aparece
+        # como aviso no resumo da execução. Ignora só o zod 3 (GHSA-mrhx-c7xc-m3w5), cuja
+        # correção exige a migração para o zod 4. Ver docs/AUDITORIA-2026-10-30.md.
+        if: ${{ !cancelled() }}
+        run: |
+          if ! bun audit --ignore=GHSA-mrhx-c7xc-m3w5; then
+            echo "::warning title=Dependências::Há vulnerabilidades por corrigir. Correr 'bun audit' e 'bun audit fix'."
+          fi

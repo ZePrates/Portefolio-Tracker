@@ -10,6 +10,14 @@ const NBSP = "\u00a0";
 // `useGrouping: true` (= "always") garante 1 448,40 € em todas as tabelas e cartões.
 const GROUP = { useGrouping: true } as const;
 
+/**
+ * Zero sem sinal: um valor que arredonda a zero mostrava "-0,00 €" ou
+ * "+0,00 %" (ex.: resíduos de −0,001 depois de vender tudo).
+ */
+function unsignedZero(value: number, decimals: number): number {
+  return Number(Math.abs(value).toFixed(decimals)) === 0 ? 0 : value;
+}
+
 const eurFormatter = new Intl.NumberFormat("pt-PT", {
   style: "currency",
   currency: "EUR",
@@ -31,7 +39,7 @@ export function formatEUR(value: number, hidden = false): string {
   if (hidden) return HIDDEN;
   const v = value ?? 0;
   if (!Number.isFinite(v)) return EMPTY;
-  return eurFormatter.format(v);
+  return eurFormatter.format(unsignedZero(v, 2));
 }
 
 const signedEurFormatter = new Intl.NumberFormat("pt-PT", {
@@ -52,7 +60,7 @@ export function formatSignedEUR(value: number, hidden = false): string {
 /** Formata um valor na moeda original do ativo (ex.: USD). */
 export function formatMoney(value: number, currency = "EUR", hidden = false): string {
   if (hidden) return HIDDEN;
-  const v = value ?? 0;
+  const v = unsignedZero(value ?? 0, 2);
   if (!Number.isFinite(v)) return EMPTY;
   try {
     return new Intl.NumberFormat("pt-PT", { style: "currency", currency, ...GROUP }).format(v);
@@ -62,7 +70,7 @@ export function formatMoney(value: number, currency = "EUR", hidden = false): st
 }
 
 export function formatPercent(value: number): string {
-  const v = value ?? 0;
+  const v = unsignedZero(value ?? 0, 2);
   if (!Number.isFinite(v)) return EMPTY;
   const sign = v > 0 ? "+" : "";
   return `${sign}${percentFormatter.format(v)}${NBSP}%`;
@@ -76,7 +84,7 @@ export function formatNumber(value: number, decimals = 2, hidden = false): strin
     minimumFractionDigits: decimals,
     maximumFractionDigits: decimals,
     ...GROUP,
-  }).format(value);
+  }).format(unsignedZero(value, decimals));
 }
 
 /** Percentagem sem sinal ("62,1 %"). Para variações com sinal usa formatPercent. */
@@ -88,7 +96,7 @@ export function formatPct(value: number, decimals = 1): string {
 /** Pontos percentuais com sinal ("+2,5 pp"). */
 export function formatPp(value: number, decimals = 1): string {
   if (!Number.isFinite(value)) return EMPTY;
-  const sign = value > 0 ? "+" : "";
+  const sign = unsignedZero(value, decimals) > 0 ? "+" : "";
   return `${sign}${formatNumber(value, decimals)}${NBSP}pp`;
 }
 
@@ -97,18 +105,18 @@ export function formatQuantity(value: number, maxDecimals = 6, hidden = false): 
   if (hidden) return HIDDEN;
   if (!Number.isFinite(value)) return EMPTY;
   return new Intl.NumberFormat("pt-PT", { maximumFractionDigits: maxDecimals, ...GROUP }).format(
-    value,
+    unsignedZero(value, maxDecimals),
   );
 }
 
 /** Valor abreviado para eixos de gráficos ("16 mil", "1,3 M"). */
 export function formatCompact(value: number): string {
-  return Number.isFinite(value) ? compactFormatter.format(value) : EMPTY;
+  return Number.isFinite(value) ? compactFormatter.format(unsignedZero(value, 1)) : EMPTY;
 }
 
 /** Euros abreviados para eixos ("16 mil €"). */
 export function formatEURCompact(value: number): string {
-  return Number.isFinite(value) ? `${compactFormatter.format(value)}${NBSP}€` : EMPTY;
+  return Number.isFinite(value) ? `${formatCompact(value)}${NBSP}€` : EMPTY;
 }
 
 const MONTHS_PT = [

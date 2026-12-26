@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
+  countryCode,
   domicileOf,
   estimatePaymentDate,
   medianPaymentLag,
   paymentLagByAsset,
+  treatyDividendLimit,
   withholdingAmount,
   withholdingRateFor,
 } from "./tax";
@@ -19,6 +21,30 @@ describe("domicileOf", () => {
     expect(domicileOf({ class: "acao_dividendo", ticker: "ULVR.L" })).toBe("GB");
     expect(domicileOf({ class: "acao_dividendo", ticker: "ALV.DE" })).toBe("DE");
     expect(domicileOf({ class: "acao_dividendo", ticker: "EDP.LS" })).toBe("PT");
+  });
+
+  it("reconhece o domicílio do perfil pelo nome do país (Yahoo), não só pelo código", () => {
+    const nvo = { class: "acao_dividendo", ticker: "NVO", domicile: "Denmark" };
+    expect(domicileOf(nvo)).toBe("DK");
+    expect(withholdingRateFor(nvo).rate).toBe(0.27);
+    expect(domicileOf({ class: "acao_dividendo", ticker: "ACN", domicile: "Ireland" })).toBe("IE");
+    expect(domicileOf({ class: "reit", ticker: "O", domicile: "United States" })).toBe("US");
+    expect(countryCode("dk")).toBe("DK");
+    expect(countryCode("Atlântida")).toBeNull();
+  });
+
+  it("um ADR (ISIN dos EUA, empresa de outro país) fica no país da empresa", () => {
+    const isin = "US0000000001";
+    expect(domicileOf({ class: "acao_dividendo", isin, domicile: "Denmark" })).toBe("DK");
+    expect(domicileOf({ class: "acao_dividendo", isin })).toBe("US");
+    expect(domicileOf({ class: "etf", isin, domicile: "Ireland" })).toBe("US");
+  });
+
+  it("limite da convenção: 15% EUA, 10% Dinamarca, sem convenção com a Suécia", () => {
+    expect(treatyDividendLimit("US")).toBe(0.15);
+    expect(treatyDividendLimit("DK")).toBe(0.1);
+    expect(treatyDividendLimit("SE")).toBeNull();
+    expect(treatyDividendLimit(null)).toBeNull();
   });
 
   it("devolve null para sufixos desconhecidos", () => {

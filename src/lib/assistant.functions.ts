@@ -3,12 +3,13 @@ import { getRequest } from "@tanstack/react-start/server";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware-external";
 import { todayLisbon } from "@/lib/dates";
+import { MAX_TURN_CHARS } from "@/lib/assistant-data";
 import { assistantTools } from "@/lib/assistant-tools";
 import { checkRateLimit, resolveAssistantAuth, runAssistant } from "@/lib/assistant.server";
 
 const turnSchema = z.object({
   role: z.enum(["user", "assistant"]),
-  content: z.string().max(4000),
+  content: z.string().max(MAX_TURN_CHARS),
 });
 
 /**

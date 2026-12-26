@@ -78,6 +78,27 @@ describe("planPriceUpdate", () => {
     expect(res.ok && "dividend_frequency" in res.patch).toBe(false);
   });
 
+  it("recusa uma cotação absurda face ao fecho anterior da fonte", () => {
+    const at = (price: number, previousClose: number | null) =>
+      planPriceUpdate(asset(), quote({ price, previousClose }), 0.9, now).ok;
+    expect(at(12_000, 119)).toBe(false);
+    expect(at(1.2, 119)).toBe(false);
+    // Uma queda ou subida forte, mas possível, passa.
+    expect(at(60, 119)).toBe(true);
+    expect(at(238, 119)).toBe(true);
+    expect(at(12_000, null)).toBe(true);
+  });
+
+  it("uma cotação parada há mais de 7 dias fica com a data dela", () => {
+    const dateOf = (quotedAt: string) => {
+      const r = planPriceUpdate(asset(), quote({ quotedAt }), 0.9, now);
+      return r.ok ? r.patch.price_updated_at : null;
+    };
+    expect(dateOf("2026-08-01T20:00:00.000Z")).toBe("2026-08-01T20:00:00.000Z");
+    // Fim de semana com feriados: é a cotação normal, atualizada agora.
+    expect(dateOf("2026-08-28T20:00:00.000Z")).toBe(now.toISOString());
+  });
+
   it("não destrói o preço anterior quando a API falha", () => {
     expect(planPriceUpdate(asset(), null, 0.9, now)).toEqual({
       ok: false,

@@ -39,6 +39,8 @@ export interface AnnualStatements {
   currentLiabilities: Series;
   totalLiabilities: Series;
   equity: Series;
+  /** Ações preferenciais incluídas no capital próprio (não pertencem ao acionista comum). */
+  preferredEquity: Series;
   retainedEarnings: Series;
   cash: Series;
   totalDebt: Series;

@@ -36,6 +36,21 @@ export interface SerializedSubscription {
   endpoint: string;
   keys: { p256dh: string; auth: string };
   userAgent: string | null;
+  /** Subscrição anterior deste browser, a apagar no servidor (senão o aviso chegava a dobrar). */
+  replaces: string | null;
+}
+
+const ENDPOINT_KEY = "pt-push-endpoint";
+
+/** Guarda o endereço atual e devolve o anterior, se for outro. */
+function rememberEndpoint(endpoint: string): string | null {
+  try {
+    const previous = window.localStorage.getItem(ENDPOINT_KEY);
+    window.localStorage.setItem(ENDPOINT_KEY, endpoint);
+    return previous && previous !== endpoint ? previous : null;
+  } catch {
+    return null;
+  }
 }
 
 export function serializeSubscription(sub: PushSubscription): SerializedSubscription {
@@ -48,5 +63,6 @@ export function serializeSubscription(sub: PushSubscription): SerializedSubscrip
     endpoint: json.endpoint,
     keys: { p256dh, auth },
     userAgent: navigator.userAgent.slice(0, 300),
+    replaces: rememberEndpoint(json.endpoint),
   };
 }

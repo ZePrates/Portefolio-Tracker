@@ -33,6 +33,33 @@ export function vapidPublicKey(): string | null {
   return key ? key : null;
 }
 
+/**
+ * Serviços de push dos browsers (Chrome/Edge/Android, Firefox, Safari, Windows).
+ * O endereço vem do browser e é o servidor que lhe faz o pedido: sem esta lista,
+ * uma subscrição forjada punha o servidor a contactar um endereço qualquer.
+ */
+const PUSH_HOSTS = [
+  "fcm.googleapis.com",
+  "updates.push.services.mozilla.com",
+  ".push.apple.com",
+  ".notify.windows.com",
+];
+
+export function isPushEndpoint(endpoint: string): boolean {
+  let url: URL;
+  try {
+    url = new URL(endpoint);
+  } catch {
+    return false;
+  }
+  if (url.protocol !== "https:" || url.port || url.username || url.password) return false;
+  return PUSH_HOSTS.some((h) =>
+    h.startsWith(".") ? url.hostname.endsWith(h) : url.hostname === h,
+  );
+}
+
+const PUSH_TIMEOUT_MS = 10_000;
+
 export interface SendResult {
   sent: number;
   removed: number;
@@ -45,6 +72,7 @@ export async function sendPushToUser(
   userId: string,
   payload: PushPayload,
   config: VapidConfig,
+  fetchImpl: typeof fetch = fetch,
 ): Promise<SendResult> {
   const { data: subs, error } = await db
     .from("push_subscriptions")
@@ -57,11 +85,14 @@ export async function sendPushToUser(
 
   for (const s of subs ?? []) {
     try {
-      await webpush.sendNotification(
+      if (!isPushEndpoint(s.endpoint)) throw new Error("endereço de push desconhecido");
+      // A web-push só cifra e assina; o envio é por fetch, com tempo limite. O
+      // `sendNotification` dela não tem limite por omissão e usa `url.parse()`,
+      // a origem do aviso DEP0169 nos registos da Vercel.
+      const request = webpush.generateRequestDetails(
         { endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } },
         body,
         {
-          vapidDetails: config,
           TTL: 6 * 60 * 60,
           urgency: "normal",
           ...(payload.tag
@@ -69,22 +100,45 @@ export async function sendPushToUser(
             : {}),
         },
       );
-      result.sent++;
-      await db
-        .from("push_subscriptions")
-        .update({ last_success_at: new Date().toISOString() })
-        .eq("id", s.id)
-        .eq("user_id", userId);
-    } catch (e) {
-      const status = (e as { statusCode?: number }).statusCode;
-      if (status === 404 || status === 410) {
+      const headers = new Headers();
+      for (const [name, value] of Object.entries(request.headers)) headers.set(name, String(value));
+      // O fetch calcula o tamanho a partir do corpo.
+      headers.delete("content-length");
+      headers.set(
+        "Authorization",
+        webpush.getVapidHeaders(
+          new URL(s.endpoint).origin,
+          config.subject,
+          config.publicKey,
+          config.privateKey,
+          "aes128gcm",
+        ).Authorization,
+      );
+      const res = await fetchImpl(s.endpoint, {
+        method: "POST",
+        headers,
+        body: new Uint8Array(request.body),
+        redirect: "error",
+        signal: AbortSignal.timeout(PUSH_TIMEOUT_MS),
+      });
+      await res.body?.cancel();
+      if (res.status === 404 || res.status === 410) {
         await db.from("push_subscriptions").delete().eq("id", s.id).eq("user_id", userId);
         result.removed++;
-      } else {
-        console.error(`[push] envio falhou (${status ?? "sem código"})`);
-        result.failed++;
+        continue;
       }
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    } catch (e) {
+      console.error(`[push] envio falhou (${e instanceof Error ? e.message : "sem detalhe"})`);
+      result.failed++;
+      continue;
     }
+    result.sent++;
+    await db
+      .from("push_subscriptions")
+      .update({ last_success_at: new Date().toISOString() })
+      .eq("id", s.id)
+      .eq("user_id", userId);
   }
   return result;
 }

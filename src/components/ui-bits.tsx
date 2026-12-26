@@ -5,6 +5,7 @@ import {
   useCallback,
   useContext,
   useId,
+  useRef,
   useState,
 } from "react";
 import type {
@@ -28,6 +29,7 @@ import {
   X,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { UnsavedContext, useCloseRequest, useReturnFocus } from "@/components/ui/close-request";
 import { Skeleton } from "@/components/ui/skeleton";
 
 /**
@@ -115,7 +117,7 @@ export function Card({
 export const SEGMENTED_LIST =
   "max-w-full gap-0.5 overflow-x-auto rounded-lg bg-background p-[3px] [scrollbar-width:none]";
 export const SEGMENTED_ITEM =
-  "min-h-10 shrink-0 whitespace-nowrap rounded-md px-3 py-1 text-xs font-medium transition-colors duration-150 ease-out focus-visible:-outline-offset-2 lg:min-h-7";
+  "min-h-11 min-w-11 shrink-0 whitespace-nowrap rounded-md px-3 py-1 text-xs font-medium transition-colors duration-150 ease-out focus-visible:-outline-offset-2 lg:min-h-7 lg:min-w-0";
 
 type Tone = "positive" | "negative" | "default";
 
@@ -165,7 +167,10 @@ export function MetricCard({
 }) {
   return (
     <div
-      className={cn("min-w-0 rounded-xl border border-border bg-card p-4 md:p-5", className)}
+      className={cn(
+        "@container min-w-0 rounded-xl border border-border bg-card p-4 md:p-5 xl:px-4",
+        className,
+      )}
       aria-busy={loading || undefined}
     >
       <p className="text-xs font-medium text-muted-foreground">{label}</p>
@@ -178,7 +183,8 @@ export function MetricCard({
         <>
           <p
             className={cn(
-              "num mt-2 break-words text-xl font-semibold md:text-2xl",
+              // O tamanho segue a largura do cartão: em seis colunas o "€" caía na linha de baixo.
+              "num mt-2 break-words text-xl font-semibold md:@min-[10rem]:text-2xl",
               tone === "positive" && "text-success",
               tone === "negative" && "text-destructive",
             )}
@@ -298,6 +304,7 @@ export function ErrorState({
 export function KpiGridSkeleton({ count = 4 }: { count?: number }) {
   return (
     <div
+      role="status"
       className="grid grid-cols-2 gap-3 md:gap-4 xl:grid-cols-4"
       aria-busy="true"
       aria-label="A carregar"
@@ -389,11 +396,11 @@ export function Button({
       disabled={disabled || loading}
       aria-busy={loading || undefined}
       className={cn(
-        "inline-flex items-center justify-center gap-2 rounded-lg font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50",
-        size === "md" ? "min-h-10 px-4 py-2 text-sm sm:min-h-9" : "min-h-9 px-3 py-1.5 text-xs",
+        "tap inline-flex items-center justify-center gap-2 rounded-lg font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50",
+        size === "md" ? "min-h-11 px-4 py-2 text-sm sm:min-h-9" : "min-h-9 px-3 py-1.5 text-xs",
         variant === "primary" && "bg-primary text-primary-foreground hover:bg-primary/90",
         variant === "outline" &&
-          "border border-input bg-transparent text-foreground hover:bg-accent",
+          "border border-input bg-transparent text-foreground hover:bg-accent dark:border-border-strong",
         variant === "ghost" && "text-muted-foreground hover:bg-accent hover:text-foreground",
         variant === "danger" && "bg-destructive/15 text-destructive hover:bg-destructive/25",
         variant === "destructive" &&
@@ -420,7 +427,7 @@ export function IconButton({
       aria-label={label}
       title={label}
       className={cn(
-        "inline-flex h-10 w-10 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50 sm:h-9 sm:w-9",
+        "tap inline-flex h-11 w-11 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50 sm:h-9 sm:w-9",
         className,
       )}
       {...props}
@@ -431,7 +438,7 @@ export function IconButton({
 }
 
 const CONTROL_BASE =
-  "w-full rounded-lg border border-input bg-background px-3 py-2 text-base placeholder:text-muted-foreground focus-visible:border-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30 disabled:cursor-not-allowed disabled:opacity-60 aria-[invalid=true]:border-destructive aria-[invalid=true]:ring-destructive/20 sm:text-sm";
+  "min-h-11 w-full rounded-lg border border-input bg-background px-3 py-2 text-base placeholder:text-muted-foreground focus-visible:border-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30 disabled:cursor-not-allowed disabled:opacity-60 aria-[invalid=true]:border-destructive aria-[invalid=true]:ring-destructive/20 sm:min-h-0 sm:text-sm";
 
 export function TextInput({ className, ...props }: InputHTMLAttributes<HTMLInputElement>) {
   return <input className={cn(CONTROL_BASE, className)} {...props} />;
@@ -512,9 +519,16 @@ export function Field({
 /* Diálogos                                                            */
 /* ------------------------------------------------------------------ */
 
+/** Um toque num aviso (toast) não conta como toque fora do diálogo. */
+const keepOpenOnToast = (e: Event) => {
+  if (e.target instanceof Element && e.target.closest("[data-sonner-toaster]")) e.preventDefault();
+};
+
 /**
  * Diálogo acessível (Radix): `role="dialog"`, foco preso e devolvido, Escape,
- * bloqueio do scroll. Em mobile abre como folha a partir de baixo.
+ * bloqueio do scroll. Em mobile abre como folha a partir de baixo, o botão
+ * "voltar" do Android fecha-a e o título com o X fica sempre à vista.
+ * Com dados por gravar (`useUnsavedChanges`), pede confirmação antes de fechar.
  */
 export function Modal({
   open,
@@ -534,29 +548,67 @@ export function Modal({
   className?: string;
   size?: "md" | "lg";
 }) {
+  const confirm = useConfirm();
+  const returnFocus = useReturnFocus();
+  const unsaved = useRef(new Set<string>());
+  const asking = useRef(false);
+  const setUnsaved = useCallback((id: string, on: boolean) => {
+    if (on) unsaved.current.add(id);
+    else unsaved.current.delete(id);
+  }, []);
+
+  const requestClose = async () => {
+    if (asking.current) return;
+    if (unsaved.current.size > 0) {
+      asking.current = true;
+      const discard = await confirm({
+        title: "Descartar o que escreveste?",
+        description: "Ainda não gravaste. Se fechares agora, os dados deste formulário perdem-se.",
+        confirmLabel: "Descartar",
+        cancelLabel: "Continuar a editar",
+        destructive: true,
+      });
+      if (!discard) {
+        // Um "voltar" do Android pode chegar também a este diálogo, logo a seguir ao da
+        // confirmação: sem esta folga, a pergunta reaparecia assim que era fechada.
+        window.setTimeout(() => (asking.current = false), 300);
+        return;
+      }
+      asking.current = false;
+    }
+    onClose();
+  };
+  useCloseRequest(open, () => void requestClose());
+
   return (
-    <DialogPrimitive.Root open={open} onOpenChange={(next) => !next && onClose()}>
+    <DialogPrimitive.Root open={open} onOpenChange={(next) => !next && void requestClose()}>
       <DialogPrimitive.Portal>
         <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-background/80 backdrop-blur-sm data-[state=open]:animate-in data-[state=open]:fade-in-0" />
         <DialogPrimitive.Content
+          {...returnFocus}
+          onInteractOutside={keepOpenOnToast}
           className={cn(
-            "fixed inset-x-0 bottom-0 z-50 max-h-[92dvh] w-full overflow-y-auto rounded-t-2xl border border-border bg-popover p-5 text-popover-foreground shadow-xl data-[state=open]:animate-in data-[state=open]:slide-in-from-bottom-8 sm:inset-auto sm:left-1/2 sm:top-1/2 sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-xl sm:p-6 sm:data-[state=open]:slide-in-from-bottom-0",
+            "fixed inset-x-0 bottom-0 z-50 flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-2xl border border-border bg-popover text-popover-foreground shadow-xl data-[state=open]:animate-in data-[state=open]:slide-in-from-bottom-8 sm:inset-auto sm:left-1/2 sm:top-1/2 sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-xl sm:data-[state=open]:slide-in-from-bottom-0",
             size === "lg" ? "sm:max-w-3xl" : "sm:max-w-lg",
             className,
           )}
         >
-          <DialogPrimitive.Title className="pr-10 text-xl font-semibold">
-            {title}
-          </DialogPrimitive.Title>
+          <div className="flex shrink-0 items-start justify-between gap-2 py-3 pl-5 pr-3 sm:pl-6 sm:pt-5">
+            <DialogPrimitive.Title className="min-w-0 break-words py-2 text-xl font-semibold sm:py-1">
+              {title}
+            </DialogPrimitive.Title>
+            <DialogPrimitive.Close asChild>
+              <IconButton label="Fechar" className="shrink-0">
+                <X aria-hidden className="h-5 w-5" />
+              </IconButton>
+            </DialogPrimitive.Close>
+          </div>
           <DialogPrimitive.Description className="sr-only">
             {description ?? title}
           </DialogPrimitive.Description>
-          <DialogPrimitive.Close asChild>
-            <IconButton label="Fechar" className="absolute right-3 top-3">
-              <X aria-hidden className="h-5 w-5" />
-            </IconButton>
-          </DialogPrimitive.Close>
-          <div className="mt-4">{children}</div>
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] pt-1 sm:px-6 sm:pb-6">
+            <UnsavedContext.Provider value={setUnsaved}>{children}</UnsavedContext.Provider>
+          </div>
         </DialogPrimitive.Content>
       </DialogPrimitive.Portal>
     </DialogPrimitive.Root>
@@ -598,6 +650,9 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
     setPending(null);
   };
 
+  useCloseRequest(!!pending, () => settle(false));
+  const returnFocus = useReturnFocus();
+
   const o = pending?.options;
   return (
     <ConfirmContext.Provider value={confirm}>
@@ -605,7 +660,10 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
       <AlertDialogPrimitive.Root open={!!pending} onOpenChange={(next) => !next && settle(false)}>
         <AlertDialogPrimitive.Portal>
           <AlertDialogPrimitive.Overlay className="fixed inset-0 z-[60] bg-background/80 backdrop-blur-sm data-[state=open]:animate-in data-[state=open]:fade-in-0" />
-          <AlertDialogPrimitive.Content className="fixed left-1/2 top-1/2 z-[60] w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 rounded-xl border border-border bg-popover p-6 text-popover-foreground shadow-xl data-[state=open]:animate-in data-[state=open]:zoom-in-95">
+          <AlertDialogPrimitive.Content
+            {...returnFocus}
+            className="fixed left-1/2 top-1/2 z-[60] max-h-[92dvh] w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-xl border border-border bg-popover p-6 text-popover-foreground shadow-xl data-[state=open]:animate-in data-[state=open]:zoom-in-95"
+          >
             <AlertDialogPrimitive.Title className="text-xl font-semibold">
               {o?.title}
             </AlertDialogPrimitive.Title>

@@ -138,3 +138,79 @@ describe("replayLedger", () => {
     expect(totalQuantity(openLotsAt(ledger, "2025-03-01"))).toBe(10);
   });
 });
+
+describe("movimentos do mesmo dia", () => {
+  const e = (
+    type: string,
+    quantity: number,
+    price: number,
+    created_at: string,
+    day = "2026-05-04",
+  ) => ({
+    id: `${type}${created_at}`,
+    type,
+    quantity,
+    price,
+    fee: 0,
+    traded_at: day,
+    created_at,
+  });
+
+  it("uma compra registada depois da venda do mesmo dia não a torna inválida", () => {
+    const r = replayLedger([
+      e("sell", 10, 12, "2026-05-05T09:00:00Z"),
+      e("buy", 10, 10, "2026-05-06T09:00:00Z"),
+    ]);
+    expect(r.realizedPL).toBeCloseTo(20, 10);
+    expect(r.lots).toEqual([]);
+  });
+
+  it("a venda continua a consumir primeiro o lote antigo", () => {
+    const r = replayLedger([
+      e("buy", 10, 8, "2026-01-01T09:00:00Z", "2026-01-01"),
+      e("sell", 10, 12, "2026-05-04T09:00:00Z"),
+      e("buy", 5, 11, "2026-05-04T10:00:00Z"),
+    ]);
+    expect(r.realizedPL).toBeCloseTo(40, 10);
+    expect(r.lots).toHaveLength(1);
+    expect(r.lots[0]!.unitCost).toBeCloseTo(11, 10);
+  });
+});
+
+describe("propriedades do FIFO com livros aleatórios", () => {
+  it("custo comprado = custo vendido + custo detido, e o realizado bate com o dinheiro", () => {
+    let seed = 7;
+    const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    for (let run = 0; run < 200; run++) {
+      const entries: LedgerEntry[] = [];
+      let held = 0;
+      let bought = 0;
+      let paid = 0;
+      let received = 0;
+      for (let i = 0; i < 25; i++) {
+        const day = `2026-01-${String(1 + Math.floor(i / 2)).padStart(2, "0")}`;
+        const price = 5 + rand() * 50;
+        const fee = rand() < 0.5 ? rand() * 3 : 0;
+        const at = { traded_at: day, created_at: String(i).padStart(3, "0"), id: `t${i}` };
+        if (held > 0.01 && rand() < 0.4) {
+          const quantity = rand() < 0.2 ? held : held * rand();
+          if (quantity <= 0) continue;
+          entries.push({ type: "sell", quantity, price, fee, ...at });
+          held -= quantity;
+          received += quantity * price - fee;
+        } else {
+          const quantity = Number((rand() * 10 + 0.0001).toFixed(4));
+          entries.push({ type: "buy", quantity, price, fee, ...at });
+          held += quantity;
+          bought += quantity * price + fee;
+          paid += quantity * price + fee;
+        }
+      }
+      const r = replayLedger(entries);
+      const soldCost = r.sales.reduce((s, x) => s + x.costBasis, 0);
+      expect(totalQuantity(r.lots)).toBeCloseTo(held, 6);
+      expect(soldCost + totalCost(r.lots)).toBeCloseTo(bought, 5);
+      expect(r.realizedPL).toBeCloseTo(received - paid + totalCost(r.lots), 5);
+    }
+  });
+});

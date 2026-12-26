@@ -28,15 +28,94 @@ export function yahooSymbolFor(asset: {
 export interface YahooChartJson {
   chart?: {
     result?: Array<{
-      meta?: { currency?: string; exchangeTimezoneName?: string };
+      meta?: {
+        currency?: string;
+        exchangeTimezoneName?: string;
+        regularMarketPrice?: number;
+        /** Hora da última transação (segundos UTC). */
+        regularMarketTime?: number;
+        longName?: string;
+        shortName?: string;
+      };
       timestamp?: number[];
       indicators?: { quote?: Array<{ close?: Array<number | null> }> };
+      events?: { dividends?: Record<string, { amount?: number; date?: number }> };
     }> | null;
   };
 }
 
+/**
+ * Moeda do Yahoo → moeda principal e fator. As bolsas de Londres, Joanesburgo e
+ * Telavive cotam em cêntimos ("GBp", "ZAc", "ILA"). Tem de receber o texto tal
+ * como vem: em maiúsculas, "GBp" fica igual a "GBP" e o preço sairia 100× maior.
+ */
+export function yahooCurrency(raw: string): { currency: string; factor: number } {
+  const upper = raw.toUpperCase();
+  if (raw === "GBp" || upper === "GBX") return { currency: "GBP", factor: 0.01 };
+  if (upper === "ZAC") return { currency: "ZAR", factor: 0.01 };
+  if (upper === "ILA") return { currency: "ILS", factor: 0.01 };
+  return { currency: upper, factor: 1 };
+}
+
+export interface YahooQuote {
+  /** Preço na unidade cotada (pode ser em cêntimos: ver `factor`). */
+  price: number;
+  /** Moeda principal (GBP, nunca GBp). */
+  currency: string;
+  /** Passa preços e dividendos para a moeda principal (0,01 nas cotações em cêntimos). */
+  factor: number;
+  name: string;
+  dividends: Array<{ date: string; amount: number }>;
+  /** Hora da cotação (ISO), se o Yahoo a indicar. */
+  quotedAt: string | null;
+  /** Último fecho de um dia anterior ao da cotação, na mesma unidade do preço. */
+  previousClose: number | null;
+}
+
+/** Cotação atual de uma resposta do Yahoo; null sem preço válido ou sem moeda. */
+export function parseYahooQuote(json: YahooChartJson, symbol: string): YahooQuote | null {
+  const r = json.chart?.result?.[0];
+  const meta = r?.meta;
+  const price = meta?.regularMarketPrice;
+  if (!r || typeof price !== "number" || !Number.isFinite(price) || price <= 0) return null;
+  // Sem moeda não se adivinha: assumir EUR gravaria um valor errado.
+  if (!meta?.currency) return null;
+
+  const at = meta.regularMarketTime;
+  const quotedAt =
+    typeof at === "number" && Number.isFinite(at) && at > 0
+      ? new Date(at * 1000).toISOString()
+      : null;
+  let previousClose: number | null = null;
+  if (quotedAt) {
+    const day = quotedAt.slice(0, 10);
+    const ts = r.timestamp ?? [];
+    const closes = r.indicators?.quote?.[0]?.close ?? [];
+    for (let i = ts.length - 1; i >= 0 && previousClose === null; i--) {
+      const c = closes[i];
+      if (new Date(ts[i]! * 1000).toISOString().slice(0, 10) >= day) continue;
+      if (typeof c === "number" && Number.isFinite(c) && c > 0) previousClose = c;
+    }
+  }
+  const dividends = Object.values(r.events?.dividends ?? {})
+    .filter((d) => typeof d.amount === "number" && typeof d.date === "number")
+    .map((d) => ({
+      date: new Date((d.date as number) * 1000).toISOString().slice(0, 10),
+      amount: d.amount as number,
+    }))
+    .sort((a, b) => (a.date < b.date ? -1 : 1));
+  return {
+    price,
+    ...yahooCurrency(meta.currency),
+    name: meta.longName || meta.shortName || symbol,
+    dividends,
+    quotedAt,
+    previousClose,
+  };
+}
+
 export interface YahooHistory {
-  /** Moeda normalizada: GBp/GBX → GBP e ILA → ILS, com `factor` 0,01. */
+  /** Moeda principal: GBp/GBX → GBP, ZAc → ZAR e ILA → ILS, com `factor` 0,01. */
   currency: string;
   factor: number;
   points: Array<{ date: string; value: number }>;
@@ -52,9 +131,7 @@ export function parseYahooHistory(json: YahooChartJson): YahooHistory | null {
   const ts = r?.timestamp ?? [];
   const closes = r?.indicators?.quote?.[0]?.close ?? [];
   if (!r || ts.length === 0) return null;
-  const raw = r.meta?.currency ?? "EUR";
-  const pence = raw === "GBp" || raw.toUpperCase() === "GBX" || raw.toUpperCase() === "ILA";
-  const currency = pence ? (raw.toUpperCase() === "ILA" ? "ILS" : "GBP") : raw.toUpperCase();
+  const { currency, factor } = yahooCurrency(r.meta?.currency ?? "EUR");
   let fmt: Intl.DateTimeFormat;
   try {
     fmt = new Intl.DateTimeFormat("en-CA", {
@@ -75,5 +152,5 @@ export function parseYahooHistory(json: YahooChartJson): YahooHistory | null {
   const points = [...byDate.entries()]
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([date, value]) => ({ date, value }));
-  return points.length > 0 ? { currency, factor: pence ? 0.01 : 1, points } : null;
+  return points.length > 0 ? { currency, factor, points } : null;
 }

@@ -40,7 +40,13 @@ import {
   type EvaYear,
   type ValueCreation,
 } from "@/lib/valuation/economic-profit";
-import { averageRoe, bankValuation, type BankValuation } from "@/lib/valuation/financials";
+import {
+  averageRoe,
+  bankValuation,
+  commonEquityAt,
+  otherClaims,
+  type BankValuation,
+} from "@/lib/valuation/financials";
 import {
   altman,
   beneish,
@@ -299,13 +305,14 @@ function dcfInputsFor(
     salesToCapital: a.salesToCapital,
     cash: at(s.cash) ?? 0,
     debt: at(s.totalDebt) ?? 0,
-    minorityInterest: at(s.minorityInterest) ?? 0,
+    minorityInterest: otherClaims(s),
     shares: data.market.shares,
   };
   if (scenario === "pessimista") {
     return {
       ...common,
-      growth: Math.max(-0.08, baseGrowth * 0.5 - 0.02),
+      // Metade do crescimento, menos 2 pp; com a receita a cair, cai mais (nunca menos).
+      growth: Math.min(baseGrowth, Math.max(-0.08, baseGrowth - Math.abs(baseGrowth) * 0.5 - 0.02)),
       targetMargin: a.targetMargin * (a.targetMargin > 0 ? 0.85 : 1.15),
       terminalGrowth: Math.max(0.005, a.terminalGrowth - 0.005),
       terminalRoic: wacc,
@@ -314,9 +321,12 @@ function dcfInputsFor(
   if (scenario === "otimista") {
     return {
       ...common,
-      growth: Math.min(0.5, baseGrowth * 1.3 + 0.01),
+      growth: Math.max(baseGrowth, Math.min(0.5, baseGrowth + Math.abs(baseGrowth) * 0.3 + 0.01)),
       targetMargin: Math.min(0.6, a.targetMargin * (a.targetMargin > 0 ? 1.1 : 0.85)),
-      terminalGrowth: Math.min(a.terminalGrowth + 0.005, Math.max(a.riskFree, 0.01), 0.035),
+      terminalGrowth: Math.max(
+        a.terminalGrowth,
+        Math.min(a.terminalGrowth + 0.005, Math.max(a.riskFree, 0.01), 0.035),
+      ),
       terminalRoic: wacc + Math.min(0.12, spread * 0.75),
     };
   }
@@ -345,7 +355,9 @@ export function analyzeCompany(
   const shares = m.shares;
   const cash = at(s.cash) ?? 0;
   const debt = at(s.totalDebt) ?? 0;
-  const minority = at(s.minorityInterest) ?? 0;
+  // Minoritários e preferenciais: nada disto é do acionista comum.
+  const minority = otherClaims(s);
+  const commonEquity = commonEquityAt(s, s.periods.length - 1);
 
   const wacc = computeWacc({
     riskFree: a.riskFree,
@@ -417,7 +429,7 @@ export function analyzeCompany(
     ebitda: profile === "reit" ? (at(s.normalizedEbitda) ?? trailingEbitda) : trailingEbitda,
     ebit: ctx.baseEbit,
     revenue: ctx.baseRevenue,
-    bookValue: at(s.equity),
+    bookValue: commonEquity,
     cash,
     debt,
     minorityInterest: minority,
@@ -449,9 +461,9 @@ export function analyzeCompany(
 
   /* Bancos ----------------------------------------------------------- */
   const bank =
-    profile === "financeira" && isNum(at(s.equity))
+    profile === "financeira" && isNum(commonEquity)
       ? bankValuation({
-          bookValue: at(s.equity)!,
+          bookValue: commonEquity,
           shares,
           roe: averageRoe(s) ?? 0,
           costOfEquity: wacc.costOfEquity,

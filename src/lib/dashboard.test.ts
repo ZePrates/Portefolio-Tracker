@@ -206,7 +206,9 @@ describe("filtros temporais", () => {
     expect(periodRange("today", TODAY)).toEqual({ from: TODAY, to: TODAY });
     expect(periodRange("month", TODAY).from).toBe("2026-09-01");
     expect(periodRange("ytd", TODAY).from).toBe("2026-01-01");
-    expect(periodRange("1y", TODAY).from).toBe("2025-09-06");
+    // Fotografia de partida a 06/09/2025 e movimentos do dia seguinte até hoje: 12 meses certos.
+    expect(periodRange("1y", TODAY).from).toBe("2025-09-07");
+    expect(periodRange("1y", "2028-02-29").from).toBe("2027-03-01");
     expect(periodRange("custom", TODAY, { from: "2026-02-01", to: "2026-02-28" }).to).toBe(
       "2026-02-28",
     );
@@ -393,5 +395,21 @@ describe("yield sobre custo — só REITs e ações de dividendos abertas", () =
     const s = portfolioSummary([growth, etfOpen, p2pOpen], divs, TODAY);
     expect(s.yieldOnCost).toBeNull();
     expect(s.forwardYieldOnCost).toBeNull();
+  });
+});
+
+describe("12 meses certos", () => {
+  it("um dividendo pago no mesmo dia dos dois anos conta uma vez", () => {
+    const d = (paid: string): DividendRecord => ({
+      asset_id: "r",
+      asset_name: "R",
+      amount: 10,
+      net_amount: 10,
+      paid_at: paid,
+      payment_date: paid,
+      status: "received",
+    });
+    const rows = [d("2025-12-15"), d("2026-03-15"), d("2026-12-15")];
+    expect(dividendSummary(rows, periodRange("1y", "2026-12-15"), "2026-12-15").period).toBe(20);
   });
 });
