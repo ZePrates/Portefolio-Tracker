@@ -2,17 +2,23 @@ import { createFileRoute } from "@tanstack/react-router";
 import { authenticateCronRequest } from "@/integrations/supabase/cron-auth";
 
 /**
- * Tarefa diária (GET: agendamento da Vercel; POST: GitHub Actions e execuções manuais):
- * atualiza os preços de cada utilizador com posições abertas e guarda a fotografia do dia, para os gráficos de
- * Desempenho terem o valor real da carteira mesmo nos dias em que a app não
- * é aberta. Pode correr mais do que uma vez por dia. Protegida pelo segredo de cron (Authorization: Bearer …).
+ * Tarefa diária (GET: agendamento da Vercel; POST: GitHub Actions e execuções
+ * manuais): atualiza os preços de cada utilizador com posições abertas e guarda
+ * a fotografia do dia, para os gráficos de Desempenho terem o valor real da
+ * carteira mesmo nos dias em que a app não é aberta. Pode correr mais do que uma
+ * vez por dia. Protegida pelo segredo de cron (Authorization: Bearer …).
  */
 async function handleDailySnapshot(request: Request): Promise<Response> {
   const denied = await authenticateCronRequest(request);
   if (denied) return denied;
 
-  const { runDailySnapshots, serviceKeyProblem, dailySnapshotStatus, cronSnapshotDate } =
-    await import("@/lib/daily-snapshot");
+  const {
+    runDailySnapshots,
+    serviceKeyProblem,
+    dailySnapshotStatus,
+    cronSnapshotDate,
+    hasClosingSnapshot,
+  } = await import("@/lib/daily-snapshot");
   // Fixada no início: com vários utilizadores, a meia-noite não divide a execução.
   const snapshotDate = cronSnapshotDate();
   const keyProblem = serviceKeyProblem(process.env["EXTERNAL_SUPABASE_SERVICE_KEY"]);
@@ -42,17 +48,22 @@ async function handleDailySnapshot(request: Request): Promise<Response> {
       return { updated: r.updated, failed: r.failed };
     },
     takeSnapshot: async (userId) => {
+      const readSaved = async () => {
+        const { data, error } = await db
+          .from("portfolio_snapshots")
+          .select("updated_at")
+          .eq("user_id", userId)
+          .eq("scope", "total")
+          .eq("snapshot_date", snapshotDate)
+          .maybeSingle();
+        if (error) throw new Error(error.message);
+        return data;
+      };
+      // A reserva do GitHub não substitui a fotografia que a Vercel já gravou depois do fecho.
+      if (hasClosingSnapshot(snapshotDate, (await readSaved())?.updated_at)) return;
       await takeSnapshot(db, userId, snapshotDate);
       // Confirma pela leitura: uma execução que não gravou nada não pode dar 200.
-      const { data, error } = await db
-        .from("portfolio_snapshots")
-        .select("id")
-        .eq("user_id", userId)
-        .eq("scope", "total")
-        .eq("snapshot_date", snapshotDate)
-        .maybeSingle();
-      if (error) throw new Error(error.message);
-      if (!data) throw new Error("A fotografia do dia não ficou gravada.");
+      if (!(await readSaved())) throw new Error("A fotografia do dia não ficou gravada.");
     },
     syncPriceHistory: (userId) => syncPriceHistory(db, userId),
   });

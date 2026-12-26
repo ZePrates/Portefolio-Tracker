@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   cronSnapshotDate,
+  hasClosingSnapshot,
   dailySnapshotStatus,
   planOpenAppSnapshot,
   priceFreshness,
@@ -188,5 +189,15 @@ describe("cronSnapshotDate — atrasos longos", () => {
     ] as const) {
       expect(cronSnapshotDate(new Date(run))).toBe(day);
     }
+  });
+});
+
+describe("hasClosingSnapshot", () => {
+  it("a reserva só grava se a fotografia não for posterior ao fecho desse dia", () => {
+    // A Vercel gravou às 22:14 UTC; o GitHub corre horas depois.
+    expect(hasClosingSnapshot("2026-12-22", "2026-12-22T22:14:00+00:00")).toBe(true);
+    // Aberta a app às 16h: preços a meio da sessão, a tarefa tem de regravar.
+    expect(hasClosingSnapshot("2026-12-22", "2026-12-22T16:12:00+00:00")).toBe(false);
+    expect(hasClosingSnapshot("2026-12-22", null)).toBe(false);
   });
 });
