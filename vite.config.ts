@@ -3,7 +3,6 @@ import { tanstackStart } from "@tanstack/react-start/plugin/vite";
 import viteReact from "@vitejs/plugin-react";
 import { nitro } from "nitro/vite";
 import { defineConfig, loadEnv } from "vite";
-import tsConfigPaths from "vite-tsconfig-paths";
 
 // Projeto Supabase externo (azekwmamjovoguauncrg). Estes valores são PÚBLICOS
 // (chave publishable/anon — segura para commit; a RLS protege os dados) e ficam
@@ -55,7 +54,6 @@ export default defineConfig(({ command, mode }) => {
     server: { host: "::", port: 8080 },
     plugins: [
       tailwindcss(),
-      tsConfigPaths({ projects: ["./tsconfig.json"] }),
       tanstackStart({
         // Redireciona a entrada de servidor do TanStack Start para src/server.ts
         // (o nosso invólucro de erros de SSR). O nitro constrói a partir daqui.
@@ -81,6 +79,9 @@ export default defineConfig(({ command, mode }) => {
                   crons: [
                     { path: "/api/public/cron/morning-digest", schedule: "0 8 * * 1-5" },
                     { path: "/api/public/cron/morning-digest", schedule: "0 9 * * 1-5" },
+                    // Fotografia diária: depois das 21:30 UTC, a hora que dá a data da
+                    // fotografia (cronSnapshotDate). O GitHub Actions fica de reserva.
+                    { path: "/api/public/cron/daily-snapshot", schedule: "0 22 * * *" },
                   ],
                 },
               },

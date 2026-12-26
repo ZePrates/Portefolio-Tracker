@@ -6,11 +6,14 @@ export type ThemeChoice = "light" | "dark" | "system";
 const STORAGE_KEY = "pt-theme";
 const DEFAULT_THEME: ThemeChoice = "dark";
 
+/** Cor da barra do telemóvel: a do fundo de cada tema. */
+const BAR_COLOR = { dark: "#0a0c10", light: "#fafbfc" } as const;
+
 /**
  * Corre no <head>, antes da primeira pintura, para evitar o "flash" do tema
  * errado. Tem de ficar em sincronia com `applyTheme` abaixo.
  */
-export const THEME_INIT_SCRIPT = `(function(){try{var t=localStorage.getItem("${STORAGE_KEY}")||"${DEFAULT_THEME}";var d=t==="dark"||(t==="system"&&window.matchMedia("(prefers-color-scheme: dark)").matches);var e=document.documentElement;e.classList.toggle("dark",d);e.style.colorScheme=d?"dark":"light"}catch(_){document.documentElement.classList.add("dark")}})();`;
+export const THEME_INIT_SCRIPT = `(function(){try{var t=localStorage.getItem("${STORAGE_KEY}")||"${DEFAULT_THEME}";var d=t==="dark"||(t==="system"&&window.matchMedia("(prefers-color-scheme: dark)").matches);var e=document.documentElement;e.classList.toggle("dark",d);e.style.colorScheme=d?"dark":"light";var m=document.createElement("meta");m.name="theme-color";m.content=d?"${BAR_COLOR.dark}":"${BAR_COLOR.light}";document.head.appendChild(m)}catch(_){document.documentElement.classList.add("dark")}})();`;
 
 function prefersDark(): boolean {
   return window.matchMedia("(prefers-color-scheme: dark)").matches;
@@ -30,6 +33,7 @@ function applyTheme(choice: ThemeChoice): "light" | "dark" {
   const root = document.documentElement;
   root.classList.toggle("dark", resolved === "dark");
   root.style.colorScheme = resolved;
+  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", BAR_COLOR[resolved]);
   return resolved;
 }
 
