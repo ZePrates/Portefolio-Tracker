@@ -60,7 +60,7 @@ export function HistoryImportCard() {
   return (
     <Card
       title="Histórico mensal dos ETFs"
-      description="Para teres a linha da carteira desde o início nos gráficos de Desempenho. CSV com uma linha por mês: data;investido;valor (ex.: 19/05/2025;4768,87;5199,68). Não substitui fotografias que a app já guardou nem o histórico reconstruído (acima), que é mais exato."
+      description="Para teres a linha da carteira desde o início nos gráficos de Desempenho. CSV com uma linha por mês: data;investido;valor (ex.: 31/01/2025;1000,00;1050,00). Não substitui fotografias que a app já guardou nem o histórico reconstruído (acima), que é mais exato."
     >
       <label
         htmlFor={inputId}

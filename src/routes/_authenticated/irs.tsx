@@ -113,7 +113,7 @@ function IrsPage() {
           <p className="font-medium">{l.assetName}</p>
           <p className="text-xs text-muted-foreground">
             {ANNEX_LABEL[l.annex]} · {l.code}
-            {` · ${countryWithCode(l.country)}`}
+            {l.country ? ` · ${l.country}` : ""}
             {l.isin ? ` · ${l.isin}` : ""}
           </p>
         </div>
@@ -135,6 +135,7 @@ function IrsPage() {
       id: "qty",
       header: "Qtd.",
       align: "right",
+      defaultHidden: true,
       sortValue: (l) => l.quantity,
       cell: (l) => formatQuantity(l.quantity),
     },
