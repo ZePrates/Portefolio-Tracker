@@ -568,8 +568,13 @@ export function Modal({
         cancelLabel: "Continuar a editar",
         destructive: true,
       });
+      if (!discard) {
+        // Um "voltar" do Android pode chegar também a este diálogo, logo a seguir ao da
+        // confirmação: sem esta folga, a pergunta reaparecia assim que era fechada.
+        window.setTimeout(() => (asking.current = false), 300);
+        return;
+      }
       asking.current = false;
-      if (!discard) return;
     }
     onClose();
   };

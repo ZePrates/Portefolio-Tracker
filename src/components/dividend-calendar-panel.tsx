@@ -18,7 +18,8 @@ import { todayLisbon } from "@/lib/dates";
 import { listDividends } from "@/lib/portfolio.functions";
 import { withAnnounced, type CalendarEvent } from "@/lib/announced-dividends";
 import type { Dividend } from "@/lib/portfolio-types";
-import { formatDatePt, formatQuantity } from "@/lib/format";
+import { formatDatePt } from "@/lib/format";
+import { privateQuantity } from "@/components/private-quantity";
 import { privateEUR, privateMoney } from "@/components/private-value";
 
 const HORIZONS = [6, 12, 24] as const;
@@ -81,7 +82,7 @@ export function DividendCalendarPanel() {
       header: "Qtd.",
       align: "right",
       sortValue: (e) => e.quantity,
-      cell: (e) => formatQuantity(e.quantity),
+      cell: (e) => privateQuantity(e.quantity, hidden),
     },
     {
       id: "perShare",
@@ -114,7 +115,7 @@ export function DividendCalendarPanel() {
         <p className="font-medium leading-snug">{e.assetName}</p>
         <p className="text-xs text-muted-foreground">
           {formatDatePt(e.paymentDate)}
-          {e.quantity > 0 && <> · {formatQuantity(e.quantity)} un.</>}
+          {e.quantity > 0 && <> · {privateQuantity(e.quantity, hidden)} un.</>}
         </p>
         {e.announced && <div className="mt-1">{originBadge(e)}</div>}
       </div>

@@ -125,7 +125,8 @@ export function dataQualityAlerts(input: DqInput): DataQualityAlert[] {
             ...ref,
             code: "ledger_mismatch",
             severity: "error",
-            message: `Quantidade guardada (${a.quantity}) difere do livro de movimentos (${Number(held.toFixed(6))}).`,
+            message:
+              "A quantidade guardada não bate certo com os movimentos: compara-a na ficha do ativo.",
           });
         }
       } catch (e) {

@@ -41,7 +41,6 @@ import {
   formatEURCompact,
   formatDatePt,
   formatPct,
-  formatQuantity,
   parseNumberOr,
   parseNumberPt,
 } from "@/lib/format";
@@ -67,6 +66,7 @@ import {
 import { DataTable, type Column } from "@/components/data-table";
 import { AXIS_LINE, AXIS_TICK, ChartFrame, ChartTooltip, GRID_PROPS } from "@/components/chart-kit";
 import { Skeleton } from "@/components/ui/skeleton";
+import { privateQuantity } from "@/components/private-quantity";
 import { privateEUR, privateMoney } from "@/components/private-value";
 
 const TABS = ["recebidos", "calendario"] as const;
@@ -382,7 +382,7 @@ function DividendosPage() {
       sortValue: (d) => d.eligible_quantity ?? null,
       cell: (d) => (
         <span className="text-muted-foreground">
-          {d.eligible_quantity == null ? "—" : formatQuantity(d.eligible_quantity)}
+          {d.eligible_quantity == null ? "—" : privateQuantity(d.eligible_quantity, hidden)}
         </span>
       ),
     },
