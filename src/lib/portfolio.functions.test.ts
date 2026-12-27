@@ -217,6 +217,23 @@ describe("editar e apagar movimentos", () => {
 });
 
 describe("editar o ativo", () => {
+  it("só muda os campos enviados: os omitidos não voltam ao valor por omissão", async () => {
+    const before = {
+      quantity: 5,
+      invested_amount: 50,
+      current_value: 60,
+      notes: "guardar",
+      ticker: "ABC",
+      withholding_rate: 0.15,
+    };
+    const db = newDb(before);
+    await callFn(updateAsset, { id: ASSET, patch: { name: "Nome novo" } }, db);
+    expect(position(db)).toMatchObject({ ...before, name: "Nome novo" });
+    // Um null enviado de propósito continua a limpar o campo.
+    await callFn(updateAsset, { id: ASSET, patch: { notes: null } }, db);
+    expect(position(db)).toMatchObject({ ...before, notes: null });
+  });
+
   it("com movimentos, a quantidade e o custo do formulário são ignorados", async () => {
     const db = newDb();
     await callFn(buyAsset, trade(), db);
