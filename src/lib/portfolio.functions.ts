@@ -73,6 +73,11 @@ const assetInputSchema = z.object({
   buyback_discount: z.number().min(0).lt(1).nullable().default(null),
 });
 
+const assetPatchSchema = z.object({
+  id: z.string().uuid(),
+  patch: assetInputSchema.partial(),
+});
+
 export const listAssets = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
@@ -99,9 +104,14 @@ export const createAsset = createServerFn({ method: "POST" })
 
 export const updateAsset = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .validator((input) =>
-    z.object({ id: z.string().uuid(), patch: assetInputSchema.partial() }).parse(input),
-  )
+  .validator((input) => {
+    const { id, patch } = assetPatchSchema.parse(input);
+    // O zod 4 aplica os valores por omissão mesmo em campos opcionais: sem este filtro,
+    // editar só o nome punha a quantidade, o custo e as notas a zero ou vazios.
+    const sent = (input as { patch: Record<string, unknown> }).patch;
+    const only = Object.entries(patch).filter(([key]) => sent[key] !== undefined);
+    return { id, patch: Object.fromEntries(only) as typeof patch };
+  })
   .handler(async ({ data, context }) => {
     let patch = Object.fromEntries(
       Object.entries(data.patch).filter(([, v]) => v !== undefined),
