@@ -29,6 +29,27 @@ export default defineConfig(({ command, mode }) => {
       ),
       "import.meta.env.VITE_SUPABASE_PROJECT_ID": JSON.stringify(EXTERNAL_SUPABASE_PROJECT_ID),
     },
+    environments: {
+      client: {
+        build: {
+          rolldownOptions: {
+            output: {
+              // React e Supabase em ficheiros próprios: mudam pouco, por isso ficam na cache
+              // do browser entre publicações em vez de voltarem a ser descarregados com o arranque.
+              codeSplitting: {
+                groups: [
+                  {
+                    name: "vendor-react",
+                    test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/,
+                  },
+                  { name: "vendor-supabase", test: /node_modules[\\/]@supabase[\\/]/ },
+                ],
+              },
+            },
+          },
+        },
+      },
+    },
     css: { transformer: "lightningcss" },
     resolve: {
       alias: { "@": `${process.cwd()}/src` },
