@@ -34,6 +34,7 @@
     "cmdk": "^1.1.1",
     "fflate": "^0.8.4",
     "lucide-react": "^0.575.0",
+    "pdfjs-dist": "^6.5.438",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "recharts": "^2.15.4",

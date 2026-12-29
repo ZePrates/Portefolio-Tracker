@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { AssetClassPage } from "@/components/asset-class-page";
+import { ElementumImportCard } from "@/components/elementum-import-card";
 
 export const Route = createFileRoute("/_authenticated/metais")({
   head: () => ({
@@ -15,11 +16,14 @@ export const Route = createFileRoute("/_authenticated/metais")({
 
 function MetaisPage() {
   return (
-    <AssetClassPage
-      assetClass="metal"
-      title="Metais Preciosos"
-      subtitle="Ouro e prata físicos em cofre — peso em gramas."
-      emptyLabel="Ainda não tens metais preciosos"
-    />
+    <div className="space-y-6">
+      <AssetClassPage
+        assetClass="metal"
+        title="Metais Preciosos"
+        subtitle="Ouro e prata físicos em cofre — peso em gramas."
+        emptyLabel="Ainda não tens metais preciosos"
+      />
+      <ElementumImportCard />
+    </div>
   );
 }
