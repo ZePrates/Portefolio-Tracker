@@ -60,7 +60,13 @@ export const ASSETS_NAV: NavItem[] = [
     key: "a",
     keywords: "ações dividendo",
   },
-  { to: "/metais", label: "Metais Preciosos", icon: Gem, key: "m", keywords: "ouro prata" },
+  {
+    to: "/metais",
+    label: "Metais Preciosos",
+    icon: Gem,
+    key: "m",
+    keywords: "ouro prata elementum importar pdf",
+  },
   { to: "/p2p", label: "P2P", icon: Handshake, key: "p", keywords: "crowdlending empréstimos" },
 ];
 
