@@ -97,8 +97,8 @@ export interface LegendItem {
   color: string;
   /** Linha tracejada (referências, como o capital investido). */
   dashed?: boolean;
-  /** Forma da marca: linha, área/barra ou ponto. */
-  mark?: "line" | "area" | "dot";
+  /** Forma da marca: linha, área/barra, ponto ou faixa (cor já translúcida, sem contorno). */
+  mark?: "line" | "area" | "dot" | "band";
   /** Valor ao lado do nome (ex.: a variação no período). */
   value?: ReactNode;
 }
@@ -109,7 +109,7 @@ export function ChartLegend({ items, className }: { items: LegendItem[]; classNa
     <ul className={cn("flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground", className)}>
       {items.map((item, i) => (
         <li key={i} className="flex items-center gap-1.5">
-          {item.mark === "area" || item.mark === "dot" ? (
+          {item.mark && item.mark !== "line" ? (
             <span
               aria-hidden
               className={cn(
@@ -144,8 +144,8 @@ export function ChartLegend({ items, className }: { items: LegendItem[]; classNa
 export const VALUE_VS_INVESTED_LEGEND: LegendItem[] = [
   { label: "Valor de mercado", color: VALUE_COLOR },
   { label: "Capital investido", color: INVESTED_COLOR, dashed: true },
-  { label: "Ganho", color: "var(--color-chart-gain)", mark: "area" },
-  { label: "Perda", color: "var(--color-chart-loss)", mark: "area" },
+  { label: "Ganho", color: "var(--color-gain-band)", mark: "band" },
+  { label: "Perda", color: "var(--color-loss-band)", mark: "band" },
 ];
 
 /** O que o Recharts passa ao componente de `<Customized>` (só o que aqui se usa). */

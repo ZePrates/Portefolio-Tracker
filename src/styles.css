@@ -287,7 +287,8 @@
   --color-border: var(--border);
   --color-border-strong: var(--border-strong);
   --color-card: var(--card);
-  --color-gain-band: oklch(0.74 0.09 165 / 16%);
+  /* O verde da área de ganho é mais cheio aqui do que nos outros gráficos (escolha do José). */
+  --color-gain-band: oklch(0.74 0.17 160 / 20%);
   --color-loss-band: oklch(0.69 0.105 25 / 20%);
   --color-chart-value: oklch(0.82 0.1 88);
   background-color: var(--brand);
