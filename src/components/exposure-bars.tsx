@@ -9,6 +9,7 @@ import {
   sortExposureRows,
 } from "@/lib/exposure-display";
 import { countryFlag, countryLabel, regionSlices, sectorColor } from "@/lib/exposure-visuals";
+import { chartSwatch } from "@/components/chart-colors";
 import { privateExposureEUR } from "@/components/private-value";
 
 export function ExposureBars({
@@ -93,10 +94,10 @@ export function ExposureBars({
               </div>
               <div aria-hidden className="mt-2 h-2 overflow-hidden rounded-sm bg-secondary">
                 <div
-                  className="h-full rounded-sm bg-primary transition-[width] motion-reduce:transition-none"
+                  className="h-full rounded-sm bg-chart-value-fill transition-[width] motion-reduce:transition-none"
                   style={{
                     width: `${Math.max(0, Math.min(100, row.pct))}%`,
-                    ...(kind === "sector" ? { backgroundColor: sectorColor(row.value) } : {}),
+                    ...(kind === "sector" ? chartSwatch(sectorColor(row.value)) : {}),
                   }}
                 />
               </div>

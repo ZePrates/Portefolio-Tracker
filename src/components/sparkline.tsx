@@ -45,7 +45,7 @@ export function Sparkline({
       <polyline
         points={points}
         fill="none"
-        stroke={up ? "var(--color-success)" : "var(--color-destructive)"}
+        stroke={up ? "var(--color-chart-gain)" : "var(--color-chart-loss)"}
         strokeWidth={1.5}
         strokeLinejoin="round"
         strokeLinecap="round"

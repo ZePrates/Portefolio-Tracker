@@ -104,7 +104,7 @@ function SliceSection({
                   className="hidden h-1.5 w-20 shrink-0 overflow-hidden rounded-full bg-secondary sm:block"
                 >
                   <div
-                    className="h-full rounded-full bg-primary"
+                    className="h-full rounded-full bg-chart-value-fill"
                     style={{ width: `${Math.min(100, r.pct)}%` }}
                   />
                 </div>

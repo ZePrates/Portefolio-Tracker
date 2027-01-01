@@ -603,11 +603,11 @@ function RiskShareBars({
   a: number | null;
 }) {
   const rows = [
-    { label: "Hoje em ações, ETFs e REITs", value: current, tone: "bg-primary" },
+    { label: "Hoje em ações, ETFs e REITs", value: current, tone: "bg-chart-value-fill" },
     {
       label: a == null ? "Modelo (falta o questionário)" : `Modelo para A = ${a}`,
       value: target,
-      tone: "bg-foreground/60",
+      tone: "bg-foreground/35",
     },
   ];
   return (

@@ -55,7 +55,7 @@ export function FireCard({ progress, hidden }: { progress: FireProgress | null; 
                 className="h-3 overflow-hidden rounded-full bg-foreground/10"
               >
                 <div
-                  className="bar-grow h-full rounded-full bg-primary"
+                  className="bar-grow h-full rounded-full bg-chart-value-fill"
                   style={{ width: `${pct}%` }}
                 />
               </div>

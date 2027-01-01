@@ -11,6 +11,7 @@ import { Card, SEGMENTED_ITEM, SEGMENTED_LIST } from "@/components/ui-bits";
 import { CLASS_ROUTES } from "@/components/nav-config";
 import { SlidingThumb } from "@/components/ui/sliding-thumb";
 import { sectorColor } from "@/lib/exposure-visuals";
+import { chartSwatch } from "@/components/chart-colors";
 import { privateSignedEUR } from "@/components/private-value";
 
 /** Abas segmentadas (Radix Tabs: `role="tablist"`, setas esquerda/direita). */
@@ -147,10 +148,10 @@ function ExposureRows({ rows, sectors = false }: { rows: ExposureRow[]; sectors?
           </span>
           <span aria-hidden className="h-2 overflow-hidden rounded-full bg-foreground/[0.07]">
             <span
-              className="bar-grow block h-full rounded-full bg-primary"
+              className="bar-grow block h-full rounded-full bg-chart-value-fill"
               style={{
                 width: max <= 0 ? 0 : `${(r.pct / max) * 100}%`,
-                ...(sectors ? { backgroundColor: sectorColor(r.label) } : {}),
+                ...(sectors ? chartSwatch(sectorColor(r.label)) : {}),
               }}
             />
           </span>

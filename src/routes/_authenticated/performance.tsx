@@ -75,6 +75,7 @@ import {
   INVESTED_DASH,
   VALUE_COLOR,
   VALUE_VS_INVESTED_LEGEND,
+  chartPaint,
 } from "@/components/chart-kit";
 import { cn } from "@/lib/utils";
 import { privateEUR, privateSignedEUR } from "@/components/private-value";
@@ -436,10 +437,7 @@ function PerformancePage() {
                 dataKey={c}
                 name={CLASS_LABELS[c]}
                 stackId="classes"
-                stroke="var(--color-card)"
-                strokeWidth={1.5}
-                fill={CLASS_COLOR[c]}
-                fillOpacity={0.9}
+                {...chartPaint(CLASS_COLOR[c])}
                 isAnimationActive={false}
                 dot={false}
               />
@@ -556,7 +554,7 @@ function PerformancePage() {
               dataKey="Dividendos acumulados"
               stroke="var(--color-chart-3)"
               fill="var(--color-chart-3)"
-              fillOpacity={0.3}
+              fillOpacity={0.18}
               isAnimationActive={false}
             />
             <Line

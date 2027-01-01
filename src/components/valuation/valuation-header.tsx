@@ -23,16 +23,16 @@ function RangeBar({ data, a }: { data: CompanyData; a: CompanyAnalysis }) {
   const pos = (v: number) => `${((v - min) / (max - min)) * 100}%`;
   const cur = data.market.currency;
   const legend = [
-    { label: "Valor justo", value: fairValue, cls: "bg-primary" },
+    { label: "Valor justo", value: fairValue, cls: "bg-chart-value" },
     { label: "Preço", value: price, cls: "bg-foreground" },
-    ...(isNum(target) ? [{ label: "Analistas", value: target, cls: "bg-info" }] : []),
+    ...(isNum(target) ? [{ label: "Analistas", value: target, cls: "bg-chart-3" }] : []),
   ];
   return (
     <div className="mt-4">
       <div className="relative h-5" aria-hidden>
         <div className="absolute inset-x-0 top-2 h-1.5 rounded-full bg-secondary" />
         <div
-          className="absolute top-2 h-1.5 rounded-full bg-primary/35"
+          className="absolute top-2 h-1.5 rounded-full bg-chart-value/30"
           style={{ left: pos(low), width: `calc(${pos(high)} - ${pos(low)})` }}
         />
         {legend.map((l) => (
@@ -55,7 +55,7 @@ function RangeBar({ data, a }: { data: CompanyData; a: CompanyAnalysis }) {
           </li>
         ))}
         <li className="inline-flex items-center gap-1.5">
-          <span aria-hidden className="inline-block h-1.5 w-4 rounded-full bg-primary/35" />
+          <span aria-hidden className="inline-block h-1.5 w-4 rounded-full bg-chart-value/30" />
           Intervalo dos modelos
         </li>
       </ul>

@@ -5,7 +5,7 @@ import { CLASS_LABELS } from "@/lib/portfolio-types";
 import type { AllocationSlice } from "@/lib/dashboard";
 import { formatPct, formatPp } from "@/lib/format";
 import { Card } from "@/components/ui-bits";
-import { CLASS_COLOR } from "@/components/chart-kit";
+import { CLASS_COLOR, chartSwatch } from "@/components/chart-kit";
 import { CLASS_ROUTES } from "@/components/nav-config";
 import { privateEUR } from "@/components/private-value";
 
@@ -92,7 +92,7 @@ export function AllocationCard({
                   "h-full min-w-1 transition-opacity duration-200",
                   active && active !== c.class && "opacity-35",
                 )}
-                style={{ width: `${c.pct}%`, background: CLASS_COLOR[c.class] }}
+                style={{ width: `${c.pct}%`, ...chartSwatch(CLASS_COLOR[c.class]) }}
                 onPointerEnter={() => setActive(c.class)}
               />
             ))}
@@ -137,7 +137,7 @@ export function AllocationCard({
                       <span
                         aria-hidden
                         className="h-2.5 w-2.5 shrink-0 rounded-[3px]"
-                        style={{ background: CLASS_COLOR[c.class] }}
+                        style={chartSwatch(CLASS_COLOR[c.class])}
                       />
                       <span className="truncate">{CLASS_LABELS[c.class]}</span>
                     </Link>

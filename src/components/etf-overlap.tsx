@@ -93,7 +93,7 @@ export function EtfOverlapCard({
                 </div>
                 <div aria-hidden className="mt-2 h-2 overflow-hidden rounded-sm bg-secondary">
                   <div
-                    className="h-full bg-primary"
+                    className="h-full bg-chart-value-fill"
                     style={{ width: `${Math.min(100, p.overlap * 100)}%` }}
                   />
                 </div>
