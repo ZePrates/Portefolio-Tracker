@@ -64,7 +64,15 @@ import {
   useConfirm,
 } from "@/components/ui-bits";
 import { DataTable, type Column } from "@/components/data-table";
-import { AXIS_LINE, AXIS_TICK, ChartFrame, ChartTooltip, GRID_PROPS } from "@/components/chart-kit";
+import {
+  AXIS_LINE,
+  AXIS_TICK,
+  ChartFrame,
+  ChartTooltip,
+  GRID_PROPS,
+  VALUE_COLOR,
+  chartPaint,
+} from "@/components/chart-kit";
 import { Skeleton } from "@/components/ui/skeleton";
 import { privateQuantity } from "@/components/private-quantity";
 import { privateEUR, privateMoney } from "@/components/private-value";
@@ -587,7 +595,7 @@ function DividendosPage() {
             <Bar
               dataKey="total"
               name="Recebido"
-              fill="var(--color-primary)"
+              {...chartPaint(VALUE_COLOR)}
               radius={[4, 4, 0, 0]}
               maxBarSize={32}
               isAnimationActive={false}

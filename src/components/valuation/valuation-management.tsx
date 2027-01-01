@@ -7,6 +7,7 @@ import {
   ChartLegend,
   ChartTooltip,
   GRID_PROPS,
+  chartPaint,
 } from "@/components/chart-kit";
 import { formatDatePt, formatNumber, formatPct } from "@/lib/format";
 import type { CompanyAnalysis } from "@/lib/valuation/analyze";
@@ -79,14 +80,14 @@ export function ValuationManagement({
               <Tooltip content={<ChartTooltip valueFormatter={(v) => formatPct(v)} />} />
               <Bar
                 dataKey="ROIC"
-                fill="var(--color-chart-2)"
+                {...chartPaint("var(--color-chart-2)")}
                 radius={[4, 4, 0, 0]}
                 maxBarSize={24}
                 isAnimationActive={false}
               />
               <Bar
                 dataKey="WACC"
-                fill="var(--color-chart-5)"
+                {...chartPaint("var(--color-chart-5)")}
                 radius={[4, 4, 0, 0]}
                 maxBarSize={24}
                 isAnimationActive={false}

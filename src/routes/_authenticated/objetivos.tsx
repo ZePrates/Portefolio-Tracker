@@ -272,7 +272,7 @@ function FireSection() {
                 className="mt-2 h-2.5 overflow-hidden rounded-full bg-secondary"
               >
                 <div
-                  className="h-full rounded-full bg-primary transition-[width]"
+                  className="h-full rounded-full bg-chart-value-fill transition-[width]"
                   style={{ width: `${Math.min(100, progress.progressPct)}%` }}
                 />
               </div>

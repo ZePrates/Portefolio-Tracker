@@ -8,7 +8,14 @@ import { formatDayMonthPt, formatEUR, formatMonthPt, formatPct } from "@/lib/for
 import { useIsMobile } from "@/hooks/use-mobile";
 import { InfoTip } from "@/components/info-tip";
 import { Card } from "@/components/ui-bits";
-import { AXIS_LINE, AXIS_TICK, ChartFrame, ChartTooltip } from "@/components/chart-kit";
+import {
+  AXIS_LINE,
+  AXIS_TICK,
+  ChartFrame,
+  ChartTooltip,
+  VALUE_COLOR,
+  chartPaint,
+} from "@/components/chart-kit";
 import { privateEUR } from "@/components/private-value";
 
 const MONTHS_SHOWN = 12;
@@ -206,8 +213,9 @@ export function PassiveIncomeCard({
                 {months.map((m, i) => (
                   <Cell
                     key={m.key}
-                    fill="var(--color-primary)"
-                    fillOpacity={i === months.length - 1 ? 1 : 0.55}
+                    {...chartPaint(VALUE_COLOR)}
+                    fillOpacity={i === months.length - 1 ? 1 : 0.7}
+                    strokeOpacity={i === months.length - 1 ? 1 : 0.7}
                   />
                 ))}
               </Bar>

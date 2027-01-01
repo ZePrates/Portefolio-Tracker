@@ -42,8 +42,8 @@ import {
   type TradeIn,
 } from "@/lib/price-chart";
 
-const UP = "var(--color-success)";
-const DOWN = "var(--color-destructive)";
+const UP = "var(--color-chart-gain)";
+const DOWN = "var(--color-chart-loss)";
 const BUY = "var(--color-chart-1)";
 const SELL = "var(--color-chart-4)";
 const DIV = "var(--color-chart-3)";
@@ -211,7 +211,7 @@ export function AssetPriceChart({
         <ComposedChart data={chart?.rows ?? []} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
           <defs>
             <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor={color} stopOpacity={0.25} />
+              <stop offset="0%" stopColor={color} stopOpacity={0.18} />
               <stop offset="100%" stopColor={color} stopOpacity={0} />
             </linearGradient>
           </defs>

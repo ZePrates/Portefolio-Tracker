@@ -1,6 +1,13 @@
 import { Bar, BarChart, CartesianGrid, ReferenceLine, Tooltip, XAxis, YAxis } from "recharts";
 import { Badge, Card } from "@/components/ui-bits";
-import { AXIS_LINE, AXIS_TICK, ChartFrame, ChartTooltip, GRID_PROPS } from "@/components/chart-kit";
+import {
+  AXIS_LINE,
+  AXIS_TICK,
+  ChartFrame,
+  ChartTooltip,
+  GRID_PROPS,
+  chartPaint,
+} from "@/components/chart-kit";
 import { formatMoney, formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import {
@@ -386,7 +393,7 @@ function MonteCarloBlock({ data, a }: { data: CompanyData; a: CompanyAnalysis })
           />
           <Bar
             dataKey="Simulações"
-            fill="var(--color-chart-1)"
+            {...chartPaint("var(--color-chart-1)")}
             radius={[3, 3, 0, 0]}
             isAnimationActive={false}
           />

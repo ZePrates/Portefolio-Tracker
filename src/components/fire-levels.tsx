@@ -144,7 +144,7 @@ function LevelStep({
           isNext && "ring-1 ring-primary/40",
         )}
       >
-        <div className="h-full rounded-full bg-primary" style={{ width: `${stepPct}%` }} />
+        <div className="h-full rounded-full bg-chart-value-fill" style={{ width: `${stepPct}%` }} />
       </div>
       <div className="mt-2 flex items-baseline justify-between gap-2">
         <span
@@ -291,7 +291,7 @@ export function FireLevels({ details, hidden }: { details: FireDetails; hidden: 
             className="my-1.5 h-1.5 overflow-hidden rounded-full bg-secondary"
           >
             <div
-              className="h-full rounded-full bg-primary"
+              className="h-full rounded-full bg-chart-value-fill"
               style={{ width: `${flamingo.progressPct}%` }}
             />
           </div>

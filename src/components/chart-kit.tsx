@@ -1,6 +1,7 @@
 import type { ReactElement, ReactNode } from "react";
 import { ResponsiveContainer } from "recharts";
 import { gainBandPaths, spreadLabels, type BandPoint } from "@/lib/gain-band";
+import { chartSwatch } from "@/components/chart-colors";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 
@@ -12,10 +13,10 @@ import { cn } from "@/lib/utils";
  */
 
 // As cores vivem à parte, sem o Recharts: a barra lateral usa-as em todas as páginas.
-export { CHART_COLORS, CLASS_COLOR } from "@/components/chart-colors";
+export { CHART_COLORS, CLASS_COLOR, chartPaint, chartSwatch } from "@/components/chart-colors";
 
-/** Valor da carteira: sempre a dourado. */
-export const VALUE_COLOR = "var(--color-primary)";
+/** Valor da carteira: sempre a dourado (suave). */
+export const VALUE_COLOR = "var(--color-chart-value)";
 /** Capital investido: referência, por isso neutro e tracejado. */
 export const INVESTED_COLOR = "var(--color-muted-foreground)";
 export const INVESTED_DASH = "4 4";
@@ -115,7 +116,7 @@ export function ChartLegend({ items, className }: { items: LegendItem[]; classNa
                 "shrink-0",
                 item.mark === "dot" ? "h-2 w-2 rounded-full" : "h-2.5 w-2.5 rounded-[3px]",
               )}
-              style={{ background: item.color }}
+              style={item.mark === "area" ? chartSwatch(item.color) : { background: item.color }}
             />
           ) : (
             <svg aria-hidden width="18" height="4" className="shrink-0">
@@ -143,8 +144,8 @@ export function ChartLegend({ items, className }: { items: LegendItem[]; classNa
 export const VALUE_VS_INVESTED_LEGEND: LegendItem[] = [
   { label: "Valor de mercado", color: VALUE_COLOR },
   { label: "Capital investido", color: INVESTED_COLOR, dashed: true },
-  { label: "Ganho", color: "var(--color-gain-band)", mark: "area" },
-  { label: "Perda", color: "var(--color-loss-band)", mark: "area" },
+  { label: "Ganho", color: "var(--color-chart-gain)", mark: "area" },
+  { label: "Perda", color: "var(--color-chart-loss)", mark: "area" },
 ];
 
 /** O que o Recharts passa ao componente de `<Customized>` (só o que aqui se usa). */

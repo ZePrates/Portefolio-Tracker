@@ -187,7 +187,7 @@ function PriceChart({ data, analysis: a }: { data: CompanyData; analysis: Compan
             ? [
                 {
                   label: "Valor justo",
-                  color: "var(--color-primary)",
+                  color: "var(--color-chart-value)",
                   dashed: true,
                   value: <span className="num text-foreground">{formatMoney(fv, cur)}</span>,
                 },
@@ -197,7 +197,7 @@ function PriceChart({ data, analysis: a }: { data: CompanyData; analysis: Compan
             ? [
                 {
                   label: "Alvo dos analistas",
-                  color: "var(--color-info)",
+                  color: "var(--color-chart-3)",
                   dashed: true,
                   value: <span className="num text-foreground">{formatMoney(target, cur)}</span>,
                 },
@@ -236,10 +236,10 @@ function PriceChart({ data, analysis: a }: { data: CompanyData; analysis: Compan
             }
           />
           {isNum(fv) && (
-            <ReferenceLine y={fv} stroke="var(--color-primary)" strokeDasharray="6 4" />
+            <ReferenceLine y={fv} stroke="var(--color-chart-value)" strokeDasharray="6 4" />
           )}
           {isNum(target) && (
-            <ReferenceLine y={target} stroke="var(--color-info)" strokeDasharray="2 4" />
+            <ReferenceLine y={target} stroke="var(--color-chart-3)" strokeDasharray="2 4" />
           )}
           <Line
             type="monotone"
@@ -270,11 +270,11 @@ function AnalystsCard({ data }: { data: CompanyData }) {
   const total = r ? r.strongBuy + r.buy + r.hold + r.sell + r.strongSell : 0;
   const seg = r
     ? [
-        { label: "Compra forte", n: r.strongBuy, cls: "bg-success" },
-        { label: "Compra", n: r.buy, cls: "bg-success/60" },
-        { label: "Manter", n: r.hold, cls: "bg-warning/70" },
-        { label: "Venda", n: r.sell, cls: "bg-destructive/60" },
-        { label: "Venda forte", n: r.strongSell, cls: "bg-destructive" },
+        { label: "Compra forte", n: r.strongBuy, cls: "bg-chart-gain/80" },
+        { label: "Compra", n: r.buy, cls: "bg-chart-gain/45" },
+        { label: "Manter", n: r.hold, cls: "bg-chart-1/45" },
+        { label: "Venda", n: r.sell, cls: "bg-chart-loss/45" },
+        { label: "Venda forte", n: r.strongSell, cls: "bg-chart-loss/80" },
       ]
     : [];
   return (
