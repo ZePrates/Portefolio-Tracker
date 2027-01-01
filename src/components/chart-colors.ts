@@ -22,10 +22,11 @@ export const CLASS_COLOR: Record<AssetClass, string> = {
 };
 
 /** Cor de preenchimento de áreas e barras: a cor da série, translúcida. */
-export const chartFill = (color: string) => `color-mix(in oklab, ${color} 34%, transparent)`;
+export const chartFill = (color: string) =>
+  `color-mix(in oklab, ${color} var(--chart-fill), transparent)`;
 
 /** Contorno das áreas e barras: separa-as sem chamar a atenção. */
-const chartEdge = (color: string) => `color-mix(in oklab, ${color} 70%, transparent)`;
+const chartEdge = (color: string) => `color-mix(in oklab, ${color} var(--chart-edge), transparent)`;
 
 /** Barra ou área do Recharts: preenchimento translúcido e contorno fino na cor da série. */
 export const chartPaint = (color: string) => ({

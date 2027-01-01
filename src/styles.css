@@ -75,7 +75,11 @@
   --color-chart-7: var(--chart-7);
   --color-chart-8: var(--chart-8);
   --color-chart-value: var(--chart-value);
-  --color-chart-value-fill: color-mix(in oklab, var(--chart-value) 38%, transparent);
+  --color-chart-value-fill: color-mix(
+    in oklab,
+    var(--chart-value) calc(var(--chart-fill) + 4%),
+    transparent
+  );
   --color-chart-gain: var(--chart-gain);
   --color-chart-loss: var(--chart-loss);
   --color-sector-real-estate: var(--sector-real-estate);
@@ -142,27 +146,30 @@
    * áreas e barras seguem-na com `chartFill`; as linhas usam estes tons médios.
    * Ordem fixa por classe de ativo (ETF, REIT, Ações Div., Ações Cresc., Metais, P2P).
    */
-  --chart-1: oklch(0.66 0.125 83);
-  --chart-2: oklch(0.53 0.105 160);
-  --chart-3: oklch(0.6 0.12 248);
-  --chart-4: oklch(0.46 0.13 300);
-  --chart-5: oklch(0.64 0.13 45);
-  --chart-6: oklch(0.5 0.135 355);
-  --chart-7: oklch(0.6 0.085 200);
-  --chart-8: oklch(0.55 0.015 260);
+  --chart-1: oklch(0.62 0.125 83);
+  --chart-2: oklch(0.49 0.105 160);
+  --chart-3: oklch(0.56 0.12 248);
+  --chart-4: oklch(0.42 0.13 300);
+  --chart-5: oklch(0.6 0.13 45);
+  --chart-6: oklch(0.46 0.135 355);
+  --chart-7: oklch(0.56 0.085 200);
+  --chart-8: oklch(0.51 0.015 260);
   /* Linha e barras de valor: o dourado da marca, mais suave. Ganho e perda idem. */
-  --chart-value: oklch(0.62 0.115 80);
-  --chart-gain: oklch(0.53 0.115 160);
-  --chart-loss: oklch(0.55 0.14 25);
-  --gain-band: oklch(0.53 0.115 160 / 20%);
-  --loss-band: oklch(0.55 0.14 25 / 18%);
-  --sector-real-estate: oklch(0.54 0.12 15);
-  --sector-staples: oklch(0.56 0.105 130);
-  --sector-energy: oklch(0.5 0.095 65);
-  --sector-utilities: oklch(0.5 0.1 230);
+  --chart-value: oklch(0.58 0.115 80);
+  --chart-gain: oklch(0.49 0.115 160);
+  --chart-loss: oklch(0.51 0.14 25);
+  /* Opacidade das áreas e barras e do seu contorno: escurecer é mais cor no claro, menos no escuro. */
+  --chart-fill: 42%;
+  --chart-edge: 75%;
+  --gain-band: oklch(0.49 0.115 160 / 26%);
+  --loss-band: oklch(0.51 0.14 25 / 23%);
+  --sector-real-estate: oklch(0.5 0.12 15);
+  --sector-staples: oklch(0.52 0.105 130);
+  --sector-energy: oklch(0.46 0.095 65);
+  --sector-utilities: oklch(0.46 0.1 230);
   /* Mapa de calor: fundos que deixam o texto normal legível (>= 4,5:1) na intensidade máxima. */
-  --heat-up: oklch(0.82 0.1 160);
-  --heat-down: oklch(0.81 0.095 25);
+  --heat-up: oklch(0.78 0.1 160);
+  --heat-down: oklch(0.77 0.095 25);
   /* Preto do painel principal; o mesmo nos dois temas. */
   --brand: oklch(0.205 0.009 264);
   /* Dourado do símbolo da app: o mesmo dos ícones em `public/`, nos dois temas. */
@@ -205,25 +212,27 @@
   --border-strong: oklch(1 0 0 / 20%);
   --input: oklch(1 0 0 / 36%);
   --ring: oklch(0.82 0.155 85);
-  --chart-1: oklch(0.82 0.12 86);
-  --chart-2: oklch(0.64 0.115 160);
-  --chart-3: oklch(0.74 0.105 246);
-  --chart-4: oklch(0.6 0.125 300);
-  --chart-5: oklch(0.74 0.12 45);
-  --chart-6: oklch(0.61 0.125 355);
-  --chart-7: oklch(0.78 0.08 200);
-  --chart-8: oklch(0.68 0.015 260);
-  --chart-value: oklch(0.82 0.12 86);
-  --chart-gain: oklch(0.74 0.125 160);
-  --chart-loss: oklch(0.69 0.14 25);
+  --chart-1: oklch(0.76 0.12 86);
+  --chart-2: oklch(0.58 0.115 160);
+  --chart-3: oklch(0.68 0.105 246);
+  --chart-4: oklch(0.54 0.125 300);
+  --chart-5: oklch(0.68 0.12 45);
+  --chart-6: oklch(0.55 0.125 355);
+  --chart-7: oklch(0.72 0.08 200);
+  --chart-8: oklch(0.62 0.015 260);
+  --chart-value: oklch(0.76 0.12 86);
+  --chart-gain: oklch(0.68 0.125 160);
+  --chart-loss: oklch(0.63 0.14 25);
+  --chart-fill: 28%;
+  --chart-edge: 60%;
   --gain-band: oklch(0.74 0.17 160 / 20%);
   --loss-band: oklch(0.7 0.19 25 / 20%);
-  --sector-real-estate: oklch(0.7 0.115 15);
-  --sector-staples: oklch(0.74 0.105 130);
-  --sector-energy: oklch(0.64 0.095 65);
-  --sector-utilities: oklch(0.62 0.1 230);
-  --heat-up: oklch(0.42 0.085 162);
-  --heat-down: oklch(0.42 0.105 25);
+  --sector-real-estate: oklch(0.64 0.115 15);
+  --sector-staples: oklch(0.68 0.105 130);
+  --sector-energy: oklch(0.58 0.095 65);
+  --sector-utilities: oklch(0.56 0.1 230);
+  --heat-up: oklch(0.37 0.085 162);
+  --heat-down: oklch(0.37 0.105 25);
   --sidebar: oklch(0.155 0.008 264);
   --sidebar-foreground: oklch(0.95 0.005 250);
   --sidebar-primary: oklch(0.82 0.155 85);
