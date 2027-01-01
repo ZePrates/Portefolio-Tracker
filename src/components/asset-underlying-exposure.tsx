@@ -66,9 +66,7 @@ export function UnderlyingExposure({
   return (
     <section className="min-w-0 space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="text-xs font-medium uppercase text-muted-foreground">
-          Exposição subjacente
-        </h3>
+        <h3 className="text-xs font-medium text-muted-foreground">Exposição subjacente</h3>
         <Button variant="outline" onClick={sync} loading={syncing}>
           {isEtf ? "Sincronizar com gestoras" : "Atualizar composição"}
         </Button>

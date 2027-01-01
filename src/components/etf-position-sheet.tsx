@@ -265,7 +265,7 @@ export function EtfSheetContent({
           Composição incompleta. As posições e concentrações refletem apenas os dados disponíveis.
         </p>
       )}
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-6">
+      <div className="metric-row">
         <Kpi
           label="Posições"
           value={(d.profile?.holdingsCount ?? d.holdings.length).toLocaleString("pt-PT")}

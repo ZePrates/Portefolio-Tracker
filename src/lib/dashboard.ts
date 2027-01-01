@@ -22,7 +22,7 @@ export type PeriodKey = "today" | "month" | "ytd" | "1y" | "all" | "custom";
 export const PERIOD_LABELS: Record<PeriodKey, string> = {
   today: "Hoje",
   month: "Mês",
-  ytd: "YTD",
+  ytd: "Ano",
   "1y": "1 ano",
   all: "Todo o período",
   custom: "Personalizado",

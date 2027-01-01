@@ -284,7 +284,7 @@ function FireSection() {
                 hidden={hidden}
               />
             )}
-            <div className="grid grid-cols-2 gap-3 md:gap-4 lg:grid-cols-3">
+            <div className="metric-row">
               <MetricCard
                 className="col-span-2 sm:col-span-1"
                 label="Número FIRE"

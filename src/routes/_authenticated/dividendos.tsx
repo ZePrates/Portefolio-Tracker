@@ -408,7 +408,7 @@ function DividendosPage() {
       cell: (d) => {
         const cur = (d.currency ?? "EUR").toUpperCase();
         return (
-          <span className="font-medium text-success">
+          <span>
             {privateEUR(d.gross_amount ?? d.amount, hidden)}
             {cur !== "EUR" && d.amount_native != null && (
               <span className="block text-xs font-normal text-muted-foreground">
@@ -424,7 +424,11 @@ function DividendosPage() {
       header: "Líquido",
       align: "right",
       sortValue: (d) => d.net_amount ?? d.gross_amount ?? d.amount,
-      cell: (d) => privateEUR(d.net_amount ?? d.gross_amount ?? d.amount, hidden),
+      cell: (d) => (
+        <span className="font-semibold">
+          {privateEUR(d.net_amount ?? d.gross_amount ?? d.amount, hidden)}
+        </span>
+      ),
     },
     {
       id: "status",
@@ -441,26 +445,23 @@ function DividendosPage() {
   ];
 
   const renderCard = (d: Dividend) => (
-    <div className="space-y-2">
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <p className="font-medium leading-snug">{d.asset_name}</p>
-          <p className="text-xs text-muted-foreground">
-            {formatDatePt(d.payment_date ?? d.paid_at)}
-            {d.payment_date_estimated ? " (estimada)" : ""}
-          </p>
-        </div>
-        <div className="shrink-0 text-right">
-          <p className="num font-semibold text-success">{privateEUR(netOf(d as never), hidden)}</p>
-          <p className="num text-xs text-muted-foreground">
-            bruto {privateEUR(grossOf(d as never), hidden)}
-          </p>
-        </div>
+    <div className="-mr-2 flex items-center gap-2">
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-sm font-medium leading-snug">{d.asset_name}</p>
+        <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+          {formatDatePt(d.payment_date ?? d.paid_at)}
+          {d.payment_date_estimated ? " (estimada)" : ""}
+          {/* «Recebido» é o normal: só se assinala o que ainda falta. */}
+          {paymentState(d, today) !== "received" && statusBadge(d)}
+        </p>
       </div>
-      <div className="flex items-center justify-between border-t border-border/60 pt-2">
-        {statusBadge(d)}
-        {removeButton(d)}
+      <div className="shrink-0 text-right">
+        <p className="num text-sm font-semibold">{privateEUR(netOf(d as never), hidden)}</p>
+        <p className="num text-xs text-muted-foreground">
+          bruto {privateEUR(grossOf(d as never), hidden)}
+        </p>
       </div>
+      {removeButton(d)}
     </div>
   );
 
@@ -469,7 +470,7 @@ function DividendosPage() {
     <ErrorState onRetry={() => void refetch()} />
   ) : (
     <>
-      <div className="grid grid-cols-2 gap-3 md:gap-4 xl:grid-cols-4">
+      <div className="metric-row">
         <MetricCard
           label={`Recebidos em ${year}`}
           value={privateEUR(stats.receivedYear, hidden)}
@@ -494,7 +495,7 @@ function DividendosPage() {
               Yield sobre o custo{" "}
               <InfoTip label="O que é o yield sobre o custo?">
                 Dividendos líquidos dos últimos 12 meses a dividir pelo que investiste. Conta só os
-                REITs e as ações de dividendos que tens em carteira, como no Dashboard.
+                REITs e as ações de dividendos que tens em carteira, como no Painel.
               </InfoTip>
             </>
           }
@@ -586,7 +587,7 @@ function DividendosPage() {
             <Bar
               dataKey="total"
               name="Recebido"
-              fill="var(--color-chart-2)"
+              fill="var(--color-primary)"
               radius={[4, 4, 0, 0]}
               maxBarSize={32}
               isAnimationActive={false}

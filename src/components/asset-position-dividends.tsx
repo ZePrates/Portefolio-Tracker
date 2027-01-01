@@ -110,9 +110,7 @@ export function PositionDividends({
 
   return (
     <section>
-      <h3 className="mb-2 text-xs font-medium uppercase tracking-wider text-muted-foreground">
-        Dividendos
-      </h3>
+      <h3 className="mb-2 text-xs font-medium text-muted-foreground">Dividendos</h3>
       {yields && yields.forwardPct != null && (
         <>
           <div className="mb-2 grid grid-cols-2 gap-2 text-sm sm:grid-cols-4">
@@ -229,16 +227,14 @@ function YieldTile({ label, value, hint }: { label: string; value: number | null
 export function OpenLots({ lots, hidden }: { lots: PositionLot[]; hidden: boolean }) {
   return (
     <section>
-      <h3 className="mb-2 text-xs font-medium uppercase tracking-wider text-muted-foreground">
-        Lotes abertos
-      </h3>
+      <h3 className="mb-2 text-xs font-medium text-muted-foreground">Lotes abertos</h3>
       {lots.length === 0 ? (
         <p className="text-sm text-muted-foreground">Sem lotes abertos — posição fechada.</p>
       ) : (
         <div className="overflow-x-auto rounded-lg border border-border">
           <table className="w-full text-sm">
             <caption className="sr-only">Lotes de compra ainda abertos</caption>
-            <thead className="text-xs uppercase text-muted-foreground">
+            <thead className="text-xs text-muted-foreground">
               <tr className="border-b border-border text-left">
                 <th scope="col" className="px-2 py-2 sm:px-3 font-medium">
                   Data

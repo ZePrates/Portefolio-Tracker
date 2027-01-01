@@ -1,16 +1,9 @@
 import { useEffect, useSyncExternalStore } from "react";
 import { onlineManager } from "@tanstack/react-query";
-import { ChartColumn, WifiOff } from "lucide-react";
+import { WifiOff } from "lucide-react";
+import { BrandMark } from "@/components/brand-mark";
 import { Skeleton } from "@/components/ui/skeleton";
 import { markHydrated, SERVER_SKELETON_ID } from "@/lib/hydration";
-
-function Mark({ className }: { className: string }) {
-  return (
-    <div className={`flex items-center justify-center bg-primary ${className}`}>
-      <ChartColumn className="h-4 w-4 text-primary-foreground" />
-    </div>
-  );
-}
 
 /**
  * Esqueleto da app, já no HTML do servidor: aparece enquanto o código e a
@@ -26,10 +19,10 @@ export function AppLoading() {
       </p>
       <div
         aria-hidden
-        className="fixed inset-y-0 left-0 hidden w-60 space-y-3 border-r border-sidebar-border bg-sidebar px-5 py-5 lg:block"
+        className="fixed inset-y-0 left-0 hidden w-60 space-y-3 border-r border-sidebar-border bg-sidebar px-5 py-6 lg:block"
       >
         <div className="flex items-center gap-3 pb-3">
-          <Mark className="h-9 w-9 rounded-lg" />
+          <BrandMark className="h-9 w-9" />
           <p className="text-sm font-semibold">Portefólio Tracker</p>
         </div>
         <Skeleton className="h-10 w-full" />
@@ -41,11 +34,11 @@ export function AppLoading() {
         aria-hidden
         className="flex h-[57px] items-center gap-2 border-b border-border bg-sidebar px-4 lg:hidden"
       >
-        <Mark className="h-7 w-7 rounded-md" />
+        <BrandMark className="h-7 w-7" />
         <p className="text-sm font-semibold">Portefólio Tracker</p>
       </div>
       <div aria-hidden className="lg:pl-60">
-        <div className="mx-auto max-w-6xl space-y-5 px-4 pt-6 md:px-8 md:py-8">
+        <div className="mx-auto max-w-[84rem] space-y-5 px-4 pt-6 md:px-8 md:py-8">
           <Skeleton className="h-8 w-40" />
           <Skeleton className="h-64 w-full rounded-xl" />
           <Skeleton className="h-40 w-full rounded-xl" />

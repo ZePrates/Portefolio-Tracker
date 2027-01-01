@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { cn } from "@/lib/utils";
 import { CLASS_LABELS } from "@/lib/portfolio-types";
@@ -57,6 +58,8 @@ export function AllocationCard({
   hidden: boolean;
 }) {
   const hasTargets = drifts !== null;
+  // Passar por cima de uma fatia realça a linha da classe, e ao contrário.
+  const [active, setActive] = useState<string | null>(null);
   return (
     <Card
       headingLevel={2}
@@ -66,7 +69,7 @@ export function AllocationCard({
           to="/objetivos"
           className="inline-flex min-h-11 sm:min-h-6 items-center text-sm text-muted-foreground transition-colors hover:text-foreground"
         >
-          {hasTargets ? "Objetivos →" : "Definir alvos →"}
+          {hasTargets ? "Ver objetivos" : "Definir alvos"}
         </Link>
       }
     >
@@ -79,13 +82,18 @@ export function AllocationCard({
             aria-label={`Alocação por classe: ${allocation
               .map((c) => `${CLASS_LABELS[c.class]} ${formatPct(c.pct, 1)}`)
               .join(", ")}`}
-            className="flex h-5 gap-0.5"
+            className="bar-grow flex h-12 gap-0.5 overflow-hidden rounded-lg"
+            onPointerLeave={() => setActive(null)}
           >
             {allocation.map((c) => (
               <span
                 key={c.class}
-                className="h-full min-w-1 rounded"
+                className={cn(
+                  "h-full min-w-1 transition-opacity duration-200",
+                  active && active !== c.class && "opacity-35",
+                )}
                 style={{ width: `${c.pct}%`, background: CLASS_COLOR[c.class] }}
+                onPointerEnter={() => setActive(c.class)}
               />
             ))}
           </div>
@@ -111,10 +119,19 @@ export function AllocationCard({
             </thead>
             <tbody>
               {allocation.map((c) => (
-                <tr key={c.class} className="border-b border-foreground/5 last:border-b-0">
+                <tr
+                  key={c.class}
+                  onPointerEnter={() => setActive(c.class)}
+                  onPointerLeave={() => setActive(null)}
+                  className={cn(
+                    "border-b border-foreground/5 transition-colors last:border-b-0",
+                    active === c.class && "bg-accent/45",
+                  )}
+                >
                   <td className="pr-2 sm:py-[9px]">
                     <Link
                       to={CLASS_ROUTES[c.class]}
+                      viewTransition
                       className="inline-flex min-h-11 sm:min-h-6 min-w-0 items-center gap-2 hover:underline"
                     >
                       <span

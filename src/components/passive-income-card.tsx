@@ -5,6 +5,7 @@ import { useMemo } from "react";
 import type { ProjectedDividend } from "@/lib/dividend-calendar";
 import { todayISO } from "@/lib/dashboard";
 import { formatDayMonthPt, formatEUR, formatMonthPt, formatPct } from "@/lib/format";
+import { useIsMobile } from "@/hooks/use-mobile";
 import { InfoTip } from "@/components/info-tip";
 import { Card } from "@/components/ui-bits";
 import { AXIS_LINE, AXIS_TICK, ChartFrame, ChartTooltip } from "@/components/chart-kit";
@@ -55,7 +56,7 @@ function Metric({
       <dd
         className={
           big
-            ? "num mt-0.5 break-words text-2xl font-semibold leading-[30px]"
+            ? "num font-display mt-0.5 break-words text-2xl font-semibold lg:text-4xl"
             : "num mt-0.5 break-words text-base font-medium"
         }
       >
@@ -117,6 +118,7 @@ export function PassiveIncomeCard({
   upcoming: ProjectedDividend[] | undefined;
   hidden: boolean;
 }) {
+  const compact = useIsMobile();
   const today = todayISO();
   const months = useMemo(() => lastMonths(byMonth, today, MONTHS_SHOWN), [byMonth, today]);
   const next = useMemo(
@@ -143,7 +145,7 @@ export function PassiveIncomeCard({
           to="/dividendos"
           className="inline-flex min-h-11 sm:min-h-6 items-center text-sm text-muted-foreground transition-colors hover:text-foreground"
         >
-          Dividendos →
+          Ver dividendos
         </Link>
       }
     >
@@ -153,13 +155,13 @@ export function PassiveIncomeCard({
             {privateEUR(last12, hidden)}
           </Metric>
           <Metric
-            label="Yield sobre custo · 12 meses"
+            label="Yield sobre o custo"
             hint="Dividendos líquidos recebidos nos últimos 12 meses, só de REITs e ações de dividendos. Inclui só o período em que detiveste as posições — subestima se compraste recentemente."
           >
             {yieldOnCost === null ? "Sem dados" : formatPct(yieldOnCost, 1)}
           </Metric>
           <Metric
-            label="Yield sobre custo · estimado"
+            label="Yield estimado"
             hint="Estimativa prospetiva e bruta, a partir do yield anual de mercado, só de REITs e ações de dividendos."
           >
             {forwardYieldOnCost === null ? "Sem dados" : formatPct(forwardYieldOnCost, 1)}
@@ -170,7 +172,7 @@ export function PassiveIncomeCard({
         <div className="min-w-0">
           <ChartFrame
             label={chartLabel}
-            height={170}
+            height={compact ? 170 : 260}
             empty={!hasHistory}
             emptyLabel="Ainda não há dividendos nem juros recebidos."
           >
@@ -204,8 +206,8 @@ export function PassiveIncomeCard({
                 {months.map((m, i) => (
                   <Cell
                     key={m.key}
-                    fill="var(--color-chart-2)"
-                    fillOpacity={i === months.length - 1 ? 1 : 0.5}
+                    fill="var(--color-primary)"
+                    fillOpacity={i === months.length - 1 ? 1 : 0.55}
                   />
                 ))}
               </Bar>

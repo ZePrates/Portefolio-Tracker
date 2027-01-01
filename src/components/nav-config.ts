@@ -36,10 +36,10 @@ export interface NavGroup {
 export const DASHBOARD_NAV: NavItem[] = [
   {
     to: "/",
-    label: "Dashboard",
+    label: "Painel",
     icon: LayoutDashboard,
     key: "d",
-    keywords: "painel início resumo",
+    keywords: "dashboard início resumo",
   },
 ];
 

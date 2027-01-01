@@ -9,7 +9,7 @@ const MAX_ROWS = 8;
 
 /**
  * Próximos resultados trimestrais das ações e REITs em carteira (Finnhub).
- * Sem chave configurada, explica onde a definir em vez de falhar.
+ * Sem chave configurada, o cartão não aparece.
  */
 export function EarningsCard() {
   const fetchEarnings = useServerFn(getEarningsCalendar);
@@ -23,6 +23,8 @@ export function EarningsCard() {
 
   const data = q.data;
   const rows = data?.events.slice(0, MAX_ROWS) ?? [];
+  // Sem a chave do Finnhub (README, «Publicação») não há nada a mostrar.
+  if (data && !data.configured) return null;
 
   return (
     <Card
@@ -35,11 +37,6 @@ export function EarningsCard() {
       ) : q.isError ? (
         <p className="py-4 text-sm text-muted-foreground">
           Não foi possível obter o calendário de resultados.
-        </p>
-      ) : !data?.configured ? (
-        <p className="py-4 text-sm text-muted-foreground">
-          Calendário desativado: falta a variável <code>FINNHUB_API_KEY</code> na Vercel (Production
-          e Preview).
         </p>
       ) : rows.length === 0 ? (
         <p className="py-4 text-sm text-muted-foreground">

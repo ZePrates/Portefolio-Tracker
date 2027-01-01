@@ -5,6 +5,7 @@ import {
   isSecurityClass,
   paysDividendsClass,
   stripLedgerFields,
+  shortAssetName,
 } from "./asset-class";
 import type { Asset } from "./portfolio-types";
 import { CLASS_LABELS, CLASS_ORDER } from "./portfolio-types";
@@ -71,5 +72,17 @@ describe("assetSortValue", () => {
       expect([...CLASS_ORDER].sort()).toEqual(Object.keys(CLASS_LABELS).sort());
       expect(new Set(CLASS_ORDER).size).toBe(CLASS_ORDER.length);
     });
+  });
+});
+
+describe("shortAssetName", () => {
+  it("tira «UCITS ETF» e deixa o que distingue o fundo", () => {
+    expect(shortAssetName("Vanguard FTSE All-World UCITS ETF")).toBe("Vanguard FTSE All-World");
+    expect(shortAssetName("iShares Core S&P 500 UCITS ETF USD (Acc)")).toBe(
+      "iShares Core S&P 500 USD (Acc)",
+    );
+  });
+  it("não mexe noutros nomes", () => {
+    expect(shortAssetName("Realty Income Corporation")).toBe("Realty Income Corporation");
   });
 });

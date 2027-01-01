@@ -1,5 +1,6 @@
 # Roadmap
 
+- [x] Redesenho de janeiro de 2027: painel cobalto com gráfico interativo, tipo de letra Archivo, cores validadas para daltonismo, listas compactas no telemóvel, assistente na barra de topo. Corrige o painel vazio em janeiro e a coluna «1S» que ignorava «escondida por omissão». Sem mudar cálculos nem schema.
 - [x] Renovação visual: faixa de ganho/perda nos gráficos de valor, rendimento passivo completo no telemóvel, mapa de calor legível, legenda e seletor únicos em todos os gráficos, tipo de letra Figtree com escala fixa. Sem mudar cálculos nem schema.
 - [x] FIRE realista: aporte médio real, retorno histórico quando o escolhido é otimista e intervalo de datas.
 - [x] Cópia de segurança semanal cifrada, fora do Supabase. Requer `BACKUP_PASSPHRASE` na Vercel.

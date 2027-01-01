@@ -51,7 +51,7 @@ const SPREAD = 3;
 const SCENARIO_COLOR = {
   conservative: "var(--color-chart-3)",
   base: VALUE_COLOR,
-  optimistic: "var(--color-chart-2)",
+  optimistic: "var(--color-chart-6)",
 } as const;
 
 interface ProjectionForm {
@@ -228,7 +228,7 @@ export function ProjectionsPanel() {
         )}
       </Card>
 
-      <div className="grid gap-3 md:grid-cols-2">
+      <div className="metric-row">
         <MetricCard label="Valor atual (real)" value={privateEUR(currentValue, hidden)} />
         <MetricCard
           label={`Valor base em ${form.horizon} ${form.horizon === 1 ? "ano" : "anos"}`}

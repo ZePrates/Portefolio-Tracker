@@ -1,12 +1,20 @@
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { Tooltip, Treemap } from "recharts";
 import { Card, Segmented } from "@/components/ui-bits";
 import { ChartFrame } from "@/components/chart-kit";
+import { CLASS_ROUTES } from "@/components/nav-config";
 import { getPriceTrends } from "@/lib/price-history.functions";
 import { heatmapTiles, type HeatPeriod, type HeatTile } from "@/lib/price-history";
-import { assetCurrentValue, CLASS_LABELS, isOpenPosition, type Asset } from "@/lib/portfolio-types";
+import {
+  assetCurrentValue,
+  CLASS_LABELS,
+  isOpenPosition,
+  type Asset,
+  type AssetClass,
+} from "@/lib/portfolio-types";
 import { formatPct } from "@/lib/format";
 import { privateEUR } from "@/components/private-value";
 
@@ -35,6 +43,7 @@ interface TileProps extends Partial<HeatTile> {
   width?: number;
   height?: number;
   depth?: number;
+  onOpen?: (tile: HeatTile) => void;
 }
 
 function Tile(props: TileProps) {
@@ -45,7 +54,10 @@ function Tile(props: TileProps) {
   const showChange = width > 48 && height > 42;
   const maxChars = Math.floor((width - 8) / 7.5);
   return (
-    <g>
+    <g
+      onClick={() => props.onOpen?.(tile)}
+      className="cursor-pointer transition-[filter] duration-150 hover:brightness-110"
+    >
       <rect
         x={x}
         y={y}
@@ -54,7 +66,7 @@ function Tile(props: TileProps) {
         fill={tileFill(tile)}
         stroke="var(--color-card)"
         strokeWidth={2}
-        rx={4}
+        rx={6}
       />
       {showLabel && (
         <text
@@ -116,6 +128,12 @@ function TileTooltip({
  */
 export function HeatmapCard({ assets, hidden }: { assets: Asset[]; hidden: boolean }) {
   const [period, setPeriod] = useState<HeatPeriod>("1D");
+  const navigate = useNavigate();
+  const openAsset = (t: HeatTile) =>
+    void navigate({
+      to: CLASS_ROUTES[t.assetClass as AssetClass],
+      search: { ativo: t.id } as Record<string, string>,
+    });
   const trendsFn = useServerFn(getPriceTrends);
   const { data: trends, isLoading } = useQuery({
     queryKey: ["price-trends"],
@@ -145,7 +163,7 @@ export function HeatmapCard({ assets, hidden }: { assets: Asset[]; hidden: boole
   return (
     <Card
       title="Mapa de calor"
-      description="Área = peso na carteira; cor = variação do preço (na moeda da cotação)."
+      description="Quanto maior o retângulo, maior o peso na carteira. Toca num para abrir a ficha."
       action={
         <Segmented
           label="Período do mapa de calor"
@@ -167,7 +185,7 @@ export function HeatmapCard({ assets, hidden }: { assets: Asset[]; hidden: boole
           dataKey="value"
           nameKey="name"
           isAnimationActive={false}
-          content={<Tile />}
+          content={<Tile onOpen={openAsset} />}
         >
           <Tooltip content={<TileTooltip hidden={hidden} />} />
         </Treemap>

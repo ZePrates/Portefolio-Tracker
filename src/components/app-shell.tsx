@@ -25,11 +25,16 @@ import { normalizeSearch } from "@/lib/table";
 interface AppShellValue {
   openPalette: () => void;
   openHelp: () => void;
+  /** Assistente: abre-se na barra lateral, na barra de topo ou com Ctrl/⌘+J. */
+  assistantOpen: boolean;
+  setAssistantOpen: (open: boolean) => void;
 }
 
 const AppShellContext = createContext<AppShellValue>({
   openPalette: () => {},
   openHelp: () => {},
+  assistantOpen: false,
+  setAssistantOpen: () => {},
 });
 
 export function useAppShell() {
@@ -57,6 +62,7 @@ export function AppShellProvider({ children }: { children: ReactNode }) {
 
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
+  const [assistantOpen, setAssistantOpen] = useState(false);
   useCloseRequest(paletteOpen, () => setPaletteOpen(false));
   const returnFocus = useReturnFocus();
 
@@ -107,8 +113,13 @@ export function AppShellProvider({ children }: { children: ReactNode }) {
   }, [go, togglePrivate]);
 
   const value = useMemo<AppShellValue>(
-    () => ({ openPalette: () => setPaletteOpen(true), openHelp: () => setHelpOpen(true) }),
-    [],
+    () => ({
+      openPalette: () => setPaletteOpen(true),
+      openHelp: () => setHelpOpen(true),
+      assistantOpen,
+      setAssistantOpen,
+    }),
+    [assistantOpen],
   );
 
   const searchValue = (label: string, extra = "") =>
@@ -225,19 +236,18 @@ export function AppShellProvider({ children }: { children: ReactNode }) {
       <Modal open={helpOpen} onClose={() => setHelpOpen(false)} title="Atalhos de teclado">
         <dl className="space-y-4 text-sm">
           <div>
-            <dt className="mb-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-              Geral
-            </dt>
+            <dt className="mb-1.5 text-xs font-semibold text-muted-foreground">Geral</dt>
             <dd>
               <ul className="space-y-1.5">
                 <Shortcut keys="Ctrl/⌘ K  ou  /" label="Pesquisa global" />
+                <Shortcut keys="Ctrl/⌘ J" label="Assistente" />
                 <Shortcut keys="p" label="Alternar modo privado" />
                 <Shortcut keys="?" label="Mostrar esta ajuda" />
               </ul>
             </dd>
           </div>
           <div>
-            <dt className="mb-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+            <dt className="mb-1.5 text-xs font-semibold text-muted-foreground">
               Ir para (carrega g e depois a letra)
             </dt>
             <dd>

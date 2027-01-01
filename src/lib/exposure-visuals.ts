@@ -3,14 +3,14 @@ import type { Slice } from "./exposure-types";
 
 /** Fixed semantic chart tokens, shared by sector bars and charts in either theme. */
 const SECTOR_COLORS: Record<string, string> = {
-  Tecnologia: "var(--color-chart-3)",
-  Financeiro: "var(--color-chart-1)",
-  Saúde: "var(--color-chart-2)",
+  Tecnologia: "var(--color-chart-1)",
+  Financeiro: "var(--color-chart-4)",
+  Saúde: "var(--color-chart-6)",
   Indústria: "var(--color-chart-7)",
   "Consumo cíclico": "var(--color-chart-5)",
   "Consumo não cíclico": "var(--color-success)",
-  Comunicações: "var(--color-chart-4)",
-  Materiais: "var(--color-chart-6)",
+  Comunicações: "var(--color-chart-2)",
+  Materiais: "var(--color-chart-3)",
   Energia: "var(--color-warning)",
   Utilities: "var(--color-info)",
   Imobiliário: "var(--color-sector-real-estate)",

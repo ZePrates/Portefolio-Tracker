@@ -99,7 +99,7 @@ function BenchmarkBody({
 
   return (
     <>
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 md:gap-4">
+      <div className="metric-row">
         <MetricCard
           label="Carteira"
           value={privateEUR(c.portfolio, hidden)}

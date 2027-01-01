@@ -18,6 +18,14 @@ export function isQuantityClass(c: AssetClass | string): boolean {
   return isSecurityClass(c) || c === "metal";
 }
 
+/**
+ * Nome para listas apertadas: «UCITS ETF» repete-se em quase todos os fundos e
+ * empurrava para fora do ecrã o que os distingue. A ficha mostra o nome completo.
+ */
+export function shortAssetName(name: string): string {
+  return name.replace(/\s+UCITS(?:\s+ETF)?\b/i, "").trim() || name;
+}
+
 export function paysDividendsClass(c: AssetClass | string): boolean {
   return c === "reit" || c === "acao_dividendo";
 }

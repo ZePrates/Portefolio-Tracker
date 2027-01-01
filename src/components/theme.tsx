@@ -7,7 +7,7 @@ const STORAGE_KEY = "pt-theme";
 const DEFAULT_THEME: ThemeChoice = "dark";
 
 /** Cor da barra do telemóvel: a do fundo de cada tema. */
-const BAR_COLOR = { dark: "#0a0c10", light: "#fafbfc" } as const;
+const BAR_COLOR = { dark: "#091225", light: "#f3f6fb" } as const;
 
 /**
  * Corre no <head>, antes da primeira pintura, para evitar o "flash" do tema

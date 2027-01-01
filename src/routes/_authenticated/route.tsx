@@ -132,7 +132,7 @@ function AuthenticatedLayout() {
           <div className="min-h-screen bg-background">
             <AppSidebar />
             <main id="conteudo" tabIndex={-1} className="outline-none lg:pl-60">
-              <div className="mx-auto max-w-6xl px-4 pb-28 pt-6 md:px-8 md:py-8 lg:pb-8">
+              <div className="mx-auto max-w-[84rem] px-4 pb-28 pt-5 md:px-8 md:py-8 lg:pb-8">
                 <OfflineNotice />
                 <Outlet />
               </div>

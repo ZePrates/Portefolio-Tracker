@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { periodRange } from "@/lib/dashboard";
-import { heroSeries, periodChange, type SnapshotLike } from "@/lib/dashboard-period";
+import { heroSeries, initialPeriod, periodChange, type SnapshotLike } from "@/lib/dashboard-period";
 
 const TODAY = "2026-10-08";
 
@@ -106,5 +106,41 @@ describe("heroSeries", () => {
     const s = heroSeries(rows, periodRange("ytd", TODAY), TODAY);
     expect(s.map((p) => p.date)).toEqual(["2025-12-30", "2026-03-01"]);
     expect(s[1]).toMatchObject({ marketValue: 10_500, invested: 9_000 });
+  });
+});
+
+describe("painel em janeiro", () => {
+  const total = (snapshotDate: string, marketValue: number, investedAmount: number) => ({
+    snapshotDate,
+    scope: "total",
+    marketValue,
+    investedAmount,
+  });
+  const range = { from: "2027-01-01", to: "2027-01-01" };
+  const live = { marketValue: 130, invested: 100 };
+
+  it("abre nos últimos 12 meses em janeiro e no ano nos outros meses", () => {
+    expect(initialPeriod("2027-01-01")).toBe("1y");
+    expect(initialPeriod("2027-02-01")).toBe("ytd");
+  });
+
+  it("a 1 de janeiro junta o valor de agora à fotografia de partida", () => {
+    const series = heroSeries([total("2026-12-31", 120, 100)], range, "2027-01-01", live);
+    expect(series.map((p) => [p.date, p.marketValue])).toEqual([
+      ["2026-12-31", 120],
+      ["2027-01-01", 130],
+    ]);
+  });
+
+  it("o valor de agora substitui a fotografia do próprio dia", () => {
+    const snaps = [total("2026-12-31", 120, 100), total("2027-01-01", 121, 100)];
+    expect(heroSeries(snaps, range, "2027-01-01", live).at(-1)).toEqual({
+      date: "2027-01-01",
+      ...live,
+    });
+  });
+
+  it("sem fotografias não inventa histórico", () => {
+    expect(heroSeries([], range, "2027-01-01", live)).toEqual([]);
   });
 });

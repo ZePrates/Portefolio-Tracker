@@ -3,6 +3,7 @@ import { useMutation } from "@tanstack/react-query";
 import { useRouterState } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { EyeOff, Loader2, RotateCcw, Send, Sparkles, X } from "lucide-react";
+import { useAppShell } from "@/components/app-shell";
 import { usePrivateMode } from "@/components/private-mode";
 import { useCloseRequest } from "@/components/ui/close-request";
 import { IconButton } from "@/components/ui-bits";
@@ -11,26 +12,23 @@ import { historyToSend, suggestionsFor, type PanelMessage } from "@/lib/assistan
 import { cn } from "@/lib/utils";
 
 /**
- * Assistente de perguntas sobre a carteira: botão flutuante em toda a área
- * autenticada (Ctrl/⌘+J). A conversa vive só nesta sessão do browser.
+ * Assistente de perguntas sobre a carteira, em toda a área autenticada. Abre-se
+ * na barra lateral, na barra de topo do telemóvel ou com Ctrl/⌘+J. A conversa vive só nesta sessão do browser.
  */
 export function AssistantPanel() {
   const { hidden } = usePrivateMode();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const ask = useServerFn(askAssistant);
 
-  const [open, setOpen] = useState(false);
+  const { assistantOpen: open, setAssistantOpen: setOpen } = useAppShell();
   const [messages, setMessages] = useState<PanelMessage[]>([]);
   const [draft, setDraft] = useState("");
   const nextId = useRef(1);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const endRef = useRef<HTMLDivElement>(null);
-  const triggerRef = useRef<HTMLButtonElement>(null);
-  const refocus = useRef(false);
-  const close = useCallback(() => {
-    refocus.current = true;
-    setOpen(false);
-  }, []);
+  /** Quem abriu o assistente: recebe o foco de volta ao fechar. */
+  const opener = useRef<HTMLElement | null>(null);
+  const close = useCallback(() => setOpen(false), [setOpen]);
 
   const mutation = useMutation({
     mutationFn: (vars: { question: string; history: ReturnType<typeof historyToSend> }) =>
@@ -66,7 +64,7 @@ export function AssistantPanel() {
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "j") {
         e.preventDefault();
-        setOpen((o) => !o);
+        setOpen(!open);
       } else if (e.key === "Escape" && open && !e.defaultPrevented) {
         // Se o Escape fechou um diálogo ou menu por cima, o assistente fica aberto.
         close();
@@ -74,16 +72,14 @@ export function AssistantPanel() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [open, close]);
+  }, [open, close, setOpen]);
   useCloseRequest(open, close);
 
   useEffect(() => {
-    if (open) inputRef.current?.focus();
-    else if (refocus.current) {
-      // O botão só volta a existir depois de o painel fechar: o foco regressa a ele.
-      refocus.current = false;
-      triggerRef.current?.focus();
-    }
+    if (!open) return;
+    opener.current = document.activeElement as HTMLElement | null;
+    inputRef.current?.focus();
+    return () => opener.current?.focus();
   }, [open]);
 
   useEffect(() => {
@@ -94,24 +90,11 @@ export function AssistantPanel() {
 
   return (
     <>
-      {!open && (
-        <button
-          ref={triggerRef}
-          type="button"
-          onClick={() => setOpen(true)}
-          aria-label="Abrir o assistente (Ctrl/⌘+J)"
-          title="Assistente (Ctrl/⌘+J)"
-          className="fixed bottom-[calc(5rem+env(safe-area-inset-bottom))] right-4 z-50 flex h-12 w-12 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg transition-transform hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 lg:bottom-6 lg:right-6"
-        >
-          <Sparkles aria-hidden className="h-5 w-5" />
-        </button>
-      )}
-
       {open && (
         <section
           role="dialog"
           aria-label="Assistente"
-          className="fixed inset-x-2 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-50 flex max-h-[min(36rem,calc(100dvh-6rem))] flex-col overflow-hidden rounded-xl border border-border bg-popover text-popover-foreground shadow-xl lg:inset-x-auto lg:bottom-6 lg:right-6 lg:w-[26rem]"
+          className="fixed inset-x-2 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-50 flex max-h-[min(36rem,calc(100dvh-6rem))] flex-col overflow-hidden rounded-2xl border border-border-strong bg-popover text-popover-foreground shadow-2xl duration-200 animate-in fade-in-0 slide-in-from-bottom-4 lg:inset-x-auto lg:bottom-6 lg:right-6 lg:w-[26rem]"
         >
           <header className="flex items-center gap-2 border-b border-border px-3 py-1">
             <Sparkles aria-hidden className="h-4 w-4 text-primary" />

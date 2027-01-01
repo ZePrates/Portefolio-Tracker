@@ -155,12 +155,12 @@ export function AssetPositionModal({ asset, onClose }: Props) {
                 <Stat label="Quantidade" value={privateQuantity(pos.quantity, hidden)} />
                 <Stat label="Custo (FIFO)" value={privateEUR(pos.costBasis, hidden)} />
                 <Stat
-                  label="P/L não realizado"
+                  label="Por realizar"
                   value={privateEUR(pos.unrealizedPL, hidden)}
                   className={tone(pos.unrealizedPL)}
                 />
                 <Stat
-                  label="P/L realizado"
+                  label="Realizado"
                   value={privateEUR(pos.realizedPL, hidden)}
                   className={tone(pos.realizedPL)}
                 />
@@ -168,7 +168,7 @@ export function AssetPositionModal({ asset, onClose }: Props) {
             )}
             {metal && pos.realizedPL !== 0 && (
               <p className="text-xs text-muted-foreground">
-                P/L realizado em vendas: {privateEUR(pos.realizedPL, hidden)}
+                Realizado em vendas: {privateEUR(pos.realizedPL, hidden)}
               </p>
             )}
 

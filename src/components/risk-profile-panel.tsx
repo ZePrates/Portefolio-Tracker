@@ -312,7 +312,7 @@ export function RiskProfilePanel() {
           />
         ) : (
           <div className="space-y-5">
-            <div className="grid grid-cols-2 gap-3 md:gap-4 xl:grid-cols-4">
+            <div className="metric-row">
               <MetricCard
                 label={
                   <>
