@@ -80,6 +80,8 @@
   --color-heat-up: var(--heat-up);
   --color-heat-down: var(--heat-down);
   --color-brand: var(--brand);
+  --color-mark: var(--mark);
+  --color-mark-foreground: var(--mark-foreground);
   --color-sidebar: var(--sidebar);
   --color-sidebar-foreground: var(--sidebar-foreground);
   --color-sidebar-primary: var(--sidebar-primary);
@@ -103,103 +105,105 @@
 :root {
   color-scheme: light;
   --radius: 0.75rem;
-  --background: oklch(0.972 0.007 258);
-  --foreground: oklch(0.22 0.05 264);
+  --background: oklch(0.985 0.003 250);
+  --foreground: oklch(0.2 0.02 260);
   --card: oklch(1 0 0);
-  --card-foreground: oklch(0.22 0.05 264);
+  --card-foreground: oklch(0.2 0.02 260);
   --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.22 0.05 264);
-  --primary: oklch(0.48 0.19 263);
-  --primary-foreground: oklch(0.99 0.005 260);
-  --secondary: oklch(0.945 0.013 258);
-  --secondary-foreground: oklch(0.22 0.05 264);
-  --muted: oklch(0.945 0.013 258);
-  --muted-foreground: oklch(0.47 0.035 262);
-  --accent: oklch(0.925 0.022 258);
-  --accent-foreground: oklch(0.22 0.05 264);
-  --destructive: oklch(0.52 0.19 22);
+  --popover-foreground: oklch(0.2 0.02 260);
+  --primary: oklch(0.5 0.12 75);
+  --primary-foreground: oklch(0.99 0.005 85);
+  --secondary: oklch(0.96 0.006 260);
+  --secondary-foreground: oklch(0.2 0.02 260);
+  --muted: oklch(0.96 0.006 260);
+  --muted-foreground: oklch(0.46 0.02 260);
+  --accent: oklch(0.94 0.01 260);
+  --accent-foreground: oklch(0.2 0.02 260);
+  --destructive: oklch(0.5 0.19 25);
   --destructive-foreground: oklch(0.99 0.005 25);
-  --success: oklch(0.49 0.12 162);
+  --success: oklch(0.48 0.14 160);
   --success-foreground: oklch(0.99 0.005 160);
-  --warning: oklch(0.5 0.11 70);
+  --warning: oklch(0.5 0.12 70);
   --info: oklch(0.5 0.13 240);
-  --border: oklch(0.35 0.08 262 / 13%);
-  --border-strong: oklch(0.35 0.08 262 / 26%);
-  --input: oklch(0.6 0.03 260);
-  --ring: oklch(0.48 0.19 263);
-  /* Gráficos: ordem fixa por classe de ativo (ETF, Ações Cresc., REIT, Ações Div., Metais, P2P).
-     Validadas para daltonismo e contraste sobre o cartão de cada tema. */
-  --chart-1: #2f6fe0;
-  --chart-2: #c2479a;
-  --chart-3: #d9622b;
-  --chart-4: #7a5be0;
-  --chart-5: #b98a00;
-  --chart-6: #12928a;
-  --chart-7: #4f8a2c;
-  --chart-8: oklch(0.55 0.03 260);
+  --border: oklch(0 0 0 / 11%);
+  --border-strong: oklch(0 0 0 / 22%);
+  --input: oklch(0.62 0.01 260);
+  --ring: oklch(0.5 0.12 75);
+  /* Gráficos: ordem fixa por classe de ativo (ETF, REIT, Ações Div., Ações Cresc., Metais, P2P) */
+  --chart-1: oklch(0.66 0.15 80);
+  --chart-2: oklch(0.62 0.16 160);
+  --chart-3: oklch(0.55 0.17 250);
+  --chart-4: oklch(0.52 0.2 300);
+  --chart-5: oklch(0.62 0.17 45);
+  --chart-6: oklch(0.58 0.19 350);
+  --chart-7: oklch(0.6 0.12 200);
+  --chart-8: oklch(0.55 0.02 260);
   --sector-real-estate: oklch(0.52 0.14 15);
   /* Mapa de calor: fundos que deixam o texto normal legível (>= 4,5:1) na intensidade máxima. */
   --heat-up: oklch(0.78 0.14 160);
   --heat-down: oklch(0.77 0.13 25);
-  /* Azul-cobalto do painel principal; o mesmo nos dois temas. */
-  --brand: oklch(0.42 0.185 264);
-  --sidebar: oklch(0.985 0.004 258);
-  --sidebar-foreground: oklch(0.22 0.05 264);
-  --sidebar-primary: oklch(0.48 0.19 263);
-  --sidebar-primary-foreground: oklch(0.99 0.005 260);
-  --sidebar-accent: oklch(0.48 0.1 263 / 7%);
-  --sidebar-accent-foreground: oklch(0.22 0.05 264);
-  --sidebar-border: oklch(0.35 0.08 262 / 11%);
-  --sidebar-ring: oklch(0.48 0.19 263);
-  --sidebar-active-bg: oklch(0.48 0.19 263 / 0.1);
+  /* Preto do painel principal; o mesmo nos dois temas. */
+  --brand: oklch(0.205 0.009 264);
+  /* Dourado do símbolo da app: o mesmo dos ícones em `public/`, nos dois temas. */
+  --mark: oklch(0.82 0.155 85);
+  --mark-foreground: oklch(0.21 0.03 260);
+  --sidebar: oklch(0.97 0.004 250);
+  --sidebar-foreground: oklch(0.2 0.02 260);
+  --sidebar-primary: oklch(0.5 0.12 75);
+  --sidebar-primary-foreground: oklch(0.99 0.005 85);
+  --sidebar-accent: oklch(0 0 0 / 5%);
+  --sidebar-accent-foreground: oklch(0.2 0.02 260);
+  --sidebar-border: oklch(0 0 0 / 9%);
+  --sidebar-ring: oklch(0.5 0.12 75);
+  --sidebar-active-bg: oklch(0.5 0.12 75 / 0.12);
 }
 
 .dark {
   color-scheme: dark;
-  --background: oklch(0.185 0.042 265);
-  --foreground: oklch(0.965 0.008 258);
-  --card: oklch(0.232 0.05 264);
-  --card-foreground: oklch(0.965 0.008 258);
-  --popover: oklch(0.262 0.054 264);
-  --popover-foreground: oklch(0.965 0.008 258);
-  --primary: oklch(0.77 0.115 258);
-  --primary-foreground: oklch(0.2 0.06 264);
-  --secondary: oklch(0.3 0.055 264);
-  --secondary-foreground: oklch(0.965 0.008 258);
-  --muted: oklch(0.3 0.055 264);
-  --muted-foreground: oklch(0.75 0.032 260);
-  --accent: oklch(0.33 0.065 263);
-  --accent-foreground: oklch(0.965 0.008 258);
-  --destructive: oklch(0.745 0.155 20);
+  --background: oklch(0.155 0.008 264);
+  --foreground: oklch(0.95 0.005 250);
+  --card: oklch(0.195 0.009 264);
+  --card-foreground: oklch(0.95 0.005 250);
+  --popover: oklch(0.21 0.01 264);
+  --popover-foreground: oklch(0.95 0.005 250);
+  --primary: oklch(0.82 0.155 85);
+  --primary-foreground: oklch(0.21 0.03 260);
+  --secondary: oklch(0.25 0.012 264);
+  --secondary-foreground: oklch(0.95 0.005 250);
+  --muted: oklch(0.25 0.012 264);
+  --muted-foreground: oklch(0.68 0.015 260);
+  --accent: oklch(0.26 0.02 264);
+  --accent-foreground: oklch(0.95 0.005 250);
+  --destructive: oklch(0.7 0.19 25);
   --destructive-foreground: oklch(0.17 0.03 25);
-  --success: oklch(0.8 0.145 163);
+  --success: oklch(0.74 0.17 160);
   --success-foreground: oklch(0.18 0.03 160);
-  --warning: oklch(0.83 0.13 80);
-  --info: oklch(0.78 0.11 235);
-  --border: oklch(0.85 0.06 260 / 13%);
-  --border-strong: oklch(0.85 0.06 260 / 26%);
-  --input: oklch(0.85 0.05 260 / 47%);
-  --ring: oklch(0.77 0.115 258);
-  --chart-1: #5b93f5;
-  --chart-2: #d85fa6;
-  --chart-3: #e5793f;
-  --chart-4: #9a80f0;
-  --chart-5: #bb8d12;
-  --chart-6: #22a99e;
-  --chart-7: #7aa64a;
-  --chart-8: oklch(0.7 0.03 260);
+  --warning: oklch(0.8 0.14 75);
+  --info: oklch(0.74 0.12 240);
+  --border: oklch(1 0 0 / 9%);
+  --border-strong: oklch(1 0 0 / 20%);
+  --input: oklch(1 0 0 / 36%);
+  --ring: oklch(0.82 0.155 85);
+  --chart-1: oklch(0.82 0.155 85);
+  --chart-2: oklch(0.74 0.17 160);
+  --chart-3: oklch(0.68 0.15 250);
+  --chart-4: oklch(0.7 0.18 300);
+  --chart-5: oklch(0.74 0.17 45);
+  --chart-6: oklch(0.72 0.18 350);
+  --chart-7: oklch(0.78 0.12 200);
+  --chart-8: oklch(0.7 0.02 260);
   --sector-real-estate: oklch(0.73 0.15 15);
-  --heat-up: oklch(0.5 0.105 163);
-  --heat-down: oklch(0.5 0.16 18);
-  --sidebar: oklch(0.185 0.042 265);
-  --sidebar-foreground: oklch(0.965 0.008 258);
-  --sidebar-primary: oklch(0.77 0.115 258);
-  --sidebar-primary-foreground: oklch(0.2 0.06 264);
-  --sidebar-accent: oklch(0.85 0.06 260 / 8%);
-  --sidebar-accent-foreground: oklch(0.965 0.008 258);
-  --sidebar-border: oklch(0.85 0.06 260 / 10%);
-  --sidebar-ring: oklch(0.77 0.115 258);
-  --sidebar-active-bg: oklch(0.77 0.115 258 / 0.14);
+  --heat-up: oklch(0.5 0.12 160);
+  --heat-down: oklch(0.49 0.17 25);
+  --sidebar: oklch(0.155 0.008 264);
+  --sidebar-foreground: oklch(0.95 0.005 250);
+  --sidebar-primary: oklch(0.82 0.155 85);
+  --sidebar-primary-foreground: oklch(0.21 0.03 260);
+  --sidebar-accent: oklch(1 0 0 / 5%);
+  --sidebar-accent-foreground: oklch(0.95 0.005 250);
+  --sidebar-border: oklch(1 0 0 / 6%);
+  --sidebar-ring: oklch(0.82 0.155 85);
+  --sidebar-active-bg: oklch(0.82 0.155 85 / 0.12);
 }
 
 /* Números alinhados em colunas (tabelas, KPIs). */
@@ -236,29 +240,31 @@
 }
 
 /*
- * Painel cobalto: redefine os tokens só lá dentro, para os componentes comuns
- * (seletor, gráfico, dicas) ficarem legíveis sem variantes próprias.
+ * Painel principal: preto com a linha a dourado, nos dois temas. Redefine os
+ * tokens só lá dentro, para os componentes comuns (seletor, gráfico, dicas)
+ * ficarem legíveis sem variantes próprias.
  */
 @utility on-brand {
-  --background: oklch(0.34 0.16 264);
-  --foreground: oklch(0.99 0.005 258);
+  --background: oklch(0.145 0.008 264);
+  --foreground: oklch(0.97 0.004 250);
   --card: var(--brand);
-  --muted-foreground: oklch(0.88 0.045 260);
-  --accent: oklch(0.99 0.005 258);
-  --accent-foreground: oklch(0.36 0.17 264);
-  --success: oklch(0.9 0.12 165);
-  --destructive: oklch(0.87 0.085 22);
-  --border: oklch(1 0 0 / 20%);
-  --border-strong: oklch(1 0 0 / 42%);
-  --ring: oklch(0.99 0.005 258);
+  --primary: oklch(0.82 0.155 85);
+  --muted-foreground: oklch(0.72 0.015 260);
+  --accent: oklch(0.82 0.155 85);
+  --accent-foreground: oklch(0.21 0.03 260);
+  --success: oklch(0.74 0.17 160);
+  --destructive: oklch(0.7 0.19 25);
+  --border: oklch(1 0 0 / 11%);
+  --border-strong: oklch(1 0 0 / 30%);
+  --ring: oklch(0.82 0.155 85);
   /* Os gráficos leem os nomes --color-*, que só se resolvem na raiz: repetem-se aqui. */
-  --color-primary: var(--foreground);
+  --color-primary: var(--primary);
   --color-muted-foreground: var(--muted-foreground);
   --color-border: var(--border);
   --color-border-strong: var(--border-strong);
   --color-card: var(--card);
-  --color-gain-band: oklch(0.9 0.12 165 / 20%);
-  --color-loss-band: oklch(0.87 0.085 22 / 28%);
+  --color-gain-band: oklch(0.74 0.17 160 / 20%);
+  --color-loss-band: oklch(0.7 0.19 25 / 26%);
   background-color: var(--brand);
   color: var(--foreground);
 }
@@ -309,7 +315,7 @@
   }
 }
 
-/* Item de navegação: fundo azul e ícone realçado no ativo. */
+/* Item de navegação: fundo e ícone dourados no ativo. */
 @utility nav-link {
   &[data-status="active"] {
     background: var(--color-sidebar-active);

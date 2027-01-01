@@ -321,7 +321,7 @@ export function KpiGridSkeleton({ count = 4 }: { count?: number }) {
 /**
  * Seletor segmentado: uma opção ativa de cada vez (período, vista, moeda…).
  * É o único estilo para isto em toda a app; a opção ativa é neutra, para o
- * azul forte ficar para as ações e para o valor da carteira. Quando as opções não
+ * dourado ficar para as ações e para o valor da carteira. Quando as opções não
  * cabem, desliza na horizontal em vez de alargar a página.
  */
 export function Segmented<T extends string | number>({

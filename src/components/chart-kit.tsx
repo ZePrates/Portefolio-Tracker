@@ -14,7 +14,7 @@ import { cn } from "@/lib/utils";
 // As cores vivem à parte, sem o Recharts: a barra lateral usa-as em todas as páginas.
 export { CHART_COLORS, CLASS_COLOR } from "@/components/chart-colors";
 
-/** Valor da carteira: sempre na cor principal do tema (branco no painel cobalto). */
+/** Valor da carteira: sempre a dourado. */
 export const VALUE_COLOR = "var(--color-primary)";
 /** Capital investido: referência, por isso neutro e tracejado. */
 export const INVESTED_COLOR = "var(--color-muted-foreground)";

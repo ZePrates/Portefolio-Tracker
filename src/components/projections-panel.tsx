@@ -51,7 +51,7 @@ const SPREAD = 3;
 const SCENARIO_COLOR = {
   conservative: "var(--color-chart-3)",
   base: VALUE_COLOR,
-  optimistic: "var(--color-chart-6)",
+  optimistic: "var(--color-chart-2)",
 } as const;
 
 interface ProjectionForm {

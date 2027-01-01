@@ -68,7 +68,7 @@ function AuthPage() {
     <div className="flex min-h-screen items-center justify-center bg-background px-4">
       <div className="w-full max-w-sm">
         <div className="mb-8 flex flex-col items-center">
-          <BrandMark className="h-14 w-14" />
+          <BrandMark className="h-14 w-14 rounded-xl" />
           <h1 className="mt-4 text-2xl font-bold">Portefólio Tracker</h1>
           <p className="mt-1 text-sm text-muted-foreground">
             {mode === "signin" ? "Inicia sessão para continuar" : "Cria a tua conta"}
