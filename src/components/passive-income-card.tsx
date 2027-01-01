@@ -214,8 +214,8 @@ export function PassiveIncomeCard({
                   <Cell
                     key={m.key}
                     {...chartPaint(VALUE_COLOR)}
-                    fillOpacity={i === months.length - 1 ? 1 : 0.7}
-                    strokeOpacity={i === months.length - 1 ? 1 : 0.7}
+                    fillOpacity={i === months.length - 1 ? 1 : 0.85}
+                    strokeOpacity={i === months.length - 1 ? 1 : 0.85}
                   />
                 ))}
               </Bar>

@@ -270,11 +270,11 @@ function AnalystsCard({ data }: { data: CompanyData }) {
   const total = r ? r.strongBuy + r.buy + r.hold + r.sell + r.strongSell : 0;
   const seg = r
     ? [
-        { label: "Compra forte", n: r.strongBuy, cls: "bg-chart-gain/80" },
-        { label: "Compra", n: r.buy, cls: "bg-chart-gain/45" },
-        { label: "Manter", n: r.hold, cls: "bg-chart-1/45" },
-        { label: "Venda", n: r.sell, cls: "bg-chart-loss/45" },
-        { label: "Venda forte", n: r.strongSell, cls: "bg-chart-loss/80" },
+        { label: "Compra forte", n: r.strongBuy, cls: "bg-chart-gain/60" },
+        { label: "Compra", n: r.buy, cls: "bg-chart-gain/30" },
+        { label: "Manter", n: r.hold, cls: "bg-chart-1/30" },
+        { label: "Venda", n: r.sell, cls: "bg-chart-loss/30" },
+        { label: "Venda forte", n: r.strongSell, cls: "bg-chart-loss/60" },
       ]
     : [];
   return (
