@@ -494,7 +494,7 @@ function ImportarPage() {
       {preview.data && plan && (
         <>
           <Card title="2 · Pré-visualização">
-            <div className="grid grid-cols-2 gap-3 md:gap-4 lg:grid-cols-4">
+            <div className="metric-row">
               <MetricCard label="Movimentos novos" value={String(plan.summary.insert)} />
               <MetricCard
                 label="A conciliar"

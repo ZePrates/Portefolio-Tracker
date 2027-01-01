@@ -140,7 +140,7 @@ export function PurchaseSimulator() {
                 <KpiGridSkeleton count={5} />
               </div>
             ) : (
-              <div className="grid grid-cols-2 gap-3 md:gap-4 sm:grid-cols-3 lg:col-span-2">
+              <div className="metric-row h-fit lg:col-span-2">
                 <MetricCard label="Carteira atual" value={money(result.currentTotal)} />
                 <MetricCard label="Após compra" value={money(result.proposedTotal)} />
                 <MetricCard

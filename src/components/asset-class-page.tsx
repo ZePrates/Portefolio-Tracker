@@ -31,7 +31,6 @@ import {
   useConfirm,
 } from "@/components/ui-bits";
 import { Skeleton } from "@/components/ui/skeleton";
-import { cn } from "@/lib/utils";
 import { privateEUR } from "@/components/private-value";
 
 interface Props {
@@ -246,24 +245,17 @@ export function AssetClassPage({ assetClass, title, subtitle, emptyLabel }: Prop
         </p>
       )}
 
-      <div
-        className={cn(
-          "grid grid-cols-2 gap-3 md:gap-4",
-          assetClass === "reit" || assetClass === "acao_dividendo"
-            ? "xl:grid-cols-6"
-            : "xl:grid-cols-5",
-        )}
-      >
+      <div className="metric-row">
         <MetricCard label="Valor atual" value={privateEUR(totals.current, hidden)} />
         <MetricCard label="Total investido" value={privateEUR(totals.invested, hidden)} />
         <MetricCard
-          label="P/L não realizado"
+          label="Por realizar"
           value={privateEUR(pl, hidden)}
           sub={formatPercent(plPct)}
           tone={pl > 0 ? "positive" : pl < 0 ? "negative" : "default"}
         />
         <MetricCard
-          label="P/L realizado"
+          label="Realizado"
           value={privateEUR(realizedTotal, hidden)}
           sub={
             closedAssets.length > 0

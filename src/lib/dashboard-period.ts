@@ -18,7 +18,7 @@ import {
   valuationsFromSnapshots,
   type PerfTransaction,
 } from "@/lib/performance";
-import type { DateRange } from "@/lib/dashboard";
+import type { DateRange, PeriodKey } from "@/lib/dashboard";
 
 export interface SnapshotLike {
   snapshotDate: string;
@@ -88,11 +88,24 @@ export interface HeroPoint {
   invested: number;
 }
 
-/** Série do gráfico: fotografias diárias do total dentro do período (com a de partida). */
+/**
+ * Período com que o painel abre. «Ano» em janeiro tem poucos dias para mostrar,
+ * por isso nesse mês abre nos últimos 12 meses.
+ */
+export function initialPeriod(today: string): PeriodKey {
+  return today.slice(5, 7) === "01" ? "1y" : "ytd";
+}
+
+/**
+ * Série do gráfico: fotografias diárias do total dentro do período (com a de
+ * partida). `live` é o valor de agora: entra como ponto de hoje e substitui a
+ * fotografia do próprio dia, para a linha acabar no valor mostrado em grande.
+ */
 export function heroSeries(
   snapshots: SnapshotLike[],
   range: DateRange,
   today: string,
+  live?: { marketValue: number; invested: number },
 ): HeroPoint[] {
   const total = snapshots
     .filter((s) => s.scope === "total" && s.marketValue != null && Number.isFinite(s.marketValue))
@@ -100,11 +113,14 @@ export function heroSeries(
   const valuations = total.map((s) => ({ date: s.snapshotDate, value: Number(s.marketValue) }));
   const base = baselineFor(valuations, range, today);
   const from = base ? base.date : range.from;
-  return total
+  const points = total
     .filter((s) => s.snapshotDate >= from)
     .map((s) => ({
       date: s.snapshotDate,
       marketValue: Number(s.marketValue),
       invested: s.investedAmount,
     }));
+  // Sem fotografias não há de onde vir: um ponto sozinho não é um histórico.
+  if (!live || points.length === 0) return points;
+  return [...points.filter((p) => p.date < today), { date: today, ...live }];
 }

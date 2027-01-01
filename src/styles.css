@@ -2,24 +2,26 @@
 @source "../src";
 @import "tw-animate-css";
 
-/* Figtree (OFL, ver src/assets/fonts/OFL.txt), servida pela própria app. */
+/* Archivo (OFL, ver src/assets/fonts/OFL.txt), servida pela própria app. Eixos: peso e largura. */
 @font-face {
-  font-family: "Figtree Variable";
+  font-family: "Archivo Variable";
   font-style: normal;
   font-display: swap;
-  font-weight: 300 900;
-  src: url("./assets/fonts/figtree-latin-ext-wght-normal.woff2") format("woff2");
+  font-weight: 100 900;
+  font-stretch: 62% 125%;
+  src: url("./assets/fonts/archivo-latin-ext-wdth-normal.woff2") format("woff2");
   unicode-range:
     U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329,
     U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F,
     U+A720-A7FF;
 }
 @font-face {
-  font-family: "Figtree Variable";
+  font-family: "Archivo Variable";
   font-style: normal;
   font-display: swap;
-  font-weight: 300 900;
-  src: url("./assets/fonts/figtree-latin-wght-normal.woff2") format("woff2");
+  font-weight: 100 900;
+  font-stretch: 62% 125%;
+  src: url("./assets/fonts/archivo-latin-wdth-normal.woff2") format("woff2");
   unicode-range:
     U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
     U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
@@ -28,10 +30,10 @@
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
-  --font-sans: "Figtree Variable", ui-sans-serif, system-ui, sans-serif;
-  /* Escala: xs 12, sm 14, base 16, xl 20, 2xl 24, 4xl 36 e hero 44 px. */
-  --text-hero: 2.75rem;
-  --text-hero--line-height: 3rem;
+  --font-sans: "Archivo Variable", ui-sans-serif, system-ui, sans-serif;
+  /* Escala: xs 12, sm 14, base 16, xl 20, 2xl 24, 4xl 36 e hero 40 a 64 px (segue o ecrã). */
+  --text-hero: clamp(2.5rem, 1.6rem + 3.4vw, 4rem);
+  --text-hero--line-height: 1.05;
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
@@ -77,6 +79,9 @@
   --color-loss-band: color-mix(in oklab, var(--destructive) 30%, transparent);
   --color-heat-up: var(--heat-up);
   --color-heat-down: var(--heat-down);
+  --color-brand: var(--brand);
+  --color-mark: var(--mark);
+  --color-mark-foreground: var(--mark-foreground);
   --color-sidebar: var(--sidebar);
   --color-sidebar-foreground: var(--sidebar-foreground);
   --color-sidebar-primary: var(--sidebar-primary);
@@ -99,7 +104,7 @@
  */
 :root {
   color-scheme: light;
-  --radius: 0.625rem;
+  --radius: 0.75rem;
   --background: oklch(0.985 0.003 250);
   --foreground: oklch(0.2 0.02 260);
   --card: oklch(1 0 0);
@@ -137,6 +142,11 @@
   /* Mapa de calor: fundos que deixam o texto normal legível (>= 4,5:1) na intensidade máxima. */
   --heat-up: oklch(0.78 0.14 160);
   --heat-down: oklch(0.77 0.13 25);
+  /* Preto do painel principal; o mesmo nos dois temas. */
+  --brand: oklch(0.205 0.009 264);
+  /* Dourado do símbolo da app: o mesmo dos ícones em `public/`, nos dois temas. */
+  --mark: oklch(0.82 0.155 85);
+  --mark-foreground: oklch(0.21 0.03 260);
   --sidebar: oklch(0.97 0.004 250);
   --sidebar-foreground: oklch(0.2 0.02 260);
   --sidebar-primary: oklch(0.5 0.12 75);
@@ -223,34 +233,108 @@
   }
 }
 
-/* Item de navegação da barra lateral: fundo neutro + barra e ícone dourados no ativo */
-@utility nav-link {
-  &::before {
-    content: "";
-    position: absolute;
-    left: 0;
-    top: 50%;
-    height: 1.25rem;
-    width: 2px;
-    border-radius: 0 9999px 9999px 0;
-    background: var(--color-sidebar-primary);
-    transform: translateY(-50%);
-    opacity: 0;
-    transition: opacity 150ms ease;
+/* Títulos e valores em destaque: a mesma letra, mais larga. */
+@utility font-display {
+  font-stretch: 114%;
+  letter-spacing: -0.015em;
+}
+
+/*
+ * Painel principal: preto com a linha a dourado, nos dois temas. Redefine os
+ * tokens só lá dentro, para os componentes comuns (seletor, gráfico, dicas)
+ * ficarem legíveis sem variantes próprias.
+ */
+@utility on-brand {
+  --background: oklch(0.145 0.008 264);
+  --foreground: oklch(0.97 0.004 250);
+  --card: var(--brand);
+  --primary: oklch(0.82 0.155 85);
+  --muted-foreground: oklch(0.72 0.015 260);
+  --accent: oklch(0.82 0.155 85);
+  --accent-foreground: oklch(0.21 0.03 260);
+  --success: oklch(0.74 0.17 160);
+  --destructive: oklch(0.7 0.19 25);
+  --border: oklch(1 0 0 / 11%);
+  --border-strong: oklch(1 0 0 / 30%);
+  --ring: oklch(0.82 0.155 85);
+  /* Os gráficos leem os nomes --color-*, que só se resolvem na raiz: repetem-se aqui. */
+  --color-primary: var(--primary);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+  --color-card: var(--card);
+  --color-gain-band: oklch(0.74 0.17 160 / 20%);
+  --color-loss-band: oklch(0.7 0.19 25 / 26%);
+  background-color: var(--brand);
+  color: var(--foreground);
+}
+
+/*
+ * Linha de indicadores: um só painel com divisórias em vez de cartões soltos.
+ * Os filhos esticam até encher a última linha, por isso nunca sobra um buraco.
+ */
+@utility metric-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1px;
+  overflow: hidden;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-2xl);
+  background: color-mix(in oklab, var(--color-foreground) 13%, var(--color-card));
+
+  & > * {
+    flex: 1 1 9.5rem;
+    border: 0 !important;
+    border-radius: 0 !important;
   }
+}
 
+/* Gráficos de evolução: a linha desenha-se da esquerda para a direita ao mudar de período. */
+@utility chart-draw {
+  animation: chart-draw 700ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Barras de proporção: crescem a partir da esquerda quando aparecem. */
+@utility bar-grow {
+  transform-origin: left;
+  animation: bar-grow 650ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes bar-grow {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+@keyframes chart-draw {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+  }
+}
+
+/* Item de navegação: fundo e ícone dourados no ativo. */
+@utility nav-link {
   &[data-status="active"] {
-    background: color-mix(in oklab, var(--color-foreground) 6%, transparent);
+    background: var(--color-sidebar-active);
     color: var(--color-foreground);
-
-    &::before {
-      opacity: 1;
-    }
+    font-weight: 600;
 
     & > svg:first-child {
       color: var(--color-sidebar-primary);
     }
   }
+}
+
+/* Mudar de página: só o conteúdo se cruza; a navegação fica parada. */
+::view-transition-group(*) {
+  animation-duration: 160ms;
+}
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 160ms;
 }
 
 @layer base {
@@ -295,6 +379,12 @@
   }
 
   @media (prefers-reduced-motion: reduce) {
+    ::view-transition-group(*),
+    ::view-transition-old(*),
+    ::view-transition-new(*) {
+      animation: none !important;
+    }
+
     *,
     *::before,
     *::after {

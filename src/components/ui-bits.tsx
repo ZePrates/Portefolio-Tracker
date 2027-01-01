@@ -31,6 +31,7 @@ import {
 import { cn } from "@/lib/utils";
 import { UnsavedContext, useCloseRequest, useReturnFocus } from "@/components/ui/close-request";
 import { Skeleton } from "@/components/ui/skeleton";
+import { SlidingThumb } from "@/components/ui/sliding-thumb";
 
 /**
  * Componentes base do design system (ver README, secção "Design system").
@@ -58,10 +59,12 @@ export function PageHeader({
     <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
       <div className="min-w-0">
         <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
-          <h1 className="text-2xl font-semibold tracking-[-0.01em]">{title}</h1>
+          <h1 className="font-display text-2xl font-semibold lg:text-4xl">{title}</h1>
           {meta && <span className="text-sm text-muted-foreground">{meta}</span>}
         </div>
-        {subtitle && <p className="mt-1 text-sm text-muted-foreground">{subtitle}</p>}
+        {subtitle && (
+          <p className="mt-1 max-w-[75ch] text-pretty text-sm text-muted-foreground">{subtitle}</p>
+        )}
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
     </div>
@@ -92,14 +95,14 @@ export function Card({
   return (
     <section
       aria-labelledby={title ? titleId : undefined}
-      className={cn("min-w-0 rounded-xl border border-border bg-card p-4 md:p-5", className)}
+      className={cn("min-w-0 rounded-2xl border border-border bg-card p-4 md:p-6", className)}
     >
       {(title || action) && (
         <header className="mb-4 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
           <div className="flex min-w-0 items-center gap-2">
             {icon}
             {title && (
-              <Heading id={titleId} className="text-base font-semibold">
+              <Heading id={titleId} className="font-display text-base font-semibold md:text-xl">
                 {title}
               </Heading>
             )}
@@ -115,9 +118,9 @@ export function Card({
 
 /** Aspeto do seletor segmentado, partilhado com as abas (Radix Tabs) dos cartões. */
 export const SEGMENTED_LIST =
-  "max-w-full gap-0.5 overflow-x-auto rounded-lg bg-background p-[3px] [scrollbar-width:none]";
+  "relative max-w-full gap-0.5 overflow-x-auto rounded-lg bg-background p-[3px] [scrollbar-width:none]";
 export const SEGMENTED_ITEM =
-  "min-h-11 min-w-11 shrink-0 whitespace-nowrap rounded-md px-3 py-1 text-xs font-medium transition-colors duration-150 ease-out focus-visible:-outline-offset-2 lg:min-h-7 lg:min-w-0";
+  "relative z-10 min-h-11 min-w-11 shrink-0 whitespace-nowrap rounded-md px-3 py-1 text-xs font-medium transition-colors duration-150 ease-out focus-visible:-outline-offset-2 lg:min-h-8 lg:min-w-0";
 
 type Tone = "positive" | "negative" | "default";
 
@@ -168,7 +171,7 @@ export function MetricCard({
   return (
     <div
       className={cn(
-        "@container min-w-0 rounded-xl border border-border bg-card p-4 md:p-5 xl:px-4",
+        "@container min-w-0 rounded-2xl border border-border bg-card p-4 md:p-5",
         className,
       )}
       aria-busy={loading || undefined}
@@ -184,7 +187,7 @@ export function MetricCard({
           <p
             className={cn(
               // O tamanho segue a largura do cartão: em seis colunas o "€" caía na linha de baixo.
-              "num mt-2 break-words text-xl font-semibold md:@min-[10rem]:text-2xl",
+              "num font-display mt-1.5 break-words text-xl font-semibold md:@min-[11rem]:text-2xl",
               tone === "positive" && "text-success",
               tone === "negative" && "text-destructive",
             )}
@@ -257,7 +260,7 @@ export function EmptyState({
   icon?: ReactNode;
 }) {
   return (
-    <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-border bg-card/50 px-6 py-16 text-center">
+    <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-border-strong bg-card/50 px-6 py-16 text-center">
       <div className="flex h-14 w-14 items-center justify-center rounded-full bg-secondary">
         {icon ?? <Wallet aria-hidden className="h-6 w-6 text-muted-foreground" />}
       </div>
@@ -303,12 +306,7 @@ export function ErrorState({
 /** Esqueleto de uma linha de KPIs enquanto carrega. */
 export function KpiGridSkeleton({ count = 4 }: { count?: number }) {
   return (
-    <div
-      role="status"
-      className="grid grid-cols-2 gap-3 md:gap-4 xl:grid-cols-4"
-      aria-busy="true"
-      aria-label="A carregar"
-    >
+    <div role="status" className="metric-row" aria-busy="true" aria-label="A carregar">
       {Array.from({ length: count }, (_, i) => (
         <MetricCard key={i} label="" value="" loading />
       ))}
@@ -353,6 +351,7 @@ export function Segmented<T extends string | number>({
         className,
       )}
     >
+      <SlidingThumb />
       {options.map((o) => (
         <button
           key={o.value}
@@ -363,7 +362,7 @@ export function Segmented<T extends string | number>({
             SEGMENTED_ITEM,
             fill && "flex-1 lg:flex-none",
             o.value === value
-              ? "bg-accent text-foreground"
+              ? "text-accent-foreground"
               : "text-muted-foreground hover:text-foreground",
           )}
         >
@@ -396,7 +395,7 @@ export function Button({
       disabled={disabled || loading}
       aria-busy={loading || undefined}
       className={cn(
-        "tap inline-flex items-center justify-center gap-2 rounded-lg font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50",
+        "tap inline-flex items-center justify-center gap-2 rounded-lg font-medium transition-[background-color,color,transform] duration-150 active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-50",
         size === "md" ? "min-h-11 px-4 py-2 text-sm sm:min-h-9" : "min-h-9 px-3 py-1.5 text-xs",
         variant === "primary" && "bg-primary text-primary-foreground hover:bg-primary/90",
         variant === "outline" &&

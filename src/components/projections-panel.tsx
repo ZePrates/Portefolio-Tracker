@@ -228,7 +228,7 @@ export function ProjectionsPanel() {
         )}
       </Card>
 
-      <div className="grid gap-3 md:grid-cols-2">
+      <div className="metric-row">
         <MetricCard label="Valor atual (real)" value={privateEUR(currentValue, hidden)} />
         <MetricCard
           label={`Valor base em ${form.horizon} ${form.horizon === 1 ? "ano" : "anos"}`}

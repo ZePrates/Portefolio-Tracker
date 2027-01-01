@@ -22,7 +22,7 @@ import { HeatmapCard } from "@/components/heatmap-card";
 import { ExposureCard, PerformanceCard } from "@/components/performance-exposure-cards";
 import { getAllocation, getFireProgress } from "@/lib/goals.functions";
 import { DashboardHero, DashboardHeroSkeleton } from "@/components/dashboard-hero";
-import { heroSeries, periodChange } from "@/lib/dashboard-period";
+import { heroSeries, initialPeriod, periodChange } from "@/lib/dashboard-period";
 import { listAssets, listDividends, listTransactions } from "@/lib/portfolio.functions";
 import { getExposureSummary } from "@/lib/exposure.functions";
 import { getScramble } from "@/lib/scramble.functions";
@@ -63,13 +63,13 @@ import { Badge, Button, EmptyState, ErrorState, Modal, PageHeader } from "@/comp
 export const Route = createFileRoute("/_authenticated/")({
   head: () => ({
     meta: [
-      { title: "Dashboard — Portefólio Tracker" },
+      { title: "Painel — Portefólio Tracker" },
       {
         name: "description",
         content:
           "Cockpit do portefólio: valor total, resultado realizado e latente, dividendos, alocação, exposição e desempenho por ativo.",
       },
-      { property: "og:title", content: "Dashboard — Portefólio Tracker" },
+      { property: "og:title", content: "Painel — Portefólio Tracker" },
       {
         property: "og:description",
         content: "Visão consolidada do teu portefólio de investimentos.",
@@ -157,7 +157,7 @@ function AlertsStrip({
   const panelId = "alerts-strip-panel";
   return (
     <section aria-label="Avisos aos dados" className="space-y-2">
-      <div className="flex items-center gap-3 rounded-[10px] border border-warning/20 bg-warning/[0.08] px-3.5 py-2.5">
+      <div className="flex items-center gap-3 rounded-xl border border-warning/30 bg-warning/[0.08] px-3.5 py-2.5">
         <TriangleAlert aria-hidden className="h-4 w-4 shrink-0 text-warning" />
         {/* Desktop: resumo + botão Rever */}
         <p className="hidden min-w-0 flex-1 truncate text-sm md:block">
@@ -235,7 +235,7 @@ function DashboardPage() {
   const refreshFn = useServerFn(updateAllPrices);
   const queryClient = useQueryClient();
   const [refreshing, setRefreshing] = useState(false);
-  const [period, setPeriod] = useState<PeriodKey>("ytd");
+  const [period, setPeriod] = useState<PeriodKey>(() => initialPeriod(todayISO()));
   const [showAllAlerts, setShowAllAlerts] = useState(false);
   const [alertsModalOpen, setAlertsModalOpen] = useState(false);
   const dismissFn = useServerFn(dismissDataQualityAlerts);
@@ -389,7 +389,14 @@ function DashboardPage() {
       }),
     [period, range, summary, snapshots, transactions, dividends],
   );
-  const heroPoints = useMemo(() => heroSeries(snapshots, range, todayISO()), [snapshots, range]);
+  const heroPoints = useMemo(
+    () =>
+      heroSeries(snapshots, range, todayISO(), {
+        marketValue: summary.currentValue,
+        invested: summary.costBasis,
+      }),
+    [snapshots, range, summary],
+  );
 
   // Frescura das cotações: quando foi a última e quantas estão desatualizadas.
   const freshness = useMemo(() => {
@@ -425,16 +432,15 @@ function DashboardPage() {
 
   const refreshButton = (
     <Button
-      variant="outline"
+      variant="ghost"
       onClick={refreshPrices}
       loading={refreshing}
       title="Atualizar cotações"
-      className="min-h-11 sm:min-h-[34px] sm:py-1"
+      size="sm"
+      className="text-foreground"
     >
-      {!refreshing && <RefreshCw aria-hidden className="h-[15px] w-[15px]" />}
-      <span>
-        Atualizar<span className="hidden sm:inline"> cotações</span>
-      </span>
+      {!refreshing && <RefreshCw aria-hidden className="h-4 w-4" />}
+      Atualizar
     </Button>
   );
 
@@ -450,7 +456,7 @@ function DashboardPage() {
   if (isError) {
     return (
       <div className="space-y-6">
-        <PageHeader title="Dashboard" />
+        <PageHeader title="Painel" />
         <ErrorState onRetry={() => void refetch()} />
       </div>
     );
@@ -459,7 +465,7 @@ function DashboardPage() {
   if (isLoading) {
     return (
       <div className="space-y-6" aria-busy="true">
-        <PageHeader title="Dashboard" subtitle="A carregar a carteira…" />
+        <PageHeader title="Painel" subtitle="A carregar a carteira…" />
         <DashboardHeroSkeleton />
       </div>
     );
@@ -468,7 +474,7 @@ function DashboardPage() {
   if (assets.length === 0) {
     return (
       <div className="space-y-6">
-        <PageHeader title="Dashboard" subtitle="Visão global do teu portefólio de investimentos." />
+        <PageHeader title="Painel" subtitle="Visão global do teu portefólio de investimentos." />
         <EmptyState
           title="O teu portefólio está vazio"
           description="Começa por adicionar um ETF, REIT, ação ou outro ativo."
@@ -489,33 +495,28 @@ function DashboardPage() {
 
   return (
     <div className="space-y-4 md:space-y-5">
-      <PageHeader
-        title="Dashboard"
-        meta={formatDayLongPt()}
-        actions={
-          <>
-            <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
-              <span
-                aria-hidden
-                className={cn(
-                  "h-1.5 w-1.5 rounded-full",
-                  freshness.level === "today"
-                    ? "bg-success"
-                    : freshness.level === "none"
-                      ? "bg-muted-foreground"
-                      : "bg-warning",
-                )}
-              />
-              {pricesLabel}
-            </span>
+      <PageHeader title="Painel" meta={formatDayLongPt()} />
+
+      <DashboardHero
+        period={period}
+        onPeriodChange={setPeriod}
+        summary={summary}
+        change={change}
+        rangeFrom={range.from}
+        realizedPeriod={realizedPeriod}
+        series={heroPoints}
+        hidden={hidden}
+        status={
+          <div className="-my-1 flex flex-wrap items-center gap-x-1 text-xs text-muted-foreground">
+            <span>{pricesLabel}</span>
             {freshness.stale > 0 && (
-              <Badge tone="warn">
-                <AlertTriangle aria-hidden className="h-3 w-3" />
+              <span className="inline-flex items-center gap-1 font-medium text-foreground">
+                <AlertTriangle aria-hidden className="ml-1 h-3.5 w-3.5" />
                 {freshness.stale} {freshness.stale === 1 ? "desatualizada" : "desatualizadas"}
-              </Badge>
+              </span>
             )}
             {refreshButton}
-          </>
+          </div>
         }
       />
 
@@ -531,16 +532,12 @@ function DashboardPage() {
         />
       )}
 
-      <DashboardHero
-        period={period}
-        onPeriodChange={setPeriod}
-        summary={summary}
-        change={change}
-        rangeFrom={range.from}
-        realizedPeriod={realizedPeriod}
-        series={heroPoints}
-        hidden={hidden}
-      />
+      <div className="grid gap-4 md:gap-5 lg:grid-cols-[7fr_5fr]">
+        <AllocationCard allocation={allocation} drifts={drifts} hidden={hidden} />
+        <FireCard progress={fireProgress} hidden={hidden} />
+      </div>
+
+      <HeatmapCard assets={assets} hidden={hidden} />
 
       <PassiveIncomeCard
         byMonth={divs.byMonth}
@@ -551,13 +548,6 @@ function DashboardPage() {
         upcoming={upcomingIncome}
         hidden={hidden}
       />
-
-      <HeatmapCard assets={assets} hidden={hidden} />
-
-      <div className="grid gap-4 md:gap-5 lg:grid-cols-[7fr_5fr]">
-        <AllocationCard allocation={allocation} drifts={drifts} hidden={hidden} />
-        <FireCard progress={fireProgress} hidden={hidden} />
-      </div>
 
       <div className="grid gap-4 md:gap-5 lg:grid-cols-2">
         <PerformanceCard best={best} worst={worst} hidden={hidden} />

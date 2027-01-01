@@ -330,7 +330,7 @@ function PerformancePage() {
         }
       />
 
-      <div className="grid grid-cols-2 gap-3 md:gap-4 xl:grid-cols-4">
+      <div className="metric-row">
         <MetricCard
           label="Resultado do período"
           value={privateEUR(perf.absolute, hidden)}
@@ -338,7 +338,7 @@ function PerformancePage() {
           tone={tone(perf.absolute)}
         />
         <MetricCard
-          label="Não realizado"
+          label="Por realizar"
           value={privateEUR(perf.unrealized, hidden)}
           sub="Posições abertas, desde a compra"
           tone={tone(perf.unrealized)}
@@ -360,7 +360,7 @@ function PerformancePage() {
       {period !== "all" && (
         <p className="-mt-3 text-xs text-muted-foreground">
           O resultado do período é o que a carteira ganhou nele, sem contar aportes nem vendas. Não
-          é a soma dos outros três: o «não realizado» conta desde a compra.
+          é a soma dos outros três: o «por realizar» conta desde a compra.
         </p>
       )}
 
@@ -498,7 +498,7 @@ function PerformancePage() {
 
       <Card
         title="Evolução do capital"
-        note="Capital investido e dividendos vêm dos teus movimentos. O valor total (investido + lucro não realizado) vem das fotografias diárias da carteira e do valor de hoje; antes da primeira fotografia não é estimado."
+        note="Capital investido e dividendos vêm dos teus movimentos. O valor total (investido + ganho por realizar) vem das fotografias diárias da carteira e do valor de hoje; antes da primeira fotografia não é estimado."
       >
         <ChartLegend
           className="mb-3"
@@ -581,7 +581,7 @@ function PerformancePage() {
 
       <Card
         title="Valor de mercado vs. capital investido"
-        note="Lucro não realizado = valor de mercado − investido, em cada fotografia guardada."
+        note="Ganho por realizar = valor de mercado − investido, em cada fotografia guardada."
         actions={
           <Segmented
             label="Classe do gráfico"
@@ -608,7 +608,7 @@ function PerformancePage() {
           <>
             <ChartLegend className="mb-3" items={VALUE_VS_INVESTED_LEGEND} />
             <ChartFrame
-              label="Valor de mercado, capital investido e lucro não realizado ao longo do tempo"
+              label="Valor de mercado, capital investido e ganho por realizar ao longo do tempo"
               height={288}
             >
               <ComposedChart data={snapSeries}>
@@ -638,7 +638,7 @@ function PerformancePage() {
                           ? []
                           : [
                               {
-                                name: "Lucro não realizado",
+                                name: "Ganho por realizar",
                                 value: privateEUR(u, hidden),
                                 className: u < 0 ? "text-destructive" : "text-success",
                               },

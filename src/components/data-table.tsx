@@ -30,6 +30,8 @@ export interface Column<T> {
   required?: boolean;
   /** Começa escondida (o utilizador pode mostrá-la). */
   defaultHidden?: boolean;
+  /** Coluna presa à margem quando a tabela desliza para o lado. */
+  sticky?: "left" | "right";
   /** Classes extra para as células (ex.: largura mínima). */
   className?: string;
 }
@@ -58,6 +60,7 @@ export function DataTable<T>({
   emptyTitle = "Sem resultados",
   emptyDescription = "Nenhum registo corresponde à pesquisa.",
   toolbar,
+  onRowClick,
   className,
 }: {
   rows: T[];
@@ -76,6 +79,8 @@ export function DataTable<T>({
   emptyDescription?: string;
   /** Controlos extra à direita da barra de ferramentas. */
   toolbar?: ReactNode;
+  /** Abre a linha ao clicar em qualquer ponto dela (o nome continua a ser um botão). */
+  onRowClick?: (row: T) => void;
   className?: string;
 }) {
   const searchId = useId();
@@ -127,6 +132,16 @@ export function DataTable<T>({
     const root = rootRef.current;
     if (root && root.getBoundingClientRect().top < 0) root.scrollIntoView({ block: "start" });
   };
+
+  const stickyClass = (c: Column<T>, header: boolean) =>
+    c.sticky &&
+    cn(
+      "sticky bg-card",
+      header
+        ? "z-20"
+        : "z-[1] group-hover:bg-[color-mix(in_oklab,var(--color-accent)_45%,var(--color-card))]",
+      c.sticky === "left" ? "left-0" : "right-0 shadow-[-12px_0_12px_-8px_var(--color-card)]",
+    );
 
   const columnName = (c: Column<T>) => c.label ?? (typeof c.header === "string" ? c.header : c.id);
   const sortable = columns.filter((c) => c.sortValue);
@@ -186,7 +201,7 @@ export function DataTable<T>({
                 </PopoverTrigger>
                 <PopoverContent align="end" className="w-56">
                   <fieldset>
-                    <legend className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                    <legend className="mb-2 text-xs font-semibold text-muted-foreground">
                       Colunas visíveis
                     </legend>
                     <ul className="space-y-1.5">
@@ -257,11 +272,11 @@ export function DataTable<T>({
       ) : (
         <>
           {/* Desktop: tabela com cabeçalho fixo */}
-          <div className="relative hidden max-h-[calc(100dvh-14rem)] overflow-auto rounded-xl border border-border bg-card md:block">
+          <div className="relative hidden max-h-[calc(100dvh-14rem)] overflow-auto rounded-2xl border border-border bg-card md:block">
             <table className="w-full text-sm">
               <caption className="sr-only">{caption}</caption>
               <thead className="sticky top-0 z-10 bg-card shadow-[0_1px_0_var(--color-border)]">
-                <tr className="text-left text-xs uppercase tracking-wider text-muted-foreground">
+                <tr className="text-left text-xs text-muted-foreground">
                   {visible.map((c) => {
                     const active = sort?.id === c.id;
                     return (
@@ -275,6 +290,7 @@ export function DataTable<T>({
                           "font-medium",
                           compact ? "px-3 py-2" : "px-4 py-3",
                           c.align === "right" && "text-right",
+                          stickyClass(c, true),
                           c.className,
                         )}
                       >
@@ -283,7 +299,7 @@ export function DataTable<T>({
                             type="button"
                             onClick={() => toggleSort(c)}
                             className={cn(
-                              "inline-flex items-center gap-1 rounded uppercase tracking-wider transition-colors hover:text-foreground",
+                              "group/sort inline-flex items-center gap-1 whitespace-nowrap rounded transition-colors hover:text-foreground",
                               c.align === "right" && "justify-end",
                               active && "text-foreground",
                             )}
@@ -296,7 +312,10 @@ export function DataTable<T>({
                                 <ArrowDown aria-hidden className="h-3 w-3" />
                               )
                             ) : (
-                              <ArrowUpDown aria-hidden className="h-3 w-3 opacity-40" />
+                              <ArrowUpDown
+                                aria-hidden
+                                className="h-3 w-3 opacity-0 transition-opacity group-hover/sort:opacity-70 group-focus-visible/sort:opacity-70"
+                              />
                             )}
                           </button>
                         ) : (
@@ -309,13 +328,32 @@ export function DataTable<T>({
               </thead>
               <tbody>
                 {pageData.rows.map((row) => (
-                  <tr key={rowKey(row)} className="border-t border-border/60 hover:bg-accent/40">
+                  <tr
+                    key={rowKey(row)}
+                    className={cn(
+                      "group border-t border-border/60 transition-colors hover:bg-accent/45",
+                      onRowClick && "cursor-pointer",
+                    )}
+                    onClick={
+                      onRowClick
+                        ? (e) => {
+                            // Botões e menus da linha têm a sua própria ação (os menus vivem num portal).
+                            const el = e.target as HTMLElement;
+                            if (!e.currentTarget.contains(el) || el.closest("button, a, input"))
+                              return;
+                            if (window.getSelection()?.toString()) return;
+                            onRowClick(row);
+                          }
+                        : undefined
+                    }
+                  >
                     {visible.map((c) => (
                       <td
                         key={c.id}
                         className={cn(
                           compact ? "px-3 py-1.5" : "px-4 py-3",
                           c.align === "right" && "num whitespace-nowrap text-right",
+                          stickyClass(c, false),
                           c.className,
                         )}
                       >
@@ -328,10 +366,13 @@ export function DataTable<T>({
             </table>
           </div>
 
-          {/* Mobile: cartões */}
-          <ul className="space-y-3 md:hidden" aria-label={caption}>
+          {/* Mobile: uma só lista com divisórias, para caberem mais linhas no ecrã */}
+          <ul
+            className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-card md:hidden"
+            aria-label={caption}
+          >
             {pageData.rows.map((row) => (
-              <li key={rowKey(row)} className="min-w-0 rounded-xl border border-border bg-card p-4">
+              <li key={rowKey(row)} className="min-w-0 px-4 py-3">
                 {renderCard(row)}
               </li>
             ))}

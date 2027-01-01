@@ -315,7 +315,7 @@ function ExposicaoPage() {
               </p>
             </div>
           )}
-          <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+          <div className="metric-row">
             <MetricCard
               label="Valor do portefólio"
               value={privateExposureEUR(report.total, hidden)}

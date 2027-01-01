@@ -1,5 +1,6 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { SlidingThumb } from "@/components/ui/sliding-thumb";
 import { cn } from "@/lib/utils";
 
 export interface PageTab<T extends string> {
@@ -47,9 +48,14 @@ export function PageTabs<T extends string>({
       className={cn("space-y-5", className)}
     >
       <div ref={stripRef} className="-mx-4 overflow-x-auto px-4 md:mx-0 md:px-0">
-        <TabsList aria-label={label} className="h-auto gap-1 bg-secondary p-1">
+        <TabsList aria-label={label} className="relative h-auto gap-1 rounded-xl bg-secondary p-1">
+          <SlidingThumb className="rounded-lg bg-card shadow-sm" />
           {tabs.map((t) => (
-            <TabsTrigger key={t.id} value={t.id} className="min-h-11 px-3.5 lg:min-h-9">
+            <TabsTrigger
+              key={t.id}
+              value={t.id}
+              className="relative z-10 min-h-11 rounded-lg px-3.5 data-[state=active]:bg-transparent data-[state=active]:shadow-none lg:min-h-9"
+            >
               {t.label}
             </TabsTrigger>
           ))}

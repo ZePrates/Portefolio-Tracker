@@ -1,6 +1,6 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { ChartColumn } from "lucide-react";
+import { BrandMark } from "@/components/brand-mark";
 import { supabase } from "@/integrations/supabase/client";
 import { Button, TextInput, Field } from "@/components/ui-bits";
 
@@ -68,9 +68,7 @@ function AuthPage() {
     <div className="flex min-h-screen items-center justify-center bg-background px-4">
       <div className="w-full max-w-sm">
         <div className="mb-8 flex flex-col items-center">
-          <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-primary">
-            <ChartColumn className="h-6 w-6 text-primary-foreground" />
-          </div>
+          <BrandMark className="h-14 w-14 rounded-xl" />
           <h1 className="mt-4 text-2xl font-bold">Portefólio Tracker</h1>
           <p className="mt-1 text-sm text-muted-foreground">
             {mode === "signin" ? "Inicia sessão para continuar" : "Cria a tua conta"}

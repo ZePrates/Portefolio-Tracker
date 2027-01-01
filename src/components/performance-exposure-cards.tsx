@@ -4,9 +4,12 @@ import { ArrowDownRight, ArrowUpRight } from "lucide-react";
 import { useState } from "react";
 import { cn } from "@/lib/utils";
 import type { AssetPerformance } from "@/lib/dashboard";
+import { shortAssetName } from "@/lib/asset-class";
 import { formatPct, formatPercent } from "@/lib/format";
+import { AssetAvatar } from "@/components/asset-avatar";
 import { Card, SEGMENTED_ITEM, SEGMENTED_LIST } from "@/components/ui-bits";
 import { CLASS_ROUTES } from "@/components/nav-config";
+import { SlidingThumb } from "@/components/ui/sliding-thumb";
 import { sectorColor } from "@/lib/exposure-visuals";
 import { privateSignedEUR } from "@/components/private-value";
 
@@ -14,13 +17,14 @@ import { privateSignedEUR } from "@/components/private-value";
 function SegmentedList({ label, items }: { label: string; items: Array<[string, string]> }) {
   return (
     <Tabs.List aria-label={label} className={cn("inline-flex", SEGMENTED_LIST)}>
+      <SlidingThumb />
       {items.map(([value, text]) => (
         <Tabs.Trigger
           key={value}
           value={value}
           className={cn(
             SEGMENTED_ITEM,
-            "text-muted-foreground hover:text-foreground data-[state=active]:bg-accent data-[state=active]:text-foreground",
+            "text-muted-foreground hover:text-foreground data-[state=active]:text-accent-foreground",
           )}
         >
           {text}
@@ -51,21 +55,20 @@ function PerfRows({ rows, hidden }: { rows: AssetPerformance[]; hidden: boolean 
             key={r.id}
             className="flex min-h-11 items-center gap-3 border-b border-foreground/5 py-2 last:border-b-0"
           >
+            <AssetAvatar name={r.name} ticker={r.ticker} assetClass={r.class} />
             <div className="min-w-0 flex-1">
               <Link
                 to={CLASS_ROUTES[r.class]}
+                search={{ ativo: r.id } as Record<string, string>}
                 className="-my-3 block truncate py-3 text-sm hover:underline sm:my-0 sm:py-0"
                 title={r.name}
               >
-                {r.name}
+                {shortAssetName(r.name)}
               </Link>
               <p className="num text-xs text-muted-foreground">
-                {formatPct(r.weight, 1)} da carteira
+                {privateSignedEUR(r.unrealized, hidden)}
               </p>
             </div>
-            <span className="num shrink-0 text-sm text-muted-foreground">
-              {privateSignedEUR(r.unrealized, hidden)}
-            </span>
             <span
               className={cn(
                 "num inline-flex w-[84px] shrink-0 items-center justify-center gap-0.5 rounded-full px-[7px] py-0.5 text-xs font-semibold",
@@ -142,9 +145,9 @@ function ExposureRows({ rows, sectors = false }: { rows: ExposureRow[]; sectors?
           <span className="truncate" title={r.label}>
             {r.label}
           </span>
-          <span aria-hidden className="h-1.5 overflow-hidden rounded-full bg-foreground/5">
+          <span aria-hidden className="h-2 overflow-hidden rounded-full bg-foreground/[0.07]">
             <span
-              className="block h-full rounded-full bg-muted-foreground/70"
+              className="bar-grow block h-full rounded-full bg-primary"
               style={{
                 width: max <= 0 ? 0 : `${(r.pct / max) * 100}%`,
                 ...(sectors ? { backgroundColor: sectorColor(r.label) } : {}),
@@ -204,7 +207,7 @@ export function ExposureCard({
               to="/exposicao"
               className="mt-3 inline-flex min-h-11 sm:min-h-6 items-center text-sm text-muted-foreground transition-colors hover:text-foreground"
             >
-              Exposição →
+              Ver toda a exposição
             </Link>
           </>
         )}

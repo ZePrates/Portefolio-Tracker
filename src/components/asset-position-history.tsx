@@ -110,9 +110,7 @@ export function TransactionHistory({
 
   return (
     <section>
-      <h3 className="mb-2 text-xs font-medium uppercase tracking-wider text-muted-foreground">
-        Histórico de movimentos
-      </h3>
+      <h3 className="mb-2 text-xs font-medium text-muted-foreground">Histórico de movimentos</h3>
       {editing && <div className="mb-3">{editForm(editing)}</div>}
       {transactions.length === 0 ? (
         <p className="text-sm text-muted-foreground">Sem movimentos registados.</p>
@@ -171,7 +169,7 @@ export function TransactionHistory({
           <div className="hidden max-h-64 overflow-auto rounded-lg border border-border sm:block">
             <table className="w-full text-sm">
               <caption className="sr-only">Histórico de movimentos</caption>
-              <thead className="sticky top-0 z-10 bg-popover text-xs uppercase text-muted-foreground">
+              <thead className="sticky top-0 z-10 bg-popover text-xs text-muted-foreground">
                 <tr className="border-b border-border text-left">
                   <th scope="col" className="px-3 py-2 font-medium">
                     Data

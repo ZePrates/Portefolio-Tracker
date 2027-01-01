@@ -17,6 +17,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { privateQuantity } from "@/components/private-quantity";
 import { formatDatePt, formatPct, formatPercent } from "@/lib/format";
+import { AssetAvatar } from "@/components/asset-avatar";
 import { Delta, IconButton } from "@/components/ui-bits";
 import { DataTable, type Column } from "@/components/data-table";
 import { cn } from "@/lib/utils";
@@ -24,6 +25,7 @@ import {
   assetSortValue as sortValue,
   isQuantityClass as isQuantityAsset,
   paysDividendsClass as paysDividends,
+  shortAssetName,
 } from "@/lib/asset-class";
 import { privateEUR, privateMoney } from "@/components/private-value";
 import { ChangePct, Sparkline } from "@/components/sparkline";
@@ -89,10 +91,14 @@ function rowParts({
       type="button"
       onClick={() => onOpen(a)}
       aria-label={`Abrir a ficha de ${a.name}`}
-      className="tap block min-w-0 max-w-[26rem] rounded text-left hover:underline hover:decoration-muted-foreground/50 hover:underline-offset-4"
+      title={a.name}
+      className="flex w-56 min-w-0 items-center gap-3 rounded text-left xl:w-64"
     >
-      <span className="block font-medium leading-snug">{a.name}</span>
-      {a.ticker && <span className="block text-xs text-muted-foreground">{a.ticker}</span>}
+      <AssetAvatar name={a.name} ticker={a.ticker} assetClass={assetClass} />
+      <span className="min-w-0">
+        <span className="block truncate font-medium leading-snug">{shortAssetName(a.name)}</span>
+        {a.ticker && <span className="block text-xs text-muted-foreground">{a.ticker}</span>}
+      </span>
     </button>
   );
 
@@ -161,13 +167,40 @@ function rowParts({
   };
 }
 
+const COLUMN_ORDER = [
+  "name",
+  "value",
+  "pl",
+  "yield",
+  "trend",
+  "change1d",
+  "change1w",
+  "change1m",
+  "change1y",
+  "currentPrice",
+  "buyPrice",
+  "quantity",
+  "invested",
+  "actions",
+];
+
 /** Posições abertas de uma classe. */
 export function OpenAssetsTable(props: TableProps) {
   const { assetClass, title, rows, hidden } = props;
-  const { showYield, quantityLabel, quantityText, withNative, rateOf, assetName, rowActions } =
-    rowParts(props);
+  const {
+    showYield,
+    quantityLabel,
+    quantityText,
+    withNative,
+    rateOf,
+    assetName,
+    moreMenu,
+    rowActions,
+  } = rowParts(props);
   const trends = props.trends;
-  const showTrends = assetClass !== "p2p" && !!trends;
+  // Não depende de as tendências já terem chegado: as colunas escondidas por omissão
+  // decidem-se na primeira vez que a tabela aparece.
+  const showTrends = assetClass !== "p2p";
   const trendOf = (a: Asset) => trends?.[a.id];
   const changeColumn = (
     id: string,
@@ -221,6 +254,7 @@ export function OpenAssetsTable(props: TableProps) {
       header: "Ativo",
       label: "Ativo",
       required: true,
+      sticky: "left",
       sortValue: (a) => sortValue(a, "name"),
       cell: assetName,
     },
@@ -274,7 +308,7 @@ export function OpenAssetsTable(props: TableProps) {
     },
     {
       id: "pl",
-      header: "P/L",
+      header: "Ganho",
       align: "right",
       sortValue: (a) => sortValue(a, "pl"),
       cell: (a) => {
@@ -317,71 +351,63 @@ export function OpenAssetsTable(props: TableProps) {
       id: "actions",
       header: <span className="sr-only">Ações</span>,
       required: true,
+      sticky: "right",
       cell: rowActions,
     },
   ];
 
-  const Pair = ({ label, value }: { label: string; value: ReactNode }) => (
-    <div className="min-w-0">
-      <dt className="text-muted-foreground">{label}</dt>
-      <dd className="num font-medium">{value}</dd>
-    </div>
-  );
+  // Da esquerda para a direita, o que mais se consulta; em ecrãs estreitos desliza-se para o resto.
+  openColumns.sort((a, b) => COLUMN_ORDER.indexOf(a.id) - COLUMN_ORDER.indexOf(b.id));
 
+  /** Linha do telemóvel: o essencial; quantidade, preços e movimentos ficam na ficha. */
   const openCard = (a: Asset) => {
     const p = assetPL(a);
-    const cur = a.native_currency || "EUR";
+    const t = showTrends ? trendOf(a) : undefined;
     return (
-      <div className="space-y-3">
-        <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0">{assetName(a)}</div>
-          <div className="shrink-0 text-right">
-            <p className="num font-semibold">{privateEUR(assetCurrentValue(a), hidden)}</p>
+      <div className="-mr-2 flex items-center gap-1">
+        <button
+          type="button"
+          onClick={() => props.onOpen(a)}
+          aria-label={`Abrir a ficha de ${a.name}`}
+          className="flex min-h-12 min-w-0 flex-1 items-center gap-3 rounded text-left"
+        >
+          <AssetAvatar name={a.name} ticker={a.ticker} assetClass={assetClass} />
+          <span className="min-w-0 flex-1">
+            <span className="line-clamp-2 text-sm font-medium leading-snug">
+              {shortAssetName(a.name)}
+            </span>
+            <span className="num mt-0.5 flex items-center gap-1.5 text-xs text-muted-foreground">
+              {t && t.change1d != null ? (
+                <>
+                  1 dia <ChangePct value={t.change1d} />
+                </>
+              ) : showYield && a.annual_yield != null ? (
+                `Yield ${formatPct(a.annual_yield, 2)}`
+              ) : (
+                (a.ticker ?? quantityText(a))
+              )}
+            </span>
+          </span>
+          {t && (
+            <span className="hidden min-[30rem]:block">
+              <Sparkline
+                values={t.spark}
+                width={56}
+                height={24}
+                label={`Preço de ${a.name} no último mês`}
+              />
+            </span>
+          )}
+          <span className="shrink-0 text-right">
+            <span className="num block text-sm font-semibold">
+              {privateEUR(assetCurrentValue(a), hidden)}
+            </span>
             <Delta value={p.abs} className="justify-end text-xs">
-              {privateEUR(p.abs, hidden)} · {formatPercent(p.pct)}
+              {formatPercent(p.pct)}
             </Delta>
-          </div>
-        </div>
-        <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-xs">
-          <Pair label={quantityLabel} value={quantityText(a)} />
-          <Pair label="Investido" value={privateEUR(assetInvested(a), hidden)} />
-          {isQuantityAsset(assetClass) && (
-            <>
-              <Pair
-                label="Preço compra"
-                value={withNative(a.average_price ?? 0, a.purchase_price_native, cur)}
-              />
-              <Pair
-                label="Preço atual"
-                value={withNative(a.current_price ?? 0, a.current_price_native, cur)}
-              />
-            </>
-          )}
-          {showTrends && trendOf(a) && (
-            <Pair
-              label="1D · 1A"
-              value={
-                <span className="flex items-center gap-2">
-                  <Sparkline
-                    values={trendOf(a)!.spark}
-                    width={56}
-                    height={18}
-                    label={`Preço de ${a.name} no último mês`}
-                  />
-                  <ChangePct value={trendOf(a)!.change1d} />
-                  <ChangePct value={trendOf(a)!.change1y} />
-                </span>
-              }
-            />
-          )}
-          {showYield && (
-            <Pair
-              label="Yield"
-              value={a.annual_yield == null ? "—" : formatPct(a.annual_yield, 2)}
-            />
-          )}
-        </dl>
-        <div className="border-t border-border/60 pt-2">{rowActions(a)}</div>
+          </span>
+        </button>
+        {moreMenu(a)}
       </div>
     );
   };
@@ -393,7 +419,8 @@ export function OpenAssetsTable(props: TableProps) {
       rowKey={(a) => a.id}
       caption={`Posições abertas — ${title}`}
       storageKey={`assets:${assetClass}`}
-      defaultSort={{ id: "name", dir: "asc" }}
+      defaultSort={{ id: "value", dir: "desc" }}
+      onRowClick={props.onOpen}
       searchText={(a) => `${a.name} ${a.ticker ?? ""} ${a.isin ?? ""}`}
       searchPlaceholder="Pesquisar por nome, ticker ou ISIN…"
       renderCard={openCard}
@@ -401,7 +428,7 @@ export function OpenAssetsTable(props: TableProps) {
   );
 }
 
-/** Posições totalmente vendidas, com o P/L realizado. */
+/** Posições totalmente vendidas, com o Realizado. */
 export function ClosedAssetsTable(props: TableProps) {
   const { title, rows, hidden } = props;
   const { assetName, moreMenu } = rowParts(props);
@@ -415,7 +442,7 @@ export function ClosedAssetsTable(props: TableProps) {
     },
     {
       id: "realized",
-      header: "P/L realizado",
+      header: "Realizado",
       align: "right",
       sortValue: (a) => assetRealizedPL(a),
       cell: (a) => (
@@ -447,17 +474,27 @@ export function ClosedAssetsTable(props: TableProps) {
   ];
 
   const closedCard = (a: Asset) => (
-    <div className="space-y-2">
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">{assetName(a)}</div>
-        <Delta value={assetRealizedPL(a)} className="shrink-0">
+    <div className="-mr-2 flex items-center gap-1">
+      <button
+        type="button"
+        onClick={() => props.onOpen(a)}
+        aria-label={`Abrir a ficha de ${a.name}`}
+        className="flex min-h-12 min-w-0 flex-1 items-center gap-3 rounded text-left"
+      >
+        <AssetAvatar name={a.name} ticker={a.ticker} assetClass={props.assetClass} />
+        <span className="min-w-0 flex-1">
+          <span className="line-clamp-2 text-sm font-medium leading-snug">
+            {shortAssetName(a.name)}
+          </span>
+          <span className="block text-xs text-muted-foreground">
+            Fechada a {formatDatePt(a.closed_at)}
+          </span>
+        </span>
+        <Delta value={assetRealizedPL(a)} className="shrink-0 text-sm">
           {privateEUR(assetRealizedPL(a), hidden)}
         </Delta>
-      </div>
-      <p className="text-xs text-muted-foreground">
-        Fecho {formatDatePt(a.closed_at)} · comissões {privateEUR(a.total_fees ?? 0, hidden)}
-      </p>
-      <div className="flex justify-end border-t border-border/60 pt-2">{moreMenu(a, true)}</div>
+      </button>
+      {moreMenu(a, true)}
     </div>
   );
 
@@ -468,6 +505,7 @@ export function ClosedAssetsTable(props: TableProps) {
       rowKey={(a) => a.id}
       caption={`Posições fechadas — ${title}`}
       defaultSort={{ id: "closed", dir: "desc" }}
+      onRowClick={props.onOpen}
       renderCard={closedCard}
     />
   );

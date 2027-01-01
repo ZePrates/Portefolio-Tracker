@@ -10,7 +10,7 @@ import {
 import { useEffect, useRef, type ReactNode } from "react";
 
 import appCss from "../styles.css?url";
-import textFont from "../assets/fonts/figtree-latin-wght-normal.woff2?url";
+import textFont from "../assets/fonts/archivo-latin-wdth-normal.woff2?url";
 import { supabase } from "@/integrations/supabase/client";
 import { Toaster } from "sonner";
 import { RouteError } from "@/components/route-error";

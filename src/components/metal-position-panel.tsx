@@ -91,7 +91,7 @@ export function MetalPositionPanel({
           sub={<>ao spot {privateEUR(s.valueAtSpot, hidden)}</>}
         />
         <Stat
-          label="Ganho/perda não realizado"
+          label="Ganho por realizar"
           value={privateEUR(s.unrealizedPL, hidden)}
           sub={formatPct(s.unrealizedPct * 100, 1)}
           className={tone(s.unrealizedPL)}
@@ -169,7 +169,7 @@ export function MetalPositionPanel({
             <div className="hidden overflow-x-auto rounded-lg border border-border sm:block">
               <table className="w-full text-sm">
                 <caption className="sr-only">Compras em aberto</caption>
-                <thead className="text-xs uppercase text-muted-foreground">
+                <thead className="text-xs text-muted-foreground">
                   <tr className="border-b border-border text-left">
                     <th scope="col" className="px-3 py-2 font-medium">
                       Data
@@ -272,7 +272,7 @@ export function MetalPositionPanel({
             <div className="hidden max-h-56 overflow-auto rounded-lg border border-border sm:block">
               <table className="w-full text-sm">
                 <caption className="sr-only">Taxas de armazenamento</caption>
-                <thead className="sticky top-0 z-10 bg-popover text-xs uppercase text-muted-foreground">
+                <thead className="sticky top-0 z-10 bg-popover text-xs text-muted-foreground">
                   <tr className="border-b border-border text-left">
                     <th scope="col" className="px-3 py-2 font-medium">
                       Data
@@ -322,11 +322,7 @@ export function MetalPositionPanel({
 }
 
 function SectionTitle({ children }: { children: ReactNode }) {
-  return (
-    <h3 className="mb-2 text-xs font-medium uppercase tracking-wider text-muted-foreground">
-      {children}
-    </h3>
-  );
+  return <h3 className="mb-2 text-xs font-medium text-muted-foreground">{children}</h3>;
 }
 
 function Stat({

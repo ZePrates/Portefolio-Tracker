@@ -5,7 +5,6 @@ import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import {
   Bell,
-  ChartColumn,
   Coins,
   Ellipsis,
   Eye,
@@ -19,12 +18,14 @@ import {
   PieChart,
   Search,
   Settings,
+  Sparkles,
   Sun,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { usePrivateMode } from "@/components/private-mode";
 import { useTheme, type ThemeChoice } from "@/components/theme";
 import { useAppShell } from "@/components/app-shell";
+import { BrandMark } from "@/components/brand-mark";
 import { IconButton, Modal } from "@/components/ui-bits";
 import { PushSettings } from "@/components/push-settings";
 import {
@@ -107,6 +108,7 @@ function NavLinks({ items, onNavigate }: { items: NavItem[]; onNavigate?: () => 
         <li key={item.to}>
           <Link
             to={item.to}
+            viewTransition
             onClick={onNavigate}
             activeOptions={{ exact: item.to === "/" }}
             className={NAV_ITEM}
@@ -139,7 +141,7 @@ function ClassNavLinks({ items }: { items: NavItem[] }) {
         const pct = cls ? weights.get(cls) : undefined;
         return (
           <li key={item.to}>
-            <Link to={item.to} className={NAV_ITEM}>
+            <Link to={item.to} viewTransition className={NAV_ITEM}>
               <span
                 aria-hidden
                 className="h-2 w-2 shrink-0 rounded-[2px]"
@@ -171,15 +173,8 @@ function NavSection({ label, children }: { label: string; children: ReactNode })
 function Brand() {
   return (
     <div className="flex items-center gap-3">
-      <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary">
-        <ChartColumn aria-hidden className="h-5 w-5 text-primary-foreground" />
-      </div>
-      <div>
-        <p className="text-sm font-semibold leading-tight">Portefólio</p>
-        <p className="text-xs font-medium uppercase tracking-[0.2em] text-muted-foreground">
-          Tracker
-        </p>
-      </div>
+      <BrandMark className="h-9 w-9" />
+      <p className="font-display text-base font-semibold leading-tight">Portefólio Tracker</p>
     </div>
   );
 }
@@ -208,7 +203,7 @@ function SidebarFooter() {
       >
         {initialsOf(ctx.user?.email)}
       </span>
-      <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">Valores em EUR</span>
+      <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">Em euros</span>
       <IconButton label="Modo privado" aria-pressed={hidden} onClick={toggle}>
         {hidden ? (
           <EyeOff aria-hidden className="h-4 w-4 text-primary" />
@@ -260,27 +255,36 @@ function SidebarFooter() {
 }
 
 function DesktopSidebar() {
-  const { openPalette } = useAppShell();
+  const { openPalette, assistantOpen, setAssistantOpen } = useAppShell();
 
   return (
     <aside
       aria-label="Navegação principal"
-      className="fixed inset-y-0 left-0 z-30 hidden w-60 flex-col border-r border-sidebar-border bg-sidebar lg:flex"
+      className="fixed inset-y-0 left-0 z-30 hidden w-60 flex-col border-r border-sidebar-border bg-sidebar [view-transition-name:sidebar] lg:flex"
     >
-      <div className="border-b border-sidebar-border px-5 py-5">
+      <div className="px-5 pb-2 pt-6">
         <Brand />
       </div>
 
-      <div className="px-3 pt-3">
+      <div className="flex gap-2 px-3 pt-4">
         <button
           type="button"
           onClick={openPalette}
-          className="flex min-h-10 w-full items-center gap-2 rounded-lg border border-border px-3 text-sm text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-foreground"
+          className="flex min-h-10 min-w-0 flex-1 items-center gap-2 rounded-lg border border-border px-3 text-sm text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-foreground"
         >
           <Search aria-hidden className="h-4 w-4" />
           Pesquisar…
-          <kbd className="ml-auto rounded border border-border px-1.5 text-xs">Ctrl K</kbd>
+          <kbd className="ml-auto font-sans text-xs">Ctrl K</kbd>
         </button>
+        <IconButton
+          label="Assistente (Ctrl/⌘+J)"
+          aria-haspopup="dialog"
+          aria-expanded={assistantOpen}
+          onClick={() => setAssistantOpen(!assistantOpen)}
+          className="shrink-0 border border-border text-sidebar-primary sm:h-10 sm:w-10"
+        >
+          <Sparkles aria-hidden className="h-4 w-4" />
+        </IconButton>
       </div>
 
       <nav aria-label="Páginas" className="flex-1 overflow-y-auto px-3 py-4">
@@ -306,17 +310,25 @@ function DesktopSidebar() {
 
 function MobileTopBar() {
   const { hidden, toggle } = usePrivateMode();
-  const { openPalette } = useAppShell();
+  const { openPalette, assistantOpen, setAssistantOpen } = useAppShell();
   const iconButton =
     "inline-flex h-11 w-11 items-center justify-center rounded-lg hover:bg-sidebar-accent";
   return (
-    <header className="sticky top-0 z-40 flex items-center gap-1 border-b border-border bg-sidebar/95 px-4 py-1.5 backdrop-blur lg:hidden">
+    <header className="sticky top-0 z-40 flex items-center border-b border-sidebar-border bg-sidebar/90 py-1.5 pl-4 pr-2 backdrop-blur-lg [view-transition-name:topbar] lg:hidden">
       <div className="flex min-w-0 flex-1 items-center gap-2">
-        <div className="flex h-7 w-7 items-center justify-center rounded-md bg-primary">
-          <ChartColumn aria-hidden className="h-4 w-4 text-primary-foreground" />
-        </div>
-        <span className="truncate text-sm font-semibold">Portefólio Tracker</span>
+        <BrandMark className="h-7 w-7" />
+        <span className="font-display truncate text-sm font-semibold">Portefólio Tracker</span>
       </div>
+      <button
+        type="button"
+        onClick={() => setAssistantOpen(!assistantOpen)}
+        aria-label="Assistente"
+        aria-haspopup="dialog"
+        aria-expanded={assistantOpen}
+        className={cn(iconButton, "text-muted-foreground")}
+      >
+        <Sparkles aria-hidden className="h-5 w-5" />
+      </button>
       <button
         type="button"
         onClick={openPalette}
@@ -351,6 +363,7 @@ function SheetLinks({ items, onNavigate }: { items: NavItem[]; onNavigate: () =>
         <li key={item.to}>
           <Link
             to={item.to}
+            viewTransition
             onClick={onNavigate}
             className="group flex min-h-12 items-center gap-3 rounded-lg px-3 text-sm font-medium hover:bg-accent data-[status=active]:bg-accent"
           >
@@ -381,8 +394,11 @@ function MobileBottomNav() {
 
   const tab = (active: boolean) =>
     cn(
-      "flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 px-1 text-xs font-medium transition-colors",
-      active ? "text-primary" : "text-muted-foreground hover:text-foreground",
+      // O ícone ativo ganha um fundo: no telemóvel a cor sozinha via-se mal ao sol.
+      "flex min-h-16 min-w-0 flex-1 flex-col items-center justify-center gap-1 text-xs font-medium transition-colors [&>svg]:h-7 [&>svg]:w-12 [&>svg]:rounded-full [&>svg]:p-1 [&>svg]:transition-colors",
+      active
+        ? "text-foreground [&>svg]:bg-sidebar-active [&>svg]:text-primary"
+        : "text-muted-foreground hover:text-foreground",
     );
 
   const sheetButton = (id: SheetId, label: string, icon: ReactNode, active: boolean) => (
@@ -402,9 +418,14 @@ function MobileBottomNav() {
     <>
       <nav
         aria-label="Navegação"
-        className="fixed inset-x-0 bottom-0 z-40 flex border-t border-border bg-sidebar/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden"
+        className="fixed inset-x-0 bottom-0 z-40 flex border-t border-sidebar-border bg-sidebar/90 px-1 pb-[env(safe-area-inset-bottom)] backdrop-blur-lg [view-transition-name:bottombar] lg:hidden"
       >
-        <Link to="/" activeOptions={{ exact: true }} className={tab(pathname === "/")}>
+        <Link
+          to="/"
+          viewTransition
+          activeOptions={{ exact: true }}
+          className={tab(pathname === "/")}
+        >
           <LayoutDashboard aria-hidden className="h-5 w-5" />
           Painel
         </Link>
@@ -414,7 +435,7 @@ function MobileBottomNav() {
           <Layers aria-hidden className="h-5 w-5" />,
           inGroup(ASSETS_NAV),
         )}
-        <Link to="/dividendos" className={tab(pathname === "/dividendos")}>
+        <Link to="/dividendos" viewTransition className={tab(pathname === "/dividendos")}>
           <Coins aria-hidden className="h-5 w-5" />
           Dividendos
         </Link>
@@ -515,7 +536,7 @@ function MobileBottomNav() {
               </button>
             </li>
           </ul>
-          <p className="text-xs uppercase tracking-[0.2em] text-muted-foreground">Valores em EUR</p>
+          <p className="text-xs text-muted-foreground">Valores em EUR</p>
         </div>
       </Modal>
       <Modal

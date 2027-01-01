@@ -98,7 +98,7 @@ export function ExposureTable<T>({
       )}
       <div
         className={cn(
-          "relative max-w-full overflow-auto rounded-lg border border-border",
+          "relative max-w-full overflow-auto rounded-2xl border border-border bg-card",
           verticalScroll && "max-h-[36rem]",
         )}
       >
@@ -159,7 +159,7 @@ export function ExposureTable<T>({
                       "px-3 py-2.5",
                       col.numeric && "num whitespace-nowrap text-right",
                       // Ao deslizar para o lado, continua a ver-se de que linha se trata.
-                      i === 0 && "sticky left-0 bg-background",
+                      i === 0 && "sticky left-0 bg-card",
                     )}
                   >
                     {col.cell(row)}

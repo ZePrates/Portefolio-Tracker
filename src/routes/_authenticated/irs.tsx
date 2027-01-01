@@ -357,7 +357,7 @@ function IrsPage() {
         <KpiGridSkeleton count={4} />
       ) : (
         <>
-          <div className="grid grid-cols-2 gap-3 md:gap-4 xl:grid-cols-4">
+          <div className="metric-row">
             <MetricCard
               label="Mais-valias líquidas"
               value={privateEUR(t.netGains, hidden)}
